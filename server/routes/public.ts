@@ -74,6 +74,38 @@ publicRouter.get('/search/suggest', async (req, res) => {
   res.json(await suggest(q));
 });
 
+/**
+ * The home page's big rotating pictures, as set in Admin → Home hero.
+ * Empty list = none set, and the home page uses the Trending videos instead.
+ */
+export async function heroSlides() {
+  const slides: any[] = (await db.list('hero_slides')).filter((s: any) => s.active !== false).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0)).slice(0, 8);
+  const out = [];
+  for (const s of slides) {
+    // A slide linked to a video borrows anything left blank (picture, title, link) from that video.
+    const v: any = s.videoId ? await db.get('media', String(s.videoId)) : null;
+    const usable = v && v.published !== false ? v : null;
+    const image = s.imageUrl || usable?.thumbnailUrl || '';
+    if (!image) continue;
+    out.push({
+      id: s.id,
+      image,
+      focus: s.imageUrl ? s.imageFocus : s.imageFocus || usable?.thumbFocus,
+      title: s.title || usable?.title || '',
+      text: s.text || (usable && !s.title ? usable.creatorName || '' : ''),
+      callout: s.callout || '',
+      link: s.link || (usable ? videoPath(usable) : ''),
+      buttonLabel: s.buttonLabel || '',
+    });
+  }
+  return out;
+}
+
+publicRouter.get('/hero', async (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  res.json(await heroSlides());
+});
+
 publicRouter.get('/trending', async (_req, res) => {
   res.json(await trending(10));
 });

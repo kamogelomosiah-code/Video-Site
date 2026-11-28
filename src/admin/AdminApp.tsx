@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
-import { Activity, BarChart3, ExternalLink, FileUp, Film, Globe, LayoutDashboard, Megaphone, Menu, Settings, Tags, User, Users, X } from 'lucide-react';
+import { Activity, BarChart3, GalleryHorizontal, ExternalLink, FileUp, Film, Globe, LayoutDashboard, Megaphone, Menu, Settings, Tags, User, Users, X } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { usePageTitle } from '../lib/settings';
 import { Logo } from '../components/Layout';
@@ -8,6 +8,7 @@ import { cx } from '../components/ui';
 import { AccountForms } from '../pages/Account';
 import Overview from './Overview';
 import Analytics from './Analytics';
+import HeroAdmin from './HeroAdmin';
 import VideosAdmin from './VideosAdmin';
 import ImportVideos from './ImportVideos';
 import AddFromUrl from './AddFromUrl';
@@ -22,6 +23,7 @@ const NAV = [
   { to: 'videos', label: 'Videos', icon: Film, end: true },
   { to: 'videos/scrape', label: 'Add from URL', icon: Globe },
   { to: 'videos/import', label: 'Import file', icon: FileUp },
+  { to: 'hero', label: 'Home hero', icon: GalleryHorizontal },
   { to: 'categories', label: 'Categories', icon: Tags },
   { to: 'ads', label: 'Ads', icon: Megaphone },
   { to: 'users', label: 'Users', icon: Users },
@@ -99,6 +101,7 @@ export default function AdminApp() {
           <Routes>
             <Route index element={<Overview />} />
             <Route path="analytics" element={<Analytics />} />
+            <Route path="hero" element={<HeroAdmin />} />
             <Route path="videos" element={<VideosAdmin />} />
             <Route path="videos/import" element={<ImportVideos />} />
             <Route path="videos/scrape" element={<AddFromUrl />} />

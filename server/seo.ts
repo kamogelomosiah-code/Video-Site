@@ -11,7 +11,7 @@ import zlib from 'zlib';
 import crypto from 'crypto';
 import { config } from './config';
 import { db } from './db';
-import { getSettings } from './routes/public';
+import { getSettings, heroSlides } from './routes/public';
 import { linkOf, similarTo, toPublic, trending, videoFilter } from './videos';
 import { clearSearchCaches, searchVideos } from './search';
 import { categoriesWithCounts, clearDiscoverCache } from './discover';
@@ -86,7 +86,8 @@ async function homePage(req: Request, s: SiteSettings, origin: string): Promise<
       body: `<h1>Results for “${esc(q)}”</h1>${videoList(origin, items)}<h2>Categories</h2>${catLinks}`,
     };
   }
-  const [trend, items] = await Promise.all([trending(10), latest({ published: { $ne: false } }, 48)]);
+  const [trend, items, hero] = await Promise.all([trending(10), latest({ published: { $ne: false } }, 48), heroSlides()]);
+  const firstPicture = (s.heroSlides && (hero[0]?.image || trend.items[0]?.thumbnailUrl)) || items[0]?.thumbnailUrl;
   const title = s.metaTitle || `${s.siteName} – ${s.heroHeadline}`;
   const description = summary(s.metaDescription || s.heroSubtext);
   const logo = `${origin}/peach-svgrepo-com.svg`;
@@ -96,7 +97,7 @@ async function homePage(req: Request, s: SiteSettings, origin: string): Promise<
     description,
     canonical: `${origin}/`,
     robots: 'index,follow,max-snippet:-1,max-image-preview:large',
-    image: abs(origin, trend.items[0]?.thumbnailUrl || items[0]?.thumbnailUrl),
+    image: abs(origin, firstPicture),
     type: 'website',
     jsonld: [
       {
@@ -116,7 +117,7 @@ async function homePage(req: Request, s: SiteSettings, origin: string): Promise<
       (trend.items.length ? `<h2>Trending</h2>${videoList(origin, trend.items, 2)}` : '') +
       `<h2>Latest videos</h2>${videoList(origin, items)}` +
       (trend.tags.length ? `<h2>Popular tags</h2>${chips(trend.tags.map((t) => [tagPath(t), `#${t}`]))}` : ''),
-    preloadImage: abs(origin, trend.items[0]?.thumbnailUrl),
+    preloadImage: abs(origin, firstPicture),
   };
 }
 
