@@ -218,7 +218,8 @@ async function videoPage(req: Request, id: string, s: SiteSettings, origin: stri
     title: pageTitle,
     description,
     canonical: origin + path,
-    robots: 'index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1',
+    // Sample content (Admin → Load sample content) is for previewing the site, not for search engines.
+    robots: m.sample ? 'noindex,follow' : 'index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1',
     image,
     type: 'video.other',
     jsonld: [video, breadcrumbs(origin, crumbs)],
@@ -365,7 +366,7 @@ let siteCache: { at: number; files: Map<string, string> } | null = null;
 async function buildSitemaps(origin: string): Promise<Map<string, string>> {
   if (siteCache && Date.now() - siteCache.at < 10 * 60_000) return siteCache.files;
   const files = new Map<string, string>();
-  const videos: any[] = await db.find('media', { filter: { published: { $ne: false } }, sort: { createdAt: -1 }, limit: 200_000 });
+  const videos: any[] = (await db.find('media', { filter: { published: { $ne: false } }, sort: { createdAt: -1 }, limit: 200_000 })).filter((v: any) => !v.sample);
   const cats = await activeCategories();
   const tagCount = new Map<string, number>();
   for (const v of videos) for (const t of v.tagKeys || []) tagCount.set(t, (tagCount.get(t) || 0) + 1);

@@ -212,40 +212,33 @@ function Slides({ items, callout }: { items: Slide[]; callout: string }) {
         if (Math.abs(dx) > 40) go(i + (dx < 0 ? 1 : -1));
       }}
     >
-      <div className="relative aspect-[4/3] max-h-[460px] w-full min-[480px]:aspect-video lg:aspect-[21/9]">
+      <div className="relative aspect-[4/3] max-h-[460px] w-full overflow-hidden min-[480px]:aspect-video lg:aspect-[21/9]">
         {items.map((v, k) => (
           <div key={v.id} className={cx('absolute inset-0 transition-opacity duration-1000', k === i ? 'opacity-100' : 'opacity-0')} aria-hidden={k !== i}>
             <Thumb src={v.image} focus={v.focus} alt="" priority={k === 0} className={cx('h-full w-full', k === i && !reduce && 'animate-[heroZoom_7s_ease-out_both]')} />
           </div>
         ))}
-        <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-zinc-950/85 via-zinc-950/35 to-transparent" />
-        <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-500 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide sm:text-[11px] text-zinc-950 shadow-lg animate-[pulseGlow_2.4s_ease-in-out_infinite]">
+        {/* The picture stays clear: only the small slide dots sit on it. */}
+        {n > 1 && (
+          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/35 px-2 backdrop-blur-sm" role="tablist" aria-label="Choose a featured video">
+            {items.map((v, k) => (
+              <button key={v.id} type="button" role="tab" aria-selected={k === i} aria-label={`Show “${v.title}”`} onClick={() => go(k)} className="flex h-6 items-center px-0.5">
+                <span className={cx('block h-1.5 rounded-full transition-all', k === i ? 'w-5 bg-white' : 'w-1.5 bg-white/55')} />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {/* The words live under the picture, never on top of it. */}
+      <div className="flex h-[76px] items-center gap-3 px-4 sm:h-[88px] sm:px-5" data-testid="hero-caption">
+        <div className="min-w-0 flex-1">
+          <span className="inline-flex items-center gap-1 rounded-full bg-brand-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand-300 sm:text-[11px]">
             <Flame className="h-3 w-3" /> {cur.callout || callout || 'Trending now'}
           </span>
-          <h2 key={cur.id} className="mt-2 line-clamp-2 max-w-xl text-base font-bold leading-snug drop-shadow-lg sm:text-xl lg:text-2xl animate-[fadeUp_.6s_ease-out_both]">{cur.title}</h2>
-          {cur.text && <p className="mt-0.5 line-clamp-1 max-w-lg text-xs text-zinc-300 drop-shadow sm:text-sm">{cur.text}</p>}
-          <div className="mt-3 flex items-center justify-between gap-3">
-            <SlideButton s={cur} />
-            {n > 1 && (
-              <div className="flex items-center gap-1.5" role="tablist" aria-label="Choose a featured video">
-                {items.map((v, k) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={k === i}
-                    aria-label={`Show “${v.title}”`}
-                    onClick={() => go(k)}
-                    className="flex h-6 items-center"
-                  >
-                    <span className={cx('block h-1.5 rounded-full transition-all', k === i ? 'w-6 bg-brand-500' : 'w-1.5 bg-white/50')} />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <h2 key={cur.id} className="mt-1 line-clamp-1 text-[15px] font-bold leading-snug sm:text-lg animate-[fadeUp_.5s_ease-out_both]">{cur.title}</h2>
+          {cur.text && <p className="line-clamp-1 text-xs text-zinc-400 sm:text-sm">{cur.text}</p>}
         </div>
+        <div className="shrink-0"><SlideButton s={cur} /></div>
       </div>
     </section>
   );
@@ -265,7 +258,10 @@ function Hero({ tags, slides, loading }: {
       {show && (slides.length > 0 ? (
         <Slides items={slides} callout={settings.heroCallout} />
       ) : (
-        <div className="skeleton mb-4 aspect-[4/3] max-h-[460px] w-full rounded-3xl min-[480px]:aspect-video lg:aspect-[21/9]" aria-hidden data-testid="hero-placeholder" />
+        <div className="mb-4 overflow-hidden rounded-3xl bg-zinc-900" aria-hidden data-testid="hero-placeholder">
+          <div className="skeleton aspect-[4/3] max-h-[460px] w-full min-[480px]:aspect-video lg:aspect-[21/9]" />
+          <div className="h-[76px] sm:h-[88px]" />
+        </div>
       ))}
       <section className={cx(!show && 'rounded-3xl border border-zinc-900 bg-gradient-to-b from-zinc-900/70 to-zinc-950 px-5 py-10 text-center sm:py-14')}>
         {/* With the pictures showing, the headline is for search engines and screen readers; the page stays minimal. */}
