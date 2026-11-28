@@ -7,6 +7,7 @@ import { AD_SLOTS, DEFAULT_SETTINGS, parseAdSizes, type AdminStats } from '../..
 import { slugify } from '../../shared/video';
 import { cleanFocus } from '../../shared/image';
 import { analyticsReport } from '../analytics';
+import { clearSeoCache } from '../seo';
 import { getSettings } from './public';
 import { adminVideos } from './adminVideos';
 import { clearTrendingCache } from '../videos';
@@ -85,6 +86,31 @@ const RESOURCES: Resource[] = [
     },
   },
   {
+    // The big rotating pictures at the top of the home page. With none active, Trending videos are used.
+    path: 'hero',
+    collection: 'hero_slides',
+    label: 'slide',
+    schema: {
+      title: 'string', text: 'string', callout: 'string', imageUrl: 'url', imageFocus: 'focus', link: 'string',
+      buttonLabel: 'string', videoId: 'string', order: 'number', active: 'boolean',
+    },
+    defaults: () => ({ active: true, order: 10 }),
+    beforeSave: async (doc) => {
+      doc.title = String(doc.title || '').trim().slice(0, 120);
+      doc.text = String(doc.text || '').trim().slice(0, 200);
+      doc.callout = String(doc.callout || '').trim().slice(0, 40);
+      doc.buttonLabel = String(doc.buttonLabel || '').trim().slice(0, 30);
+      doc.link = String(doc.link || '').trim();
+      if (doc.link && !/^(\/[^/]|\/$|https?:\/\/)/i.test(doc.link)) throw new Error('Link must be a page on this site (starting with /) or a web address (https://…)');
+      if (doc.videoId) {
+        const v: any = await db.get('media', String(doc.videoId));
+        if (!v) throw new Error('That video no longer exists');
+      }
+      if (!doc.imageUrl && !doc.videoId) throw new Error('Add a picture, or choose a video to take the picture from');
+      if (!doc.title && !doc.videoId) throw new Error('Add a title, or choose a video to take the title from');
+    },
+  },
+  {
     path: 'ads',
     collection: 'ads',
     label: 'ad',
@@ -119,7 +145,8 @@ for (const r of RESOURCES) {
       const doc: any = { ...r.defaults(), ...clean(req.body, r.schema), id: newId(), createdAt: now, updatedAt: now };
       await r.beforeSave?.(doc, null);
       await db.put(r.collection, doc);
-      await logActivity('create', `Created ${r.label}: ${doc.name}`, (req as any).user.id);
+      clearSeoCache(); // pages search engines see are rebuilt with the change
+      await logActivity('create', `Created ${r.label}: ${doc.name || doc.title || doc.id}`, (req as any).user.id);
       res.status(201).json(doc);
     } catch (e: any) {
       res.status(400).json({ error: e.message });
@@ -133,7 +160,8 @@ for (const r of RESOURCES) {
       const doc: any = { ...existing, ...clean(req.body, r.schema), id: existing.id, updatedAt: new Date().toISOString() };
       await r.beforeSave?.(doc, existing);
       await db.put(r.collection, doc);
-      await logActivity('update', `Updated ${r.label}: ${doc.name}`, (req as any).user.id);
+      clearSeoCache();
+      await logActivity('update', `Updated ${r.label}: ${doc.name || doc.title || doc.id}`, (req as any).user.id);
       res.json(doc);
     } catch (e: any) {
       res.status(400).json({ error: e.message });
@@ -144,7 +172,8 @@ for (const r of RESOURCES) {
     const existing: any = await db.get(r.collection, String(req.params.id));
     if (!existing) return res.status(404).json({ error: 'Not found' });
     await db.remove(r.collection, existing.id);
-    await logActivity('delete', `Deleted ${r.label}: ${existing.name}`, (req as any).user.id);
+    clearSeoCache();
+    await logActivity('delete', `Deleted ${r.label}: ${existing.name || existing.title || existing.id}`, (req as any).user.id);
     res.json({ ok: true });
   });
 }

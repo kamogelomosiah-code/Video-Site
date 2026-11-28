@@ -164,7 +164,20 @@ function BackToTop() {
 }
 
 /** Big rotating pictures of the pinned / trending videos, with a call-out, to catch the eye. */
-function Slides({ items, callout }: { items: PublicVideo[]; callout: string }) {
+/** One big picture at the top: from Admin → Home hero, or made from a Trending video. */
+export type Slide = { id: string; image: string; focus?: any; title: string; text?: string; callout?: string; link?: string; buttonLabel?: string };
+const fromVideo = (v: PublicVideo): Slide => ({ id: v.id, image: v.thumbnailUrl || '', focus: v.thumbFocus, title: v.title, text: v.creatorName, link: videoPath(v) });
+
+/** The slide's button: pages on this site open in place, other websites in a new tab. */
+function SlideButton({ s }: { s: Slide }) {
+  const cls = 'ripple inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold sm:h-10 sm:text-sm text-zinc-950 shadow-lg transition-[background-color,transform] duration-200 ease-standard hover:bg-zinc-200 active:scale-95';
+  const label = s.buttonLabel || 'Watch now';
+  if (!s.link) return null;
+  if (/^https?:\/\//i.test(s.link)) return <a href={s.link} target="_blank" rel="noopener noreferrer" className={cls} data-testid="hero-watch"><Play className="h-4 w-4 fill-current" /> {label}</a>;
+  return <Link to={s.link} className={cls} data-testid="hero-watch"><Play className="h-4 w-4 fill-current" /> {label}</Link>;
+}
+
+function Slides({ items, callout }: { items: Slide[]; callout: string }) {
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
   const touch = useRef<number | null>(null);
@@ -202,20 +215,18 @@ function Slides({ items, callout }: { items: PublicVideo[]; callout: string }) {
       <div className="relative aspect-[4/3] max-h-[460px] w-full min-[480px]:aspect-video lg:aspect-[21/9]">
         {items.map((v, k) => (
           <div key={v.id} className={cx('absolute inset-0 transition-opacity duration-1000', k === i ? 'opacity-100' : 'opacity-0')} aria-hidden={k !== i}>
-            <Thumb src={v.thumbnailUrl} focus={v.thumbFocus} alt="" priority={k === 0} className={cx('h-full w-full', k === i && !reduce && 'animate-[heroZoom_7s_ease-out_both]')} />
+            <Thumb src={v.image} focus={v.focus} alt="" priority={k === 0} className={cx('h-full w-full', k === i && !reduce && 'animate-[heroZoom_7s_ease-out_both]')} />
           </div>
         ))}
-        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent" />
-        <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-500 px-3 py-1 text-xs font-bold uppercase tracking-wide text-zinc-950 shadow-lg animate-[pulseGlow_2.4s_ease-in-out_infinite]">
-            <Flame className="h-3.5 w-3.5" /> {callout || 'Trending now'}
+        <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-zinc-950/85 via-zinc-950/35 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-500 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide sm:text-[11px] text-zinc-950 shadow-lg animate-[pulseGlow_2.4s_ease-in-out_infinite]">
+            <Flame className="h-3 w-3" /> {cur.callout || callout || 'Trending now'}
           </span>
-          <h2 key={cur.id} className="mt-3 line-clamp-2 max-w-2xl text-2xl font-extrabold leading-tight drop-shadow-lg sm:text-4xl animate-[fadeUp_.6s_ease-out_both]">{cur.title}</h2>
-          {cur.creatorName && <p className="mt-1 text-sm text-zinc-300">{cur.creatorName}</p>}
-          <div className="mt-4 flex items-center justify-between gap-3">
-            <Link to={videoPath(cur)} className="ripple inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-bold text-zinc-950 shadow-lg transition-[background-color,transform] duration-200 ease-standard hover:bg-zinc-200 active:scale-95" data-testid="hero-watch">
-              <Play className="h-4 w-4 fill-current" /> Watch now
-            </Link>
+          <h2 key={cur.id} className="mt-2 line-clamp-2 max-w-xl text-base font-bold leading-snug drop-shadow-lg sm:text-xl lg:text-2xl animate-[fadeUp_.6s_ease-out_both]">{cur.title}</h2>
+          {cur.text && <p className="mt-0.5 line-clamp-1 max-w-lg text-xs text-zinc-300 drop-shadow sm:text-sm">{cur.text}</p>}
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <SlideButton s={cur} />
             {n > 1 && (
               <div className="flex items-center gap-1.5" role="tablist" aria-label="Choose a featured video">
                 {items.map((v, k) => (
@@ -243,7 +254,7 @@ function Slides({ items, callout }: { items: PublicVideo[]; callout: string }) {
 /** The top of the home page: rotating featured videos (if any), then the search box. */
 function Hero({ tags, slides, loading }: {
   tags: string[];
-  slides: PublicVideo[];
+  slides: Slide[];
   /** The featured videos are still on their way: keep their space so nothing below jumps when they arrive. */
   loading?: boolean;
 }) {
@@ -305,6 +316,8 @@ export default function Home() {
   const { data: categories } = useFetch(() => api.get<Category[]>('/categories'), []);
   const { data: trending } = useFetch(() => api.get<Trending>('/trending'), []);
   const { data: topicList } = useFetch(() => api.get<Topic[]>('/topics'), []);
+  const heroFetch = useFetch(() => api.get<Slide[]>('/hero').catch(() => [] as Slide[]), []);
+  const heroList = heroFetch.loading ? undefined : heroFetch.data || [];
   const loc = useLocation();
   useEffect(() => {
     if (loc.hash === '#trending' && trending) document.getElementById('trending')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -388,7 +401,12 @@ export default function Home() {
         // Search results: just the search bar (already holding the words), then the results.
         <div className="mx-auto mb-6 max-w-2xl"><SiteSearch variant="hero" /></div>
       ) : (
-        <Hero tags={trending?.tags || []} slides={q ? [] : (trending?.items || []).filter((v) => v.thumbnailUrl).slice(0, 5)} loading={!q && !trending} />
+        <Hero
+          tags={trending?.tags || []}
+          // Your own slides (Admin → Home hero) if you have any, otherwise the Trending videos.
+          slides={q ? [] : heroList && heroList.length ? heroList : (trending?.items || []).filter((v) => v.thumbnailUrl).slice(0, 5).map(fromVideo)}
+          loading={!q && (!trending || heroList === undefined)}
+        />
       )}
       {/* Keep the Trending row's space while it loads, so the list below doesn't jump. */}
       {!q && !listing && !trending && (
