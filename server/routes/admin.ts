@@ -7,7 +7,8 @@ import { AD_SLOTS, DEFAULT_SETTINGS, parseAdSizes, type AdminStats } from '../..
 import { slugify } from '../../shared/video';
 import { cleanFocus } from '../../shared/image';
 import { analyticsReport } from '../analytics';
-import { clearSeoCache } from '../seo';
+import { clearSeoCache, notifySearchEngines } from '../seo';
+import { addSampleContent, removeSampleContent, sampleStatus } from '../sample';
 import { getSettings } from './public';
 import { adminVideos } from './adminVideos';
 import { clearTrendingCache } from '../videos';
@@ -255,6 +256,23 @@ adminRouter.delete('/users/:id', async (req, res) => {
   await db.removeWhere('sessions', { userId: u.id });
   await logActivity('delete', `Deleted user ${u.email}`, actor.id);
   res.json({ ok: true });
+});
+
+// --- Sample content (to see how the site looks when full) ---
+
+adminRouter.get('/sample-content', async (_req, res) => res.json(await sampleStatus()));
+adminRouter.post('/sample-content', async (req, res) => {
+  const user = (req as any).user;
+  if (req.body?.action === 'remove') {
+    const r = await removeSampleContent();
+    notifySearchEngines([]);
+    await logActivity('delete', `Removed sample content: ${r.videos} videos, ${r.slides} slides`, user.id);
+    return res.json(r);
+  }
+  const r = await addSampleContent(user.id);
+  notifySearchEngines([]); // pages and sitemaps rebuild (sample pages are not announced to search engines)
+  await logActivity('create', `Added sample content: ${r.added} videos, ${r.slides} slides`, user.id);
+  res.json(r);
 });
 
 // --- Analytics ---

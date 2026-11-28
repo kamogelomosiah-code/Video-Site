@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { usePageTitle } from '../lib/settings';
 import { formatNumber, formatViews, timeAgo, useFetch } from '../lib/utils';
 import { Alert, Spinner } from '../components/ui';
+import SampleContent from './SampleContent';
 
 const MAIL: Record<string, string> = {
   smtp: 'SMTP email', resend: 'Resend email', sendgrid: 'SendGrid email',
@@ -42,6 +43,7 @@ export default function Overview() {
           </Link>
         </div>
       </div>
+      <SampleContent />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         {cards.map((c) => (
