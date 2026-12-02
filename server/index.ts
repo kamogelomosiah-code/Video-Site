@@ -82,9 +82,12 @@ async function main() {
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     if (config.isProd && appUrl) {
-      // Only the Render address moves to your own domain (yoursite.onrender.com -> yoursite.com).
+      // The Render address and www. move to the site's own domain (e.g. www.afroflix.site -> afroflix.site).
       // Any other address is left alone, so a wrong setting can never send visitors somewhere else.
-      if (req.hostname.endsWith('.onrender.com') && req.hostname !== appUrl.hostname && !req.path.startsWith('/api/')) {
+      const host = req.hostname.toLowerCase();
+      const own = appUrl.hostname.toLowerCase();
+      const alias = host.endsWith('.onrender.com') || host === `www.${own}` || (own.startsWith('www.') && host === own.slice(4));
+      if (alias && host !== own && !req.path.startsWith('/api/')) {
         return res.redirect(301, appUrl.origin + req.originalUrl);
       }
       if (appUrl.protocol === 'https:') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
@@ -96,6 +99,14 @@ async function main() {
     next();
   });
   app.use(attachUser);
+
+  // afroflix.site/reset: makes this browser forget everything it saved for the site, including any
+  // old redirect it remembered (a short-lived bug once sent visitors to localhost), then opens the home page.
+  app.get('/reset', (_req, res) => {
+    res.setHeader('Clear-Site-Data', '"cache"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.redirect(302, '/');
+  });
 
   app.get('/api/health', async (_req, res) => {
     res.json({ ok: true, storage: storageMode(), db: await db.ping() });

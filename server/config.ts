@@ -22,6 +22,9 @@ export function normalizeMongoUri(raw: string): string {
 
 const pin = env('ADMIN_PIN').trim().toLowerCase();
 
+/** The site's public address. Change it here (or with SITE_URL) if the domain ever changes. */
+export const SITE_URL = (process.env.SITE_URL || 'https://afroflix.site').trim().replace(/\/+$/, '');
+
 export const config = {
   port: Number(process.env.PORT) || 3000,
   isProd: process.env.NODE_ENV === 'production' || process.argv.includes('--prod'),
@@ -44,10 +47,12 @@ export const config = {
       const h = u.hostname;
       const local = h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h === '0.0.0.0' || h === '::1' || h === '[::1]'
         || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h);
-      return /^https?:$/.test(u.protocol) && !local ? u.origin : '';
+      if (/^https?:$/.test(u.protocol) && !local) return u.origin;
     } catch {
-      return '';
+      /* not set, or not an address */
     }
+    // The live site's own address, so a missing or local APP_URL can never send visitors elsewhere.
+    return this.isProd ? SITE_URL : '';
   },
   trustProxyHops: Number(process.env.TRUST_PROXY_HOPS ?? 1),
   admin: {

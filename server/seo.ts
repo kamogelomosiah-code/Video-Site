@@ -330,6 +330,13 @@ export function htmlHandler(template: (url: string) => Promise<string>) {
       }
       if (hit.redirect) return res.redirect(hit.status, hit.redirect);
       res.status(hit.status);
+      // Once per browser: forget anything saved for this site before today, including a redirect to
+      // localhost that a short-lived bug once sent. Browsers replay remembered redirects without asking us,
+      // so this heals them the first time they open any other page here.
+      if (!/(?:^|;\s*)ac_v=2/.test(String(req.headers.cookie || ''))) {
+        res.setHeader('Clear-Site-Data', '"cache"');
+        res.append('Set-Cookie', `ac_v=2; Path=/; Max-Age=31536000; SameSite=Lax${req.secure ? '; Secure' : ''}`);
+      }
       res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
       sendCompressed(req, res, hit.html, 'text/html; charset=utf-8');
     } catch (e) {
