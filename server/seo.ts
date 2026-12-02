@@ -15,6 +15,7 @@ import { getSettings, heroSlides } from './routes/public';
 import { linkOf, similarTo, toPublic, trending, videoFilter } from './videos';
 import { clearSearchCaches, searchVideos } from './search';
 import { categoriesWithCounts, clearDiscoverCache } from './discover';
+import { getProfile } from './me';
 import { categoryPath, embedUrlFor, isoDuration, summary, tagPath, videoPath } from '../shared/seo';
 import type { SiteSettings } from '../shared/types';
 
@@ -89,7 +90,16 @@ async function homePage(req: Request, s: SiteSettings, origin: string): Promise<
   const [trend, items, hero] = await Promise.all([trending(10), latest({ published: { $ne: false } }, 48), heroSlides()]);
   const firstPicture = (s.heroSlides && (hero[0]?.image || trend.items[0]?.thumbnailUrl)) || items[0]?.thumbnailUrl;
   const title = s.metaTitle || `${s.siteName} – ${s.heroHeadline}`;
-  const description = summary(s.metaDescription || s.heroSubtext);
+  // Always current: the site's own line plus what is popular right now, so search results stay fresh.
+  const liveCats = cats;
+  const total = liveCats.reduce((n, c: any) => n + (c.count || 0), 0);
+  const hot = trend.items.slice(0, 2).map((v) => v.title).filter(Boolean);
+  const live = [
+    total ? `${total.toLocaleString('en')} free videos` : '',
+    liveCats.length ? `in ${liveCats.slice(0, 4).map((c) => c.name).join(', ')}` : '',
+    hot.length ? `– trending now: ${hot.join(' · ')}` : '',
+  ].filter(Boolean).join(' ');
+  const description = summary([s.metaDescription || s.heroSubtext, live && `${live}.`].filter(Boolean).join(' '));
   const logo = `${origin}/peach-svgrepo-com.svg`;
   return {
     status: 200,
@@ -128,7 +138,8 @@ async function categoryPage(slug: string, s: SiteSettings, origin: string): Prom
   const filter = await videoFilter({ category: slug, publicOnly: true });
   const [items, total] = await Promise.all([latest(filter, 48), db.count('media', filter)]);
   const path = categoryPath(slug);
-  const description = summary(cat.description || `Watch ${total.toLocaleString('en')} ${cat.name} videos on ${s.siteName}. New ${cat.name.toLowerCase()} videos added regularly – free to browse.`);
+  const newest = items[0]?.title ? ` Newest: ${items[0].title}.` : '';
+  const description = summary((cat.description ? `${cat.description} ` : '') + `Watch ${total.toLocaleString('en')} ${cat.name} videos on ${s.siteName}.${newest} Free to browse, updated daily.`);
   return {
     status: 200,
     title: `${cat.name} videos – ${s.siteName}`,
@@ -260,6 +271,19 @@ async function pageFor(req: Request): Promise<Page> {
     if (raw !== raw.toLowerCase()) return { status: 301, redirect: tagPath(raw), title: '', description: '', robots: '', jsonld: [], body: '' };
     return (await tagPage(raw, s, origin)) || notFound();
   }
+  if (p === '/me' || p.startsWith('/me/')) {
+    // Kamo's projects: a proper title and a crawlable summary of who and what.
+    const me = await getProfile();
+    const sub = p === '/me/drive' ? 'Files' : p === '/me/ask' ? 'Ask' : p.startsWith('/me/p/') ? decodeURIComponent(p.slice(6)).replace(/[-_]+/g, ' ') : '';
+    const title = `${sub ? `${sub} – ` : ''}${me.name} · Projects`;
+    const description = summary(`${me.name}, ${me.profession}. ${me.overview}`);
+    return {
+      status: 200, title, description, canonical: origin + p,
+      robots: p === '/me' || p.startsWith('/me/p/') ? 'index,follow' : 'noindex,follow',
+      jsonld: p === '/me' ? [{ '@context': 'https://schema.org', '@type': 'ProfilePage', mainEntity: { '@type': 'Person', name: me.name, jobTitle: me.profession, email: me.email, sameAs: (me.links || []).map((l: any) => l.url) } }] : [],
+      body: `<h1>${esc(me.name)}</h1><p>${esc(me.profession)} · ${esc(me.location || '')}</p><p>${esc(me.overview)}</p>`,
+    };
+  }
   if (p.startsWith('/admin')) return { status: 200, title: `Admin – ${s.siteName}`, description: '', robots: 'noindex,nofollow', jsonld: [], body: '' };
   const st = STATIC[p];
   if (st) return { status: 200, title: st.title(s), description: st.description, canonical: st.index ? origin + p : undefined, robots: st.index ? 'index,follow' : 'noindex,follow', jsonld: [], body: `<h1>${esc(st.title(s).split(' – ')[0])}</h1>` };
@@ -330,6 +354,13 @@ export function htmlHandler(template: (url: string) => Promise<string>) {
       }
       if (hit.redirect) return res.redirect(hit.status, hit.redirect);
       res.status(hit.status);
+      // Once per browser: forget anything saved for this site before today, including a redirect to
+      // localhost that a short-lived bug once sent. Browsers replay remembered redirects without asking us,
+      // so this heals them the first time they open any other page here.
+      if (!/(?:^|;\s*)ac_v=2/.test(String(req.headers.cookie || ''))) {
+        res.setHeader('Clear-Site-Data', '"cache"');
+        res.append('Set-Cookie', `ac_v=2; Path=/; Max-Age=31536000; SameSite=Lax${req.secure ? '; Secure' : ''}`);
+      }
       res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
       sendCompressed(req, res, hit.html, 'text/html; charset=utf-8');
     } catch (e) {

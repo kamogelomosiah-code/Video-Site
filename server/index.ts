@@ -11,6 +11,7 @@ import { feedHandler, getIndexNowKey, htmlHandler, manifestHandler, robotsTxt, s
 import fs from 'fs';
 import zlib from 'zlib';
 import { adminRouter } from './routes/admin';
+import { meRouter } from './me';
 
 const DEFAULT_CATEGORIES = [
   { slug: 'exclusive', name: 'Exclusive', tags: ['exclusive'] },
@@ -82,9 +83,12 @@ async function main() {
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     if (config.isProd && appUrl) {
-      // Only the Render address moves to your own domain (yoursite.onrender.com -> yoursite.com).
+      // The Render address and www. move to the site's own domain (e.g. www.afroflix.site -> afroflix.site).
       // Any other address is left alone, so a wrong setting can never send visitors somewhere else.
-      if (req.hostname.endsWith('.onrender.com') && req.hostname !== appUrl.hostname && !req.path.startsWith('/api/')) {
+      const host = req.hostname.toLowerCase();
+      const own = appUrl.hostname.toLowerCase();
+      const alias = host.endsWith('.onrender.com') || host === `www.${own}` || (own.startsWith('www.') && host === own.slice(4));
+      if (alias && host !== own && !req.path.startsWith('/api/')) {
         return res.redirect(301, appUrl.origin + req.originalUrl);
       }
       if (appUrl.protocol === 'https:') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
@@ -96,6 +100,34 @@ async function main() {
     next();
   });
   app.use(attachUser);
+  // API answers larger than 1 KB go out compressed (brotli or gzip): far less to download on a phone.
+  app.use('/api', (req, res, next) => {
+    const json = res.json.bind(res);
+    res.json = (body: any) => {
+      const text = JSON.stringify(body);
+      if (text === undefined || text.length < 1024 || res.headersSent) return json(body);
+      const accept = String(req.headers['accept-encoding'] || '');
+      const br = /\bbr\b/.test(accept);
+      if (!br && !/\bgzip\b/.test(accept)) return json(body);
+      const out = br
+        ? zlib.brotliCompressSync(text, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: text.length } })
+        : zlib.gzipSync(text, { level: 6 });
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Encoding', br ? 'br' : 'gzip');
+      res.append('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', out.length);
+      return res.end(out) as any;
+    };
+    next();
+  });
+
+  // afroflix.site/reset: makes this browser forget everything it saved for the site, including any
+  // old redirect it remembered (a short-lived bug once sent visitors to localhost), then opens the home page.
+  app.get('/reset', (_req, res) => {
+    res.setHeader('Clear-Site-Data', '"cache"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.redirect(302, '/');
+  });
 
   app.get('/api/health', async (_req, res) => {
     res.json({ ok: true, storage: storageMode(), db: await db.ping() });
@@ -103,6 +135,7 @@ async function main() {
   app.use('/api', trackRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api/me', meRouter);
   app.use('/api', publicRouter);
   // A video click: counts it and sends the visitor to the original website.
   app.get('/go/:id', goHandler);
@@ -142,6 +175,11 @@ async function main() {
 
   // --- Apps hub: a static landing page that links to all my apps (open to everyone, no login) ---
   app.use('/hub', express.static(path.join(process.cwd(), 'hub'), { maxAge: '5m' }));
+  // Household budget (a single self-contained page, moved here from the old portfolio repo).
+  app.get('/budget', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.sendFile(path.join(process.cwd(), 'budget', 'index.html'));
+  });
 
   // --- Front end ---
   // Every page address gets real HTML for search engines (title, description, structured data, content).

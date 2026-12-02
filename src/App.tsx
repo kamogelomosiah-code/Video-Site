@@ -1,17 +1,24 @@
-import { lazy, Suspense } from 'react';
+import React, { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './lib/auth';
 import { useSettings } from './lib/settings';
 import Layout from './components/Layout';
 import { Spinner } from './components/ui';
 import Home from './pages/Home';
-import { ForgotPasswordPage, LoginPage, RegisterPage } from './pages/AuthPages';
-import AccountPage from './pages/Account';
-import { LegalPage, MaintenancePage, NotFoundPage } from './pages/Misc';
-import AdvertisePage from './pages/Advertise';
-import VideoPage from './pages/VideoPage';
+import { MaintenancePage, NotFoundPage } from './pages/Misc';
+
+// Only the home page ships in the first download; other pages load when visited.
+const VideoPage = lazy(() => import('./pages/VideoPage'));
+const LoginPage = lazy(() => import('./pages/AuthPages').then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => import('./pages/AuthPages').then((m) => ({ default: m.RegisterPage })));
+const ForgotPasswordPage = lazy(() => import('./pages/AuthPages').then((m) => ({ default: m.ForgotPasswordPage })));
+const AccountPage = lazy(() => import('./pages/Account'));
+const AdvertisePage = lazy(() => import('./pages/Advertise'));
+const LegalPage = lazy(() => import('./pages/Misc').then((m) => ({ default: m.LegalPage })));
+const page = (el: React.ReactNode) => <Suspense fallback={<div className="min-h-[100svh]" />}>{el}</Suspense>;
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
+const MeApp = lazy(() => import('./me/MeApp'));
 
 /** Old addresses (?page=…) still work. Old video links go straight to the original site. */
 function legacyTarget(search: string): string | null {
@@ -60,20 +67,21 @@ export default function App() {
           </Suspense>
         }
       />
+      <Route path="/me/*" element={<Suspense fallback={<div className="min-h-[100svh] bg-zinc-950" />}><MeApp /></Suspense>} />
       <Route element={<Layout />}>
         <Route index element={<Home />} />
-        <Route path="v/:id" element={<VideoPage />} />
-        <Route path="v/:id/:slug" element={<VideoPage />} />
+        <Route path="v/:id" element={page(<VideoPage />)} />
+        <Route path="v/:id/:slug" element={page(<VideoPage />)} />
         <Route path="c/:slug" element={<Home />} />
         <Route path="tag/:tag" element={<Home />} />
-        <Route path="login" element={<LoginPage />} />
-        <Route path="register" element={<RegisterPage />} />
-        <Route path="forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="login" element={page(<LoginPage />)} />
+        <Route path="register" element={page(<RegisterPage />)} />
+        <Route path="forgot-password" element={page(<ForgotPasswordPage />)} />
         <Route path="reset-password" element={<Navigate to="/forgot-password" replace />} />
-        <Route path="account" element={<AccountPage />} />
-        <Route path="advertise" element={<AdvertisePage />} />
-        <Route path="privacy" element={<LegalPage kind="privacy" />} />
-        <Route path="terms" element={<LegalPage kind="terms" />} />
+        <Route path="account" element={page(<AccountPage />)} />
+        <Route path="advertise" element={page(<AdvertisePage />)} />
+        <Route path="privacy" element={page(<LegalPage kind="privacy" />)} />
+        <Route path="terms" element={page(<LegalPage kind="terms" />)} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
