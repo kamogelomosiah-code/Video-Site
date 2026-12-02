@@ -89,7 +89,16 @@ async function homePage(req: Request, s: SiteSettings, origin: string): Promise<
   const [trend, items, hero] = await Promise.all([trending(10), latest({ published: { $ne: false } }, 48), heroSlides()]);
   const firstPicture = (s.heroSlides && (hero[0]?.image || trend.items[0]?.thumbnailUrl)) || items[0]?.thumbnailUrl;
   const title = s.metaTitle || `${s.siteName} – ${s.heroHeadline}`;
-  const description = summary(s.metaDescription || s.heroSubtext);
+  // Always current: the site's own line plus what is popular right now, so search results stay fresh.
+  const liveCats = cats;
+  const total = liveCats.reduce((n, c: any) => n + (c.count || 0), 0);
+  const hot = trend.items.slice(0, 2).map((v) => v.title).filter(Boolean);
+  const live = [
+    total ? `${total.toLocaleString('en')} free videos` : '',
+    liveCats.length ? `in ${liveCats.slice(0, 4).map((c) => c.name).join(', ')}` : '',
+    hot.length ? `– trending now: ${hot.join(' · ')}` : '',
+  ].filter(Boolean).join(' ');
+  const description = summary([s.metaDescription || s.heroSubtext, live && `${live}.`].filter(Boolean).join(' '));
   const logo = `${origin}/peach-svgrepo-com.svg`;
   return {
     status: 200,
@@ -128,7 +137,8 @@ async function categoryPage(slug: string, s: SiteSettings, origin: string): Prom
   const filter = await videoFilter({ category: slug, publicOnly: true });
   const [items, total] = await Promise.all([latest(filter, 48), db.count('media', filter)]);
   const path = categoryPath(slug);
-  const description = summary(cat.description || `Watch ${total.toLocaleString('en')} ${cat.name} videos on ${s.siteName}. New ${cat.name.toLowerCase()} videos added regularly – free to browse.`);
+  const newest = items[0]?.title ? ` Newest: ${items[0].title}.` : '';
+  const description = summary((cat.description ? `${cat.description} ` : '') + `Watch ${total.toLocaleString('en')} ${cat.name} videos on ${s.siteName}.${newest} Free to browse, updated daily.`);
   return {
     status: 200,
     title: `${cat.name} videos – ${s.siteName}`,

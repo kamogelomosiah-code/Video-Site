@@ -108,7 +108,7 @@ export default function VideoPage() {
   if (error) return <Empty title="Couldn't load this video">{error}</Empty>;
   if (!data) {
     return (
-      <div className="mx-auto max-w-3xl" aria-busy="true" aria-label="Loading video" data-testid="video-skeleton">
+      <div className="mx-auto min-h-[100svh] max-w-3xl" aria-busy="true" aria-label="Loading video" data-testid="video-skeleton">
         <div className="skeleton aspect-video rounded-2xl sm:rounded-3xl" />
         <div className="skeleton mt-5 h-6 w-4/5 rounded-full" />
         <div className="skeleton mt-3 h-4 w-2/5 rounded-full" />

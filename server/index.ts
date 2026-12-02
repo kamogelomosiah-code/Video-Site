@@ -99,6 +99,26 @@ async function main() {
     next();
   });
   app.use(attachUser);
+  // API answers larger than 1 KB go out compressed (brotli or gzip): far less to download on a phone.
+  app.use('/api', (req, res, next) => {
+    const json = res.json.bind(res);
+    res.json = (body: any) => {
+      const text = JSON.stringify(body);
+      if (text === undefined || text.length < 1024 || res.headersSent) return json(body);
+      const accept = String(req.headers['accept-encoding'] || '');
+      const br = /\bbr\b/.test(accept);
+      if (!br && !/\bgzip\b/.test(accept)) return json(body);
+      const out = br
+        ? zlib.brotliCompressSync(text, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: text.length } })
+        : zlib.gzipSync(text, { level: 6 });
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Encoding', br ? 'br' : 'gzip');
+      res.append('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', out.length);
+      return res.end(out) as any;
+    };
+    next();
+  });
 
   // afroflix.site/reset: makes this browser forget everything it saved for the site, including any
   // old redirect it remembered (a short-lived bug once sent visitors to localhost), then opens the home page.
