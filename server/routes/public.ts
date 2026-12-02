@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import multer from 'multer';
 import { db, saveFile, openFile } from '../db';
+import { isDriveFile } from '../me';
 import { requireAdmin, hit, clientIp, tooMany } from '../auth';
 import { DEFAULT_SETTINGS, type SiteSettings } from '../../shared/types';
 import { linkOf, recordClick, similarTo, toPublic, trending, videoFilter, videoSort } from '../videos';
@@ -243,6 +244,7 @@ publicRouter.post('/upload', requireAdmin, upload.single('file'), async (req, re
 });
 
 publicRouter.get('/files/:id', async (req, res) => {
+  if (await isDriveFile(String(req.params.id))) return res.status(404).json({ error: 'File not found' });
   const f = await openFile(String(req.params.id));
   if (!f) return res.status(404).json({ error: 'File not found' });
   res.setHeader('Content-Type', f.contentType);

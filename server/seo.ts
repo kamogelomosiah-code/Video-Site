@@ -15,6 +15,7 @@ import { getSettings, heroSlides } from './routes/public';
 import { linkOf, similarTo, toPublic, trending, videoFilter } from './videos';
 import { clearSearchCaches, searchVideos } from './search';
 import { categoriesWithCounts, clearDiscoverCache } from './discover';
+import { getProfile } from './me';
 import { categoryPath, embedUrlFor, isoDuration, summary, tagPath, videoPath } from '../shared/seo';
 import type { SiteSettings } from '../shared/types';
 
@@ -269,6 +270,19 @@ async function pageFor(req: Request): Promise<Page> {
     const raw = decodeURIComponent(m[1]);
     if (raw !== raw.toLowerCase()) return { status: 301, redirect: tagPath(raw), title: '', description: '', robots: '', jsonld: [], body: '' };
     return (await tagPage(raw, s, origin)) || notFound();
+  }
+  if (p === '/me' || p.startsWith('/me/')) {
+    // Kamo's projects: a proper title and a crawlable summary of who and what.
+    const me = await getProfile();
+    const sub = p === '/me/drive' ? 'Files' : p === '/me/ask' ? 'Ask' : p.startsWith('/me/p/') ? decodeURIComponent(p.slice(6)).replace(/[-_]+/g, ' ') : '';
+    const title = `${sub ? `${sub} – ` : ''}${me.name} · Projects`;
+    const description = summary(`${me.name}, ${me.profession}. ${me.overview}`);
+    return {
+      status: 200, title, description, canonical: origin + p,
+      robots: p === '/me' || p.startsWith('/me/p/') ? 'index,follow' : 'noindex,follow',
+      jsonld: p === '/me' ? [{ '@context': 'https://schema.org', '@type': 'ProfilePage', mainEntity: { '@type': 'Person', name: me.name, jobTitle: me.profession, email: me.email, sameAs: (me.links || []).map((l: any) => l.url) } }] : [],
+      body: `<h1>${esc(me.name)}</h1><p>${esc(me.profession)} · ${esc(me.location || '')}</p><p>${esc(me.overview)}</p>`,
+    };
   }
   if (p.startsWith('/admin')) return { status: 200, title: `Admin – ${s.siteName}`, description: '', robots: 'noindex,nofollow', jsonld: [], body: '' };
   const st = STATIC[p];

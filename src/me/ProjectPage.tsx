@@ -1,0 +1,135 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, ExternalLink, Eye, EyeOff, GitCommitHorizontal, Github, Pin, PinOff, Tag } from 'lucide-react';
+import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { ago, Chip, fmtDate, Markdown, Preview, StatusDot, useLoad, type ProjectDetail } from './shared';
+
+export default function ProjectPage() {
+  const { name = '' } = useParams();
+  const { isAdmin } = useAuth();
+  const { data: p, error, setData } = useLoad<ProjectDetail>(`/me/projects/${encodeURIComponent(name)}`, [isAdmin]);
+  const [tab, setTab] = useState<'changes' | 'about'>('changes');
+
+  // Changes grouped by day, newest first.
+  const days = useMemo(() => {
+    const m = new Map<string, ProjectDetail['changelog']>();
+    for (const c of p?.changelog || []) {
+      const d = fmtDate(c.date);
+      m.set(d, [...(m.get(d) || []), c]);
+    }
+    return [...m.entries()];
+  }, [p]);
+
+  useEffect(() => { document.title = p ? `${p.title} – Kamo's projects` : document.title; }, [p]);
+
+  if (error) return <div className="py-20 text-center text-sm text-zinc-400">{error} <Link to="/me" className="text-brand-400">Back to projects</Link></div>;
+  if (!p) return <div className="space-y-4"><div className="skeleton h-6 w-40 rounded-full" /><div className="skeleton aspect-[16/7] rounded-3xl" /></div>;
+
+  return (
+    <div className="animate-page" data-testid="project-page">
+      <Link to="/me" className="ripple -ml-2 inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-sm text-zinc-400 hover:bg-white/[.05] hover:text-white"><ArrowLeft className="h-4 w-4" />All projects</Link>
+
+      <div className="mt-4 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <div className="self-start overflow-hidden rounded-3xl ring-1 ring-white/[.06]">
+          <Preview p={p} className="aspect-[16/10]" />
+        </div>
+        <div className="flex flex-col">
+          <h1 className="text-2xl font-semibold capitalize tracking-tight sm:text-3xl">{p.title}</h1>
+          <p className="mt-2 text-sm leading-relaxed text-zinc-400">{p.description || 'No description yet.'}</p>
+          {p.note && <p className="mt-3 rounded-2xl bg-brand-500/10 px-3.5 py-2.5 text-sm text-brand-200">{p.note}</p>}
+          <div className="mt-4"><StatusDot s={p.status} withText /></div>
+          <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
+            <div className="rounded-2xl bg-white/[.03] px-3.5 py-3 ring-1 ring-white/[.06]"><dt className="text-xs text-zinc-500">Made</dt><dd className="mt-0.5">{fmtDate(p.createdAt)}</dd></div>
+            <div className="rounded-2xl bg-white/[.03] px-3.5 py-3 ring-1 ring-white/[.06]"><dt className="text-xs text-zinc-500">Last change</dt><dd className="mt-0.5">{ago(p.updatedAt)}</dd></div>
+          </dl>
+          {p.languages.length > 0 && (
+            <div className="mt-4">
+              <div className="flex h-2 overflow-hidden rounded-full bg-white/[.05]">
+                {p.languages.map((l, i) => <span key={l.lang} style={{ width: `${l.pct}%` }} className={['bg-brand-400', 'bg-sky-400', 'bg-emerald-400', 'bg-fuchsia-400', 'bg-zinc-400'][i % 5]} />)}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">{p.languages.map((l) => <Chip key={l.lang}>{l.lang} {l.pct}%</Chip>)}</div>
+            </div>
+          )}
+          <div className="mt-5 flex flex-wrap gap-2">
+            {p.liveUrl && <a href={p.liveUrl} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-10 items-center gap-1.5 rounded-full bg-brand-500 px-4 text-sm font-semibold text-zinc-950"><ExternalLink className="h-4 w-4" />Open site</a>}
+            <a href={p.url} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-10 items-center gap-1.5 rounded-full bg-white/[.07] px-4 text-sm text-zinc-200 hover:bg-white/[.11]"><Github className="h-4 w-4" />Code</a>
+          </div>
+          {isAdmin && <OwnerTools p={p} onSaved={(patch) => setData({ ...p, ...patch })} />}
+        </div>
+      </div>
+
+      <div className="mt-10 flex gap-1.5 border-b border-white/[.06]">
+        {(['changes', 'about'] as const).map((t) => (
+          <button key={t} type="button" onClick={() => setTab(t)} className={`-mb-px h-11 border-b-2 px-4 text-sm ${tab === t ? 'border-brand-400 font-semibold text-white' : 'border-transparent text-zinc-400 hover:text-white'}`}>
+            {t === 'changes' ? `Changelog (${p.changelog.length})` : 'About'}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'changes' ? (
+        <div className="mt-6 max-w-3xl" data-testid="changelog">
+          {p.releases.length > 0 && (
+            <div className="mb-6 flex flex-wrap gap-2">
+              {p.releases.map((r) => <a key={r.tag} href={r.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-300"><Tag className="h-3.5 w-3.5" />{r.name} · {fmtDate(r.date)}</a>)}
+            </div>
+          )}
+          {!days.length && <p className="text-sm text-zinc-500">No changes found.</p>}
+          {days.map(([day, list]) => (
+            <section key={day} className="relative border-l border-white/[.08] pb-6 pl-6 last:pb-0">
+              <span className="absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full bg-brand-400" />
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">{day}</h3>
+              <ul className="mt-2 space-y-2">
+                {list.map((c) => (
+                  <li key={c.sha}>
+                    <a href={c.url} target="_blank" rel="noopener noreferrer" className="group flex items-start gap-2.5 rounded-xl px-2 py-1.5 -mx-2 hover:bg-white/[.04]">
+                      <GitCommitHorizontal className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
+                      <span className="flex-1 text-sm text-zinc-200">{c.message}</span>
+                      <code className="text-[11px] text-zinc-500 group-hover:text-zinc-300">{c.sha}</code>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-6 max-w-3xl">{p.readme ? <Markdown text={p.readme} /> : <p className="text-sm text-zinc-500">This project has no README yet.</p>}</div>
+      )}
+    </div>
+  );
+}
+
+function OwnerTools({ p, onSaved }: { p: ProjectDetail; onSaved: (patch: Partial<ProjectDetail>) => void }) {
+  const [liveUrl, setLiveUrl] = useState(p.liveUrl);
+  const [note, setNote] = useState(p.note);
+  const [msg, setMsg] = useState('');
+  const save = async (patch: Record<string, unknown>) => {
+    setMsg('');
+    try {
+      await api.patch(`/me/projects/${encodeURIComponent(p.name)}`, patch);
+      onSaved(patch as any);
+      setMsg('Saved');
+      setTimeout(() => setMsg(''), 1500);
+    } catch (e: any) { setMsg(e.message); }
+  };
+  return (
+    <div className="mt-6 rounded-3xl bg-white/[.03] p-4 ring-1 ring-white/[.06]" data-testid="owner-tools">
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-semibold">Manage</h2>
+        <span className="text-xs text-emerald-300" role="status">{msg}</span>
+      </div>
+      <label className="mt-3 block text-xs text-zinc-400">Live address
+        <input value={liveUrl} onChange={(e) => setLiveUrl(e.target.value)} placeholder="https://…" className="mt-1 h-10 w-full rounded-xl border border-white/[.08] bg-zinc-950 px-3 text-sm text-zinc-100 outline-none focus:border-brand-400/60" />
+      </label>
+      <label className="mt-3 block text-xs text-zinc-400">Note (shown to visitors)
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="mt-1 w-full rounded-xl border border-white/[.08] bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-brand-400/60" />
+      </label>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" onClick={() => save({ liveUrl, note })} className="ripple h-9 rounded-full bg-white px-4 text-xs font-semibold text-zinc-950">Save</button>
+        <button type="button" onClick={() => save({ pinned: !p.pinned })} className="ripple inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[.07] px-3.5 text-xs text-zinc-200">{p.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}{p.pinned ? 'Unpin' : 'Pin to top'}</button>
+        <button type="button" onClick={() => save({ hidden: !p.hidden })} className="ripple inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[.07] px-3.5 text-xs text-zinc-200">{p.hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}{p.hidden ? 'Show to visitors' : 'Hide from visitors'}</button>
+      </div>
+    </div>
+  );
+}

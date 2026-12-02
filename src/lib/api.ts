@@ -67,6 +67,8 @@ export const api = {
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body ?? {}),
   del: <T>(path: string) => request<T>('DELETE', path),
+  patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body ?? {}),
+  form: <T>(path: string, fd: FormData) => request<T>('POST', path, fd),
   upload: async (file: File): Promise<string> => {
     const fd = new FormData();
     fd.append('file', file);

@@ -11,6 +11,7 @@ import { feedHandler, getIndexNowKey, htmlHandler, manifestHandler, robotsTxt, s
 import fs from 'fs';
 import zlib from 'zlib';
 import { adminRouter } from './routes/admin';
+import { meRouter } from './me';
 
 const DEFAULT_CATEGORIES = [
   { slug: 'exclusive', name: 'Exclusive', tags: ['exclusive'] },
@@ -134,6 +135,7 @@ async function main() {
   app.use('/api', trackRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api/me', meRouter);
   app.use('/api', publicRouter);
   // A video click: counts it and sends the visitor to the original website.
   app.get('/go/:id', goHandler);
@@ -173,6 +175,11 @@ async function main() {
 
   // --- Apps hub: a static landing page that links to all my apps (open to everyone, no login) ---
   app.use('/hub', express.static(path.join(process.cwd(), 'hub'), { maxAge: '5m' }));
+  // Household budget (a single self-contained page, moved here from the old portfolio repo).
+  app.get('/budget', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.sendFile(path.join(process.cwd(), 'budget', 'index.html'));
+  });
 
   // --- Front end ---
   // Every page address gets real HTML for search engines (title, description, structured data, content).

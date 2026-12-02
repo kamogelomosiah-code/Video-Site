@@ -18,6 +18,7 @@ const LegalPage = lazy(() => import('./pages/Misc').then((m) => ({ default: m.Le
 const page = (el: React.ReactNode) => <Suspense fallback={<div className="min-h-[100svh]" />}>{el}</Suspense>;
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
+const MeApp = lazy(() => import('./me/MeApp'));
 
 /** Old addresses (?page=…) still work. Old video links go straight to the original site. */
 function legacyTarget(search: string): string | null {
@@ -66,6 +67,7 @@ export default function App() {
           </Suspense>
         }
       />
+      <Route path="/me/*" element={<Suspense fallback={<div className="min-h-[100svh] bg-zinc-950" />}><MeApp /></Suspense>} />
       <Route element={<Layout />}>
         <Route index element={<Home />} />
         <Route path="v/:id" element={page(<VideoPage />)} />

@@ -26,7 +26,17 @@ Admins sign in to manage every video, category, ad, user and setting. React + Vi
 served by this server, so it works on whatever address you deploy to (the Elysian "Open" button is just `/`). It needs no login and no database.
 
 To add or change an app, edit the `APPS` list near the top of the script in `hub/index.html` (name, description, link, tags). Nothing else needs changing.
-Links to my other apps point at their Render addresses; the Household budget link assumes GitHub Pages is switched on for the `kamo-portfolio-ai` repo.
+Links to my other apps point at their Render addresses. The Household budget lives at `/budget` on this site.
+
+## My projects (`/me`)
+
+Kamo's portfolio and project manager, built into this site:
+
+- **Projects** (`/me`): every GitHub repository as a card with a preview of the live site, an up/down check, language and last update. Each project page shows when it was made, its languages, README and a changelog from the commits. Signed in as admin you can set the live address, add a note, pin or hide a project.
+- **Drive** (`/me/drive`): upload files (up to 25 MB each) into folders; each file is public (visitors see it) or private (only you).
+- **Ask** (`/me/ask`): an AI that knows you and your projects. Visitors learn about you; signed in, it helps you monitor and manage projects. Works offline from the last loaded data.
+
+Settings (all optional): `GITHUB_USER` (default `kamogelomosiah-code`), `GITHUB_TOKEN` (read-only token: higher limits and your private repos when signed in), `HF_TOKEN` (Hugging Face token for the AI; `HF_MODELS` to pick models). Without `HF_TOKEN` the assistant uses built-in answers.
 
 ## Run locally
 
