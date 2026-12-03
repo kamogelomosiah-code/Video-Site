@@ -1,23 +1,28 @@
 import { lazy, Suspense } from 'react';
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
-import { FolderGit2, HardDrive, Sparkles, LogIn, ShieldCheck } from 'lucide-react';
+import { Activity, Braces, FolderGit2, HardDrive, Sparkles, LogIn, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import Overview from './Overview';
 
 const ProjectPage = lazy(() => import('./ProjectPage'));
 const Drive = lazy(() => import('./Drive'));
 const Ask = lazy(() => import('./Ask'));
+const Tracker = lazy(() => import('./Tracker'));
+const ApiPage = lazy(() => import('./ApiPage'));
 
-const TABS = [
-  { to: '/me', label: 'Projects', icon: FolderGit2, end: true },
-  { to: '/me/drive', label: 'Drive', icon: HardDrive, end: false },
-  { to: '/me/ask', label: 'Ask', icon: Sparkles, end: false },
+const ALL_TABS = [
+  { to: '/me', label: 'Projects', icon: FolderGit2, end: true, owner: false },
+  { to: '/me/track', label: 'Tracker', icon: Activity, end: false, owner: true },
+  { to: '/me/drive', label: 'Drive', icon: HardDrive, end: false, owner: false },
+  { to: '/me/api', label: 'API', icon: Braces, end: false, owner: true },
+  { to: '/me/ask', label: 'Ask', icon: Sparkles, end: false, owner: false },
 ];
 
 /** Kamo's projects: its own simple shell, separate from the video site. */
 export default function MeApp() {
   const { isAdmin } = useAuth();
   const loc = useLocation();
+  const TABS = ALL_TABS.filter((t) => isAdmin || !t.owner);
   const tab = (active: boolean) =>
     `ripple inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm transition-colors ${active ? 'bg-brand-500/15 font-semibold text-brand-300' : 'text-zinc-400 hover:bg-white/[.05] hover:text-white'}`;
   return (
@@ -56,6 +61,8 @@ export default function MeApp() {
             <Route path="p/:name" element={<ProjectPage />} />
             <Route path="drive" element={<Drive />} />
             <Route path="ask" element={<Ask />} />
+            <Route path="track" element={<Tracker />} />
+            <Route path="api" element={<ApiPage />} />
             <Route path="*" element={<Overview />} />
           </Routes>
         </Suspense>
@@ -63,7 +70,7 @@ export default function MeApp() {
 
       {/* Phone navigation */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[.06] bg-zinc-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden" aria-label="Sections">
-        <div className="grid grid-cols-3">
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}>
           {TABS.map((t) => (
             <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${isActive ? 'font-semibold text-brand-300' : 'text-zinc-400'}`}>
               {({ isActive }) => (
