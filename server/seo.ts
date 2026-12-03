@@ -6,6 +6,7 @@
  * crawlers can read without running JavaScript. The app then takes over in the browser.
  * Also: sitemaps (with images), robots.txt and IndexNow pings when videos are added.
  */
+import { bump, isBot } from './analytics';
 import type { Request, Response } from 'express';
 import zlib from 'zlib';
 import crypto from 'crypto';
@@ -336,6 +337,9 @@ export function sendCompressed(req: Request, res: Response, body: string | Buffe
 export function htmlHandler(template: (url: string) => Promise<string>) {
   return async (req: Request, res: Response) => {
     try {
+      // Every page load the server answers is counted (people and search robots separately), so the
+      // Analytics page can show how much of the real traffic the in-page tracking sees.
+      if (!req.path.startsWith('/admin') && req.method === 'GET') bump(isBot(req) ? { botHits: 1 } : { serverHits: 1 });
       const key = req.originalUrl;
       let hit = cache.get(key);
       if (!hit || Date.now() - hit.at > CACHE_MS || req.path.startsWith('/admin')) {

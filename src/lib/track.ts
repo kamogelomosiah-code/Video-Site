@@ -21,6 +21,42 @@ function send(body: Record<string, unknown>) {
   } catch { /* ignore */ }
 }
 
+// ---- Visits (sessions) ----
+// Each browser tab gets a visit id that lasts until 30 minutes without activity. Every page view
+// carries it, and when the page is hidden or closed we send how long it was really looked at
+// (time with the tab visible) and how far down it was scrolled.
+let sid = '';
+let visibleSince = 0;
+let engaged = 0;
+let maxScroll = 0;
+let endHooked = false;
+let firstLoad = true;
+const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+
+function flushEngaged(final: boolean) {
+  if (!sid) return;
+  if (visibleSince) engaged += Date.now() - visibleSince;
+  visibleSince = document.visibilityState === 'visible' && !final ? Date.now() : 0;
+  if (engaged < 500 && !final) return;
+  send({ t: 'end', v: visitorId(), sid, ms: Math.min(engaged, 4 * 3600_000), sc: Math.round(maxScroll) });
+  engaged = 0;
+}
+function hookEnd() {
+  if (endHooked) return;
+  endHooked = true;
+  visibleSince = document.visibilityState === 'visible' ? Date.now() : 0;
+  const onScroll = () => {
+    const h = document.documentElement.scrollHeight - window.innerHeight;
+    maxScroll = Math.max(maxScroll, h > 0 ? (window.scrollY / h) * 100 : 100);
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushEngaged(false);
+    else visibleSince = Date.now();
+  });
+  window.addEventListener('pagehide', () => flushEngaged(true));
+}
+
 /** Counts a page view. The first one in a visit also says where the visitor came from and what device. */
 export function trackPage(path: string, search: string) {
   if (path.startsWith('/admin')) return;
@@ -31,15 +67,26 @@ export function trackPage(path: string, search: string) {
     const last = Number(sessionStorage.getItem('elysian_seen') || 0);
     ns = !last || Date.now() - last > 30 * 60_000; // a visit ends after 30 minutes without activity
     sessionStorage.setItem('elysian_seen', String(Date.now()));
-  } catch { /* ignore */ }
+    sid = (!ns && sessionStorage.getItem('elysian_sid')) || '';
+    if (!sid) { sid = newId(); sessionStorage.setItem('elysian_sid', sid); ns = true; }
+  } catch { sid ||= newId(); }
+  // Time spent on the previous page counts towards this visit before the new page starts.
+  if (endHooked) flushEngaged(false);
+  maxScroll = 0;
+  hookEnd();
+  const fl = firstLoad;
+  firstLoad = false;
   const today = new Date().toISOString().slice(0, 10);
   const first = store.get<string>('elysian_first_day', '');
   if (!first) store.set('elysian_first_day', today);
+  const q = new URLSearchParams(search);
+  const utm = ns ? ['source', 'medium', 'campaign'].map((k) => q.get(`utm_${k}`) || '').join('|') : '';
   send({
-    t: 'pv', v, p: path, s: search, ns,
+    t: 'pv', v, sid, p: path, s: search, ns, fl,
     r: ns ? document.referrer : '',
     dev: window.matchMedia('(max-width: 767px)').matches ? 'mobile' : 'desktop',
     ret: !!first && first < today,
+    ...(ns ? { utm: utm === '||' ? '' : utm, lang: navigator.language || '', scr: `${screen.width}x${screen.height}`, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '' } : {}),
   });
 }
 export const trackGate = () => { const v = visitorId(); if (v) send({ t: 'gate', v }); };
