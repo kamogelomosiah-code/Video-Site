@@ -8,6 +8,7 @@ export default function Overview() {
   const { isAdmin } = useAuth();
   const profile = useLoad<Profile>('/me/profile');
   const projects = useLoad<{ items: Project[]; user: string }>('/me/projects', [isAdmin]);
+  const github = useLoad<{ ok: boolean; user: string; name?: string; avatar?: string; url?: string; publicRepos?: number; error?: string; tokenSet?: boolean; rate?: { remaining: number; limit: number } }>('/me/github', [isAdmin]);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<'all' | 'live' | 'down' | 'recent'>('all');
   const items = projects.data?.items || [];
@@ -39,7 +40,10 @@ export default function Overview() {
         <div className="max-w-2xl">
           {me ? (
             <>
-              <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{me.name}</h1>
+              <div className="flex items-center gap-4">
+                {github.data?.avatar && <img src={github.data.avatar} alt="" width={64} height={64} className="h-16 w-16 rounded-2xl ring-1 ring-white/10" />}
+                <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{me.name}</h1>
+              </div>
               <p className="mt-1 text-brand-300">{me.profession}</p>
               <p className="mt-3 text-sm leading-relaxed text-zinc-400">{me.overview}</p>
               <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-zinc-400">
@@ -60,6 +64,26 @@ export default function Overview() {
           <Sparkles className="h-4 w-4" /> {isAdmin ? 'Ask about my projects' : `Ask about ${me?.nickname || 'me'}`}
         </Link>
       </section>
+
+      {/* GitHub connection */}
+      {github.data && (
+        <section className="mt-6 flex flex-wrap items-center gap-2 text-xs" data-testid="github-status">
+          {github.data.ok ? (
+            <a href={github.data.url} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-8 items-center gap-2 rounded-full bg-emerald-500/10 px-3 text-emerald-300 hover:bg-emerald-500/15">
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              Connected to GitHub · @{github.data.user} · {github.data.publicRepos} public repos
+            </a>
+          ) : (
+            <span className="inline-flex h-8 items-center gap-2 rounded-full bg-red-500/10 px-3 text-red-300"><span className="h-2 w-2 rounded-full bg-red-400" />{github.data.error}</span>
+          )}
+          {isAdmin && github.data.ok && (
+            <span className="text-zinc-500">
+              {github.data.tokenSet ? 'Token set: private repos included' : 'No GITHUB_TOKEN: public repos only'}
+              {github.data.rate && ` · ${github.data.rate.remaining}/${github.data.rate.limit} GitHub requests left this hour`}
+            </span>
+          )}
+        </section>
+      )}
 
       {/* Numbers */}
       <section className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="stats">

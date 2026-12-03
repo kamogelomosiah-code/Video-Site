@@ -9,7 +9,8 @@ import { useFetch } from '../lib/utils';
 import { Thumb } from '../components/Media';
 import { Alert, Button, Field, Input, Select, Textarea, useToast } from '../components/ui';
 
-interface Scraped { title: string; link: string; thumbnail?: string; description?: string; duration?: number | string; tags?: string[]; creator?: string }
+interface Scraped { title: string; link: string; thumbnail?: string; description?: string; duration?: number | string; tags?: string[]; creator?: string; exists?: boolean; suggested?: Suggestion | null }
+type Suggestion = { slug: string; name: string; confidence: number; reasons: string[] };
 type Result = { url: string; ok: true; source: string; videos: Scraped[] } | { url: string; ok: false; error: string };
 type Row = Scraped & { key: string; selected: boolean; category: string; from: string };
 
@@ -35,6 +36,8 @@ export default function AddFromUrl() {
   const [errors, setErrors] = useState<{ url: string; error: string }[]>([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [scan, setScan] = useState(true);
+  const [filter, setFilter] = useState('');
   const [done, setDone] = useState<{ created: number; skipped: number; failed: number } | null>(null);
 
   const urls = useMemo(() => [...new Set(text.split(/[\s,]+/).map((u) => u.trim()).filter(Boolean))], [text]);
@@ -44,11 +47,24 @@ export default function AddFromUrl() {
     setError('');
     setDone(null);
     try {
-      const { results } = await api.post<{ results: Result[] }>('/admin/videos/scrape', { urls: urls.slice(0, 25) });
+      let results: Result[];
+      if (scan) {
+        // Scan each page for every video on it (a few pages at a time).
+        results = await Promise.all(urls.slice(0, 10).map((url) => api.post<Result>('/admin/videos/scan', { url }).catch((x: any) => ({ url, ok: false as const, error: x.message }))));
+      } else {
+        results = (await api.post<{ results: Result[] }>('/admin/videos/scrape', { urls: urls.slice(0, 25) })).results;
+        // Suggest where each one goes.
+        const all = results.flatMap((r) => (r.ok ? r.videos : []));
+        if (all.length) {
+          const { suggestions } = await api.post<{ suggestions: (Suggestion | null)[] }>('/admin/videos/suggest-categories', { videos: all }).catch(() => ({ suggestions: [] as (Suggestion | null)[] }));
+          let i = 0;
+          for (const r of results) if (r.ok) for (const v of r.videos) v.suggested = suggestions[i++] ?? null;
+        }
+      }
       const found: Row[] = [];
       const bad: { url: string; error: string }[] = [];
       for (const r of results) {
-        if (r.ok) r.videos.forEach((v, i) => found.push({ ...v, key: `${r.url}#${i}`, selected: true, category: '', from: r.url }));
+        if (r.ok) r.videos.forEach((v, i) => found.push({ ...v, key: `${r.url}#${i}`, selected: !v.exists, category: v.suggested?.slug || '', from: r.url }));
         else bad.push({ url: r.url, error: r.error });
       }
       setRows(found);
@@ -63,6 +79,11 @@ export default function AddFromUrl() {
 
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const checked = rows.filter((r) => r.selected);
+  const shown = rows.filter((r) => !filter || `${r.title} ${r.creator || ''} ${r.link}`.toLowerCase().includes(filter.toLowerCase()));
+  const selectShown = (on: boolean) => {
+    const keys = new Set(shown.map((r) => r.key));
+    setRows((rs) => rs.map((r) => (keys.has(r.key) ? { ...r, selected: on && !r.exists } : r)));
+  };
   const problems = new Map(rows.map((r) => {
     const n = normalizeVideo({ ...r, category: r.category });
     return [r.key, n.ok ? '' : n.error];
@@ -72,7 +93,7 @@ export default function AddFromUrl() {
     setSaving(true);
     setError('');
     try {
-      const items = checked.filter((r) => !problems.get(r.key)).map(({ key, selected, from, ...v }) => v);
+      const items = checked.filter((r) => !problems.get(r.key)).map(({ key, selected, from, exists, suggested, ...v }) => v);
       const r = await api.post<{ created: number; skipped: number; failedCount: number }>('/admin/videos/import', { items, mode: 'skip', createCategories: false, batchStart: Date.now() });
       setDone({ created: r.created, skipped: r.skipped, failed: r.failedCount });
       toast(`Added ${r.created} video${r.created === 1 ? '' : 's'}${r.skipped ? ` · ${r.skipped} already on the site` : ''}`);
@@ -99,9 +120,13 @@ export default function AddFromUrl() {
         <Field label="Links (one per line, up to 25)">
           <Textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder={'https://www.example.com/watch/123\nhttps://www.example.com/videos/page-2'} className="font-mono text-xs" spellCheck={false} />
         </Field>
+        <label className="flex items-start gap-2 text-sm text-zinc-300">
+          <input type="checkbox" className="mt-1 accent-amber-500" checked={scan} onChange={(e) => setScan(e.target.checked)} data-testid="scan-mode" />
+          <span>Scan the whole page for every video on it <span className="block text-xs text-zinc-500">Finds embedded players (YouTube, Vimeo, Dailymotion…), links to videos, video files and video cards on the page, then lists them so you can pick.</span></span>
+        </label>
         <div className="flex flex-wrap items-center gap-3">
-          <Button onClick={fetchAll} loading={busy} disabled={!urls.length} data-testid="fetch-urls"><Globe className="h-4 w-4" /> Fetch details{urls.length ? ` (${Math.min(urls.length, 25)})` : ''}</Button>
-          {urls.length > 25 && <span className="text-xs text-amber-300">Only the first 25 links are fetched.</span>}
+          <Button onClick={fetchAll} loading={busy} disabled={!urls.length} data-testid="fetch-urls"><Globe className="h-4 w-4" /> {scan ? 'Find videos' : 'Fetch details'}{urls.length ? ` (${Math.min(urls.length, scan ? 10 : 25)})` : ''}</Button>
+          {urls.length > (scan ? 10 : 25) && <span className="text-xs text-amber-300">Only the first {scan ? 10 : 25} links are read.</span>}
         </div>
         {error && <Alert>{error}</Alert>}
         {errors.length > 0 && (
@@ -117,7 +142,14 @@ export default function AddFromUrl() {
       {rows.length > 0 && (
         <section className="space-y-4 rounded-xl border border-zinc-900 bg-zinc-950 p-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2 className="font-semibold">Found {rows.length} video{rows.length === 1 ? '' : 's'}</h2>
+            <div className="space-y-2">
+              <h2 className="font-semibold" data-testid="found-count">Found {rows.length} video{rows.length === 1 ? '' : 's'}</h2>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <button type="button" className="rounded border border-zinc-800 px-2 py-1 hover:bg-zinc-900" onClick={() => selectShown(true)} data-testid="select-all">Select all</button>
+                <button type="button" className="rounded border border-zinc-800 px-2 py-1 hover:bg-zinc-900" onClick={() => selectShown(false)} data-testid="select-none">Select none</button>
+                <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter…" className="w-44 py-1 text-xs" aria-label="Filter found videos" />
+              </div>
+            </div>
             <Field label="Category for all selected" className="w-56">
               <Select value="" onChange={(e) => setRows((rs) => rs.map((r) => (r.selected ? { ...r, category: e.target.value === '__none' ? '' : e.target.value } : r)))}>
                 <option value="">Choose…</option>
@@ -126,10 +158,11 @@ export default function AddFromUrl() {
               </Select>
             </Field>
           </div>
+          {!shown.length && <p className="text-sm text-zinc-500">No found videos match “{filter}”.</p>}
           <ul className="divide-y divide-zinc-900" data-testid="scraped-rows">
-            {rows.map((r) => (
+            {shown.map((r) => (
               <li key={r.key} className="flex gap-3 py-3">
-                <input type="checkbox" className="mt-3 accent-amber-500" checked={r.selected} onChange={(e) => update(r.key, { selected: e.target.checked })} aria-label={`Include ${r.title}`} />
+                <input type="checkbox" className="mt-3 accent-amber-500" disabled={r.exists} checked={r.selected} onChange={(e) => update(r.key, { selected: e.target.checked })} aria-label={`Include ${r.title}`} />
                 <Thumb src={r.thumbnail} alt="" className="h-16 w-28 shrink-0 rounded-md" />
                 <div className="min-w-0 flex-1 space-y-2">
                   <Input value={r.title} onChange={(e) => update(r.key, { title: e.target.value })} aria-label="Title" />
@@ -137,6 +170,8 @@ export default function AddFromUrl() {
                     <a href={r.link} target="_blank" rel="noopener noreferrer" className="hover:text-zinc-300">{host(r.link)}</a>
                     {r.duration ? <span>· {fmt(r.duration)}</span> : null}
                     {r.creator && <span>· {r.creator}</span>}
+                    {r.exists && <span className="rounded bg-zinc-800 px-1.5 text-zinc-300">Already on the site</span>}
+                    {r.suggested && r.category === r.suggested.slug && <span className="text-amber-300/80" title={`Picked automatically: ${r.suggested.reasons.join(', ')}`} data-testid="auto-cat">· auto</span>}
                     <Select value={r.category} onChange={(e) => update(r.key, { category: e.target.value })} className="ml-auto w-44 py-1 text-xs" aria-label="Category">
                       <option value="">No category</option>
                       {(categories || []).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}

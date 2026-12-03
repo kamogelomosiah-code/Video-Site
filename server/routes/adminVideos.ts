@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { db, newId } from '../db';
 import { logActivity } from '../auth';
-import { scrapeMany } from '../scrape';
+import { scrapeMany, scanUrl } from '../scrape';
+import { guessCategory, autoCategoriseAll, clearAutoCategoryModel } from '../autocat';
 import { notifySearchEngines } from '../seo';
 import { videoPath } from '../../shared/seo';
 import { linkKey, normalizeVideo, slugify } from '../../shared/video';
@@ -59,6 +60,40 @@ adminVideos.post('/scrape', async (req, res) => {
   res.json({ results: await scrapeMany([...new Set<string>(urls)]) });
 });
 
+/** Body: { url }: finds every video on one page and returns them as a list, each with a suggested category. */
+adminVideos.post('/scan', async (req, res) => {
+  const url = String(req.body?.url || '').trim();
+  if (!url) return res.status(400).json({ error: 'Paste a link to a page' });
+  const r = await scanUrl(url);
+  if (!r.ok) return res.json(r);
+  // Which of these are already on the site, and where each would go.
+  const keys = r.videos.map((v) => linkKey(v.link));
+  const have = new Set<string>();
+  for (let i = 0; i < keys.length; i += 500) for (const d of await db.find<any>('media', { filter: { linkKey: { $in: keys.slice(i, i + 500) } } })) have.add(d.linkKey);
+  const videos = await Promise.all(r.videos.map(async (v) => ({ ...v, exists: have.has(linkKey(v.link)), suggested: await guessCategory({ title: v.title, tags: v.tags, description: v.description, creatorName: v.creator }) })));
+  res.json({ ...r, videos });
+});
+
+// --- Automatic categories ---
+
+/** Body: { videos: [{ title, tags, description, creator }] } → the best category for each (nothing saved). */
+adminVideos.post('/suggest-categories', async (req, res) => {
+  const list = (Array.isArray(req.body?.videos) ? req.body.videos : []).slice(0, 300);
+  res.json({ suggestions: await Promise.all(list.map((v: any) => guessCategory({ title: v?.title, tags: v?.tags, description: v?.description, creatorName: v?.creator || v?.creatorName }))) });
+});
+
+/** Body: { all?: boolean, dryRun?: boolean }: place videos without a category (or re-check every video). */
+adminVideos.post('/auto-categorise', async (req, res) => {
+  const user = (req as any).user;
+  const out = await autoCategoriseAll({ all: Boolean(req.body?.all), dryRun: Boolean(req.body?.dryRun) });
+  if (!req.body?.dryRun && out.changed) {
+    clearTrendingCache();
+    notifySearchEngines([]);
+    await logActivity('update', `Auto-categorised ${out.changed} video(s)`, user.id);
+  }
+  res.json(out);
+});
+
 // --- Add / edit / delete one video ---
 
 adminVideos.post('/', async (req, res) => {
@@ -67,9 +102,13 @@ adminVideos.post('/', async (req, res) => {
   if (!n.ok) return res.status(400).json({ error: n.error });
   const { map } = await resolveCategories([n.video.category], { create: false });
   const now = new Date().toISOString();
+  let slug = map.get(n.video.category) || '';
+  const guess = slug ? null : await guessCategory(n.video);
+  if (guess) slug = guess.slug;
   const doc = prepareVideo(
-    applyClean({ id: newId(), views: 0, createdAt: now, updatedAt: now, uploadedBy: user.id, userId: user.id }, n.video, map.get(n.video.category) || ''),
+    applyClean({ id: newId(), views: 0, createdAt: now, updatedAt: now, uploadedBy: user.id, userId: user.id, ...(guess ? { autoCategory: true } : {}) }, n.video, slug),
   );
+  clearAutoCategoryModel();
   await db.put('media', doc);
   clearTrendingCache();
   await logActivity('create', `Added video: ${doc.title}`, user.id);
@@ -160,10 +199,16 @@ adminVideos.post('/import', async (req, res) => {
   let skipped = 0;
   const now = new Date().toISOString();
 
+  let autoPlaced = 0;
   for (const { row, video, present } of rows) {
     const key = linkKey(video.link);
     const existing = (video.id && byId.get(video.id)) || (mode !== 'add' ? byLink.get(key) : undefined);
-    const slug = catMap.get(video.category) || '';
+    let slug = catMap.get(video.category) || '';
+    // No category given: place it automatically from its title, tags, description and the person in it.
+    if (!slug && !(existing && mode !== 'add' && existing.categoryKey && !present.includes('category'))) {
+      const g = await guessCategory(video);
+      if (g) { slug = g.slug; autoPlaced++; if (!present.includes('category')) present.push('category'); }
+    }
 
     if (existing && mode === 'skip') {
       skipped++;
@@ -203,7 +248,8 @@ adminVideos.post('/import', async (req, res) => {
   await db.putMany('media', toSave);
   notifySearchEngines(toSave.filter((d: any) => d.published !== false).map((d: any) => videoPath(d)));
   if (created || updated) clearTrendingCache();
-  res.json({ created, updated, skipped, failed: failed.slice(0, 200), failedCount: failed.length, warnings, newCategories });
+  if (created || updated) clearAutoCategoryModel();
+  res.json({ created, updated, skipped, failed: failed.slice(0, 200), failedCount: failed.length, warnings, newCategories, autoPlaced });
 });
 
 // --- Bulk actions ---

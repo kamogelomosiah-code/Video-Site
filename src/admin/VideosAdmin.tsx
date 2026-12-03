@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Check, CheckSquare, ChevronDown, Eye, EyeOff, Download, ExternalLink, FileUp, Globe, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Star, Trash2 } from 'lucide-react';
+import { Check, CheckSquare, ChevronDown, Eye, EyeOff, Download, ExternalLink, FileUp, Globe, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Sparkles, Star, Trash2 } from 'lucide-react';
 import type { Category } from '../../shared/types';
 import type { Focus } from '../../shared/image';
 import { api, tokenStore } from '../lib/api';
@@ -244,6 +244,23 @@ export default function VideosAdmin() {
   }, [q, status, category, sort, page, limit, version]);
 
   const reload = () => setVersion((n) => n + 1);
+  const [sorting, setSorting] = useState(false);
+  /** Puts every video without a category into the best-matching one (title, tags, description, people). */
+  const autoSort = async () => {
+    setSorting(true);
+    try {
+      const preview = await api.post<{ changed: number; checked: number }>('/admin/videos/auto-categorise', { dryRun: true });
+      if (!preview.changed) return toast(`Checked ${preview.checked.toLocaleString()} video(s) without a category: none matched a category clearly enough.`);
+      if (!(await confirm(`Place ${preview.changed.toLocaleString()} of ${preview.checked.toLocaleString()} uncategorised video(s) into categories automatically?`, { confirmLabel: 'Categorise' }))) return;
+      const r = await api.post<{ changed: number }>('/admin/videos/auto-categorise', {});
+      toast(`Categorised ${r.changed.toLocaleString()} video(s)`);
+      reload();
+    } catch (x: any) {
+      toast(x.message);
+    } finally {
+      setSorting(false);
+    }
+  };
   const setFilter = (key: string, value: string, fallback: string) => {
     const next = new URLSearchParams(params);
     if (value === fallback) next.delete(key);
@@ -337,6 +354,7 @@ export default function VideosAdmin() {
         </div>
         <div className="flex items-center gap-2">
           <div className="hidden flex-wrap gap-2 md:flex">
+            <Button variant="secondary" onClick={autoSort} loading={sorting} data-testid="auto-categorise" title="Sort uncategorised videos by their title, tags, description and the people in them"><Sparkles className="h-4 w-4" /> Auto-categorise</Button>
             <Button variant="secondary" onClick={exportAll}><Download className="h-4 w-4" /> Export</Button>
             <Link to="/admin/videos/scrape" className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm hover:bg-zinc-700">
               <Globe className="h-4 w-4" /> Add from URL
@@ -353,6 +371,7 @@ export default function VideosAdmin() {
             <div className="absolute right-0 z-30 mt-2 w-52 rounded-xl border border-zinc-800 bg-zinc-950 p-1 shadow-2xl">
               <Link to="/admin/videos/scrape" className="flex items-center gap-2 rounded-lg px-3 py-3 text-sm hover:bg-zinc-900"><Globe className="h-4 w-4" /> Add from URL</Link>
               <Link to="/admin/videos/import" className="flex items-center gap-2 rounded-lg px-3 py-3 text-sm hover:bg-zinc-900"><FileUp className="h-4 w-4" /> Import file</Link>
+              <button type="button" onClick={(e) => { closeMenu(e); autoSort(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-sm hover:bg-zinc-900"><Sparkles className="h-4 w-4" /> Auto-categorise</button>
               <button type="button" onClick={(e) => { closeMenu(e); exportAll(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-sm hover:bg-zinc-900"><Download className="h-4 w-4" /> Export all</button>
             </div>
           </details>

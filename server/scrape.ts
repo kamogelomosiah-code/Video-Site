@@ -284,6 +284,156 @@ function mergeOembed(v: ScrapedVideo | undefined, o: any, link: string, preferTi
   return out.title ? out : v;
 }
 
+// --- Page scan: every video on a page (embeds, links to video sites, video files, video cards) ---
+
+type Known = { link: string; thumb?: string };
+/** Recognises a link to a video on a known video site and returns its standard address (and picture). */
+export function knownVideo(raw: string): Known | null {
+  let m: RegExpExecArray | null;
+  const u = raw.replace(/&amp;/g, '&');
+  if ((m = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#\s"']*&)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([\w-]{11})/i.exec(u)))
+    return { link: `https://www.youtube.com/watch?v=${m[1]}`, thumb: `https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg` };
+  if ((m = /(?:player\.vimeo\.com\/video\/|vimeo\.com\/(?:channels\/[\w-]+\/|groups\/[\w-]+\/videos\/)?)(\d{6,12})(?![\w])/i.exec(u)))
+    return { link: `https://vimeo.com/${m[1]}` };
+  if ((m = /(?:dailymotion\.com\/(?:embed\/)?video\/|dai\.ly\/)(x[a-z0-9]{4,12})/i.exec(u)))
+    return { link: `https://www.dailymotion.com/video/${m[1]}`, thumb: `https://www.dailymotion.com/thumbnail/video/${m[1]}` };
+  if ((m = /(https?:\/\/(?:www\.)?tiktok\.com\/@[\w.-]+\/video\/\d+)/i.exec(u))) return { link: m[1] };
+  if ((m = /(https?:\/\/(?:www\.)?(?:facebook\.com\/[^"'\s]*\/videos\/\d+|fb\.watch\/[\w-]+))/i.exec(u))) return { link: m[1] };
+  return null;
+}
+
+const VIDEO_PATH = /\/(?:videos?|watch|v|clips?|embed|movies?|episodes?|shows?|play|player|media)(?:\/|[?=-])|[?&](?:v|video|vid)=|\.(?:mp4|webm|m3u8|mov)(?:$|\?)/i;
+const strip = (html: string) => decode(html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' '));
+const imgOf = (html: string, base: string) => {
+  const tag = /<img\b[^>]*>/i.exec(html)?.[0];
+  if (!tag) return { src: '', alt: '' };
+  const a = attrs(tag);
+  const srcset = (a['data-srcset'] || a.srcset || '').split(',').map((x) => x.trim().split(/\s+/)[0]).filter(Boolean).pop() || '';
+  const src = a['data-src'] || a['data-lazy-src'] || a['data-original'] || (a.src && !a.src.startsWith('data:') ? a.src : '') || srcset;
+  return { src: abs(src, base), alt: a.alt || a.title || '' };
+};
+const durationIn = (text: string) => /\b(\d{1,2}:)?\d{1,2}:\d{2}\b/.exec(text)?.[0];
+
+/**
+ * Finds every video a page shows or links to:
+ *  - structured data (JSON-LD VideoObject),
+ *  - embedded players (YouTube, Vimeo, Dailymotion, TikTok, Facebook) and links to them,
+ *  - video files in <video> tags,
+ *  - video "cards" on the site itself: a link with a picture whose address looks like a video page.
+ */
+export function scanPage(html: string, pageUrl: string): ScrapedVideo[] {
+  html = html.slice(0, MAX_BYTES);
+  const found = new Map<string, ScrapedVideo>();
+  const put = (v: ScrapedVideo) => {
+    if (!v.link) return;
+    const key = v.link.replace(/#.*$/, '').replace(/\/$/, '');
+    const had = found.get(key);
+    if (!had) found.set(key, { ...v, title: v.title.slice(0, 200) });
+    else {
+      had.title ||= v.title.slice(0, 200);
+      had.thumbnail ||= v.thumbnail;
+      had.duration ||= v.duration;
+      had.description ||= v.description;
+    }
+  };
+  let pageHost = '';
+  try { pageHost = new URL(pageUrl).hostname.replace(/^www\./, ''); } catch { /* ignore */ }
+
+  // 1. Structured data
+  const objects = readJsonLd(html);
+  for (const o of objects) {
+    const link = abs(asText(o.url) || asText(o.contentUrl) || asText(o.embedUrl), pageUrl);
+    if (!link) continue;
+    const k = knownVideo(link);
+    put({
+      title: decode(asText(o.name) || asText(o.headline)),
+      link: k?.link || link,
+      thumbnail: abs(asText(o.thumbnailUrl) || asText(o.thumbnail) || asText(o.image), pageUrl) || k?.thumb,
+      description: decode(asText(o.description)).slice(0, 2000),
+      duration: isoSeconds(o.duration),
+      creator: decode(asText(o.author?.name ?? o.author) || asText(o.creator?.name ?? o.creator)),
+    });
+  }
+  // 2. Embedded players
+  for (const m of html.matchAll(/<(?:iframe|embed)\b[^>]*>/gi)) {
+    const a = attrs(m[0]);
+    const k = knownVideo(a.src || a['data-src'] || '');
+    if (k) put({ title: a.title || '', link: k.link, thumbnail: k.thumb });
+  }
+  // 3. Video files
+  for (const m of html.matchAll(/<video\b([^>]*)>([\s\S]*?)<\/video>/gi)) {
+    const a = attrs(`<video ${m[1]}>`);
+    const src = a.src || attrs(/<source\b[^>]*>/i.exec(m[2])?.[0] || '').src || '';
+    if (src && !src.startsWith('blob:')) put({ title: a.title || a['aria-label'] || '', link: abs(src, pageUrl), thumbnail: abs(a.poster || '', pageUrl) });
+  }
+  // 4. Links: to video sites, or video cards on this site
+  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]{0,4000}?)<\/a>/gi)) {
+    const a = attrs(`<a ${m[1]}>`);
+    const href = abs(a.href || '', pageUrl);
+    if (!/^https?:/i.test(href)) continue;
+    const inner = m[2];
+    const img = imgOf(inner, pageUrl);
+    const text = strip(inner);
+    const title = a.title || a['aria-label'] || (text.length > 3 ? text.replace(/\b(\d{1,2}:)?\d{1,2}:\d{2}\b/, '').trim() : '') || img.alt;
+    const k = knownVideo(href);
+    if (k) { put({ title, link: k.link, thumbnail: img.src || k.thumb, duration: durationIn(text) }); continue; }
+    let sameSite = false;
+    try { sameSite = new URL(href).hostname.replace(/^www\./, '') === pageHost; } catch { /* ignore */ }
+    if (sameSite && img.src && VIDEO_PATH.test(new URL(href).pathname + new URL(href).search) && href.replace(/#.*$/, '') !== pageUrl.replace(/#.*$/, '')) {
+      put({ title, link: href, thumbnail: img.src, duration: durationIn(text) });
+    }
+  }
+  // 5. Bare links in scripts/data attributes (e.g. data-video-id or JSON in the page)
+  for (const m of html.matchAll(/(?:https?:)?\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/|player\.vimeo\.com\/video\/|(?:www\.)?dailymotion\.com\/(?:embed\/)?video\/)[\w-]+/gi)) {
+    const k = knownVideo(m[0]);
+    if (k) put({ title: '', link: k.link, thumbnail: k.thumb });
+  }
+  return [...found.values()].slice(0, 300);
+}
+
+/** Fills in missing titles and pictures from the video sites' oEmbed services, a few at a time. */
+async function enrich(list: ScrapedVideo[], max = 60): Promise<ScrapedVideo[]> {
+  const todo = list.map((v, i) => ({ v, i })).filter(({ v }) => (!v.title || !v.thumbnail || !v.creator) && oembedUrlFor(v.link)).slice(0, max);
+  let next = 0;
+  const worker = async () => {
+    while (next < todo.length) {
+      const { v, i } = todo[next++];
+      const o = await fetchJson(oembedUrlFor(v.link)).catch(() => null);
+      list[i] = mergeOembed(v, o, v.link) || v;
+      if (o?.title && v.title && v.title.length < 4) list[i].title = decode(String(o.title));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, todo.length) }, worker));
+  return list;
+}
+
+/** Scan a page for every video on it; returns them as a list to choose from (nothing is saved). */
+export async function scanUrl(input: string): Promise<ScrapeResult> {
+  const url = input.trim();
+  try {
+    const start = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    new URL(start);
+    const page = await fetchPage(start);
+    let videos = scanPage(page.html, page.finalUrl);
+    // The page itself may be a single video (no list): fall back to the normal reader.
+    if (videos.length <= 1) {
+      const single = await scrapeUrl(start);
+      if (single.ok) {
+        const seen = new Set(videos.map((v) => v.link));
+        videos = [...videos, ...single.videos.filter((v) => !seen.has(v.link))];
+      }
+    }
+    videos = await enrich(videos);
+    // Untitled leftovers get a readable name from their address.
+    for (const v of videos) if (!v.title) v.title = decodeURIComponent(v.link.split(/[?#]/)[0].split('/').filter(Boolean).pop() || 'Video').replace(/[-_]+/g, ' ').replace(/\.(mp4|webm|m3u8|mov)$/i, '');
+    if (!videos.length) return { url, ok: false, error: 'No videos found on that page' };
+    return { url, ok: true, source: 'html', videos: videos.slice(0, 200) };
+  } catch (e: any) {
+    const msg = e?.name === 'TimeoutError' ? 'The website took too long to answer' : e?.code === 'ERR_INVALID_URL' ? "That isn't a valid web address" : e?.message || 'Could not fetch that page';
+    return { url, ok: false, error: msg };
+  }
+}
+
 export async function scrapeUrl(input: string): Promise<ScrapeResult> {
   const url = input.trim();
   try {

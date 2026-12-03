@@ -61,8 +61,13 @@ interface Override { id: string; hidden?: boolean; pinned?: boolean; liveUrl?: s
 async function repos(includePrivate: boolean): Promise<any[]> {
   const list: any[] = await cached(`repos:${includePrivate && GH_TOKEN ? 'all' : 'public'}`, 10 * 60_000, async () => {
     // With a token, /user/repos also lists private ones (only used for the owner).
-    const path = includePrivate && GH_TOKEN ? '/user/repos?per_page=100&affiliation=owner&sort=pushed' : `/users/${GH_USER}/repos?per_page=100&sort=pushed`;
-    return (await gh(path)) || [];
+    const pub = `/users/${GH_USER}/repos?per_page=100&sort=pushed`;
+    if (includePrivate && GH_TOKEN) {
+      // A wrong or expired token must never empty the page: fall back to the public list.
+      const all = await gh('/user/repos?per_page=100&affiliation=owner&sort=pushed').catch(() => null);
+      if (Array.isArray(all) && all.length) return all;
+    }
+    return (await gh(pub)) || [];
   });
   return list.filter((r) => !r.fork);
 }
@@ -191,6 +196,23 @@ meRouter.put('/profile', requireAdmin, async (req, res) => {
   const prev = (await db.get<any>('me_profile', 'profile')) || { id: 'profile' };
   await db.put('me_profile', { ...prev, ...patch });
   res.json(await getProfile());
+});
+
+// How the site is connected to GitHub (shown on /me; the owner also sees token and limit details).
+meRouter.get('/github', async (req, res) => {
+  try {
+    const u = await cached('gh:user', 30 * 60_000, () => gh(`/users/${GH_USER}`));
+    if (!u) return res.json({ ok: false, user: GH_USER, error: `GitHub account “${GH_USER}” was not found. Check GITHUB_USER.` });
+    const out: any = { ok: true, user: u.login, name: u.name || u.login, avatar: u.avatar_url, url: u.html_url, publicRepos: u.public_repos, followers: u.followers, since: u.created_at };
+    if (isAdmin(req)) {
+      out.tokenSet = Boolean(GH_TOKEN);
+      const rate = await gh('/rate_limit').catch(() => null);
+      if (rate?.resources?.core) out.rate = { remaining: rate.resources.core.remaining, limit: rate.resources.core.limit };
+    }
+    res.json(out);
+  } catch {
+    res.json({ ok: false, user: GH_USER, error: 'GitHub is not answering right now.' });
+  }
 });
 
 meRouter.get('/projects', async (req, res) => {

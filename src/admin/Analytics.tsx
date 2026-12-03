@@ -16,7 +16,16 @@ type Report = {
   topSearches: Array<{ q: string; count: number; zero: number }>;
   zeroSearches: Array<{ q: string; count: number; zero: number }>;
   referrers: Array<{ host: string; count: number }>;
+  coverage: number | null;
+  visits: {
+    count: number; live: number; avgMs: number; avgEngagedMs: number; avgPages: number; bounceRate: number; avgScroll: number;
+    browsers: Named[]; os: Named[]; entry: Named[]; exit: Named[]; campaigns: Named[]; languages: Named[]; countries: Named[];
+    recent: Array<{ start: string; last: string; pages: number; paths: string[]; ref: string; dev: string; browser: string; os: string; country: string; engagedMs: number; live: boolean }>;
+  };
 };
+type Named = { name: string; count: number };
+const dur = (ms: number) => { const s = Math.round(ms / 1000); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`; };
+const ago = (iso: string) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 
 // One series per chart, in one hue (brand amber, the step that passes the dark-surface checks).
 const MARK = '#d97706';
@@ -247,8 +256,59 @@ export default function Analytics() {
             <List title="Searches that found nothing" testid="zero-searches" empty="Every search found something." rows={data.zeroSearches.map((s) => ({ label: s.q, value: fmt(s.zero), sub: 'add videos for this' }))} />
             <List title="Where visitors come from" testid="referrers" empty="No visits yet." rows={data.referrers.map((r) => ({ label: r.host === 'direct' ? 'Direct / bookmarks' : r.host, value: fmt(r.count) }))} />
           </div>
+
+          <Visits data={data} t={t} />
         </>
       )}
     </div>
+  );
+}
+
+/** Every visit, from the first page to the last: how long, how deep, and what it was on. */
+function Visits({ data, t }: { data: Report; t: Record<string, number> }) {
+  const v = data.visits;
+  const named = (rows: Named[]) => rows.map((r) => ({ label: r.name, value: fmt(r.count), sub: v.count ? pct(r.count / v.count) : undefined }));
+  return (
+    <section className="space-y-3" data-testid="visits">
+      <h2 className="pt-2 text-lg font-semibold">Visits</h2>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="On the site now" value={fmt(v.live)} hint="active in the last 5 minutes" />
+        <Stat label="Visits" value={fmt(v.count)} hint={`${v.avgPages.toFixed(1)} pages each`} />
+        <Stat label="Average visit" value={dur(v.avgMs)} hint={`${dur(v.avgEngagedMs)} actually looking`} />
+        <Stat label="Left after one page" value={pct(v.bounceRate)} hint={`scrolled ${Math.round(v.avgScroll)}% down on average`} />
+      </div>
+      {data.coverage !== null && (
+        <p className="text-xs text-zinc-500" data-testid="coverage">
+          The server answered {fmt(t.serverHits)} page loads from people ({fmt(t.botHits)} more from search robots); the in-page tracking saw {pct(data.coverage)} of them.
+          The rest are mostly visitors with ad blockers or scripts turned off.
+        </p>
+      )}
+      <div className="grid gap-3 lg:grid-cols-3">
+        <List title="First page of a visit" testid="entry-pages" empty="No visits yet." rows={named(v.entry)} />
+        <List title="Last page before leaving" testid="exit-pages" empty="No visits yet." rows={named(v.exit)} />
+        <List title="Campaigns (utm links)" testid="campaigns" empty="No tagged links used yet." rows={named(v.campaigns)} />
+        <List title="Browsers" testid="browsers" empty="No visits yet." rows={named(v.browsers)} />
+        <List title="Systems" testid="systems" empty="No visits yet." rows={named(v.os)} />
+        <List title={v.countries.length ? 'Countries' : 'Languages'} testid="places" empty="No visits yet." rows={named(v.countries.length ? v.countries : v.languages)} />
+      </div>
+      <section className="rounded-2xl border border-zinc-900 bg-zinc-950 p-4" data-testid="recent-visits">
+        <h3 className="mb-2 text-sm font-semibold">Latest visits</h3>
+        {v.recent.length ? (
+          <ul className="divide-y divide-zinc-900 text-sm">
+            {v.recent.map((r, i) => (
+              <li key={i} className="py-2">
+                <div className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-400">
+                  {r.live && <span className="rounded-full bg-emerald-500/15 px-2 text-emerald-300">live</span>}
+                  <span>{ago(r.last)}</span><span>· {r.pages} page{r.pages === 1 ? '' : 's'}</span><span>· {dur(Math.max(r.engagedMs, Date.parse(r.last) - Date.parse(r.start)))}</span>
+                  <span>· {r.browser} on {r.os}{r.dev === 'mobile' ? ' (phone)' : ''}</span>{r.country && <span>· {r.country}</span>}
+                  <span>· from {r.ref === 'direct' ? 'direct' : r.ref}</span>
+                </div>
+                <p className="mt-0.5 truncate text-zinc-300">{r.paths.join(' → ')}</p>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="py-4 text-sm text-zinc-500">No visits yet.</p>}
+      </section>
+    </section>
   );
 }
