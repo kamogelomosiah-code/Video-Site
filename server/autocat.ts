@@ -34,7 +34,7 @@ const DICTIONARY: Record<string, string[]> = {
 const ALIASES: Record<string, string> = { sports: 'sport', movies: 'film', films: 'film', 'film-tv': 'film', entertainment: 'film', learning: 'education', cooking: 'food', games: 'gaming', 'music-videos': 'music', technology: 'tech', 'kids-family': 'kids', pets: 'animals', beauty: 'fashion', funny: 'comedy' };
 
 const words = (s: string) => foldText(s).split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !STOP.has(w));
-const phraseIn = (hay: string, phrase: string) => new RegExp(`(^|[^a-z0-9])${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(hay);
+const phraseIn = (hay: string, phrase: string) => new RegExp(`(^|[^a-z0-9])${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s|es)?([^a-z0-9]|$)`).test(hay);
 
 /** The artist or actor of a video: its creator, or a name in the title ("Artist - Song", "ft. Name", "starring Name"). */
 export function peopleOf(v: { title?: string; creatorName?: string }): string[] {
@@ -47,7 +47,7 @@ export function peopleOf(v: { title?: string; creatorName?: string }): string[] 
   const t = String(v.title || '');
   const dash = /^\s*([^\-–—|:]{2,40}?)\s+[-–—]\s+\S/.exec(t);
   if (dash) dash[1].split(/\s*(?:,|&| x | and )\s*/i).forEach(add);
-  for (const m of t.matchAll(/\b(?:ft\.?|feat\.?|featuring|starring|with)\s+([A-Z][\w'.]*(?:\s+[A-Z][\w'.]*){0,2})/g)) add(m[1]);
+  for (const m of t.matchAll(/\b(?:ft\.?|feat\.?|featuring|starring|starr?ing|with|by|prod\.? by|presents)\s+([A-Z][\w'.]*(?:\s+[A-Z][\w'.]*){0,2})/g)) add(m[1]);
   return [...out];
 }
 
@@ -100,9 +100,17 @@ async function getModel(): Promise<Model> {
 }
 
 export interface CategoryGuess { slug: string; name: string; confidence: number; reasons: string[] }
+export interface CategoryRanking { guess: CategoryGuess | null; candidates: Array<{ slug: string; name: string }> }
+
+/** The best category (or null when unsure) plus the likeliest few, so a person can choose quickly. */
+export async function rankCategories(v: { title?: string; tags?: string[]; description?: string; creatorName?: string }): Promise<CategoryRanking> {
+  const box: { scores?: Array<{ slug: string; name: string; score: number }> } = {};
+  const guess = await guessCategory(v, box);
+  return { guess, candidates: (box.scores || []).filter((c) => c.score > 0).slice(0, 3).map(({ slug, name }) => ({ slug, name })) };
+}
 
 /** The best category for a video, or null when no category clearly wins. */
-export async function guessCategory(v: { title?: string; tags?: string[]; description?: string; creatorName?: string }): Promise<CategoryGuess | null> {
+export async function guessCategory(v: { title?: string; tags?: string[]; description?: string; creatorName?: string }, box?: { scores?: Array<{ slug: string; name: string; score: number }> }): Promise<CategoryGuess | null> {
   const m = await getModel();
   if (!m.cats.length) return null;
   const title = foldText(String(v.title || ''));
@@ -111,6 +119,13 @@ export async function guessCategory(v: { title?: string; tags?: string[]; descri
   const strong = `${title} ${tags.join(' ')}`;
   const ws = words(strong);
   const ppl = peopleOf(v);
+  // Anyone the site already knows (from earlier videos) named anywhere in the title, tags or description.
+  const toks = foldText(`${v.title || ''} | ${(v.tags || []).join(' | ')} | ${String(v.description || '').slice(0, 600)}`).split(/[^a-z0-9']+/).filter(Boolean);
+  for (let n = 3; n >= 1; n--) for (let i = 0; i + n <= toks.length; i++) {
+    const name = toks.slice(i, i + n).join(' ');
+    const pm = m.people.get(name);
+    if (pm && (n > 1 || name.length >= 5) && [...pm.values()].reduce((a, b) => a + b, 0) >= 2 && !ppl.includes(name)) ppl.push(name);
+  }
   const scores = m.cats.map((c) => {
     let score = 0;
     const reasons: string[] = [];
@@ -143,6 +158,7 @@ export async function guessCategory(v: { title?: string; tags?: string[]; descri
     }
     return { slug: c.slug, name: c.name, score, reasons };
   }).sort((a, b) => b.score - a.score);
+  if (box) box.scores = scores;
   const [best, next] = scores;
   if (!best || best.score < 2.5 || best.score < (next?.score || 0) * 1.25) return null;
   const confidence = Math.min(1, (best.score - (next?.score || 0)) / 8 + 0.4);

@@ -9,7 +9,7 @@ import { useFetch } from '../lib/utils';
 import { Thumb } from '../components/Media';
 import { Alert, Button, Field, Input, Select, Textarea, useToast } from '../components/ui';
 
-interface Scraped { title: string; link: string; thumbnail?: string; description?: string; duration?: number | string; tags?: string[]; creator?: string; exists?: boolean; suggested?: Suggestion | null }
+interface Scraped { title: string; link: string; thumbnail?: string; description?: string; duration?: number | string; tags?: string[]; creator?: string; exists?: boolean; suggested?: Suggestion | null; candidates?: { slug: string; name: string }[]; maybe?: boolean }
 type Suggestion = { slug: string; name: string; confidence: number; reasons: string[] };
 type Result = { url: string; ok: true; source: string; videos: Scraped[] } | { url: string; ok: false; error: string };
 type Row = Scraped & { key: string; selected: boolean; category: string; from: string };
@@ -37,6 +37,9 @@ export default function AddFromUrl() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [scan, setScan] = useState(true);
+  const [pages, setPages] = useState(3);
+  const [details, setDetails] = useState(true);
+  const [onlyUnsorted, setOnlyUnsorted] = useState(false);
   const [filter, setFilter] = useState('');
   const [done, setDone] = useState<{ created: number; skipped: number; failed: number } | null>(null);
 
@@ -50,21 +53,21 @@ export default function AddFromUrl() {
       let results: Result[];
       if (scan) {
         // Scan each page for every video on it (a few pages at a time).
-        results = await Promise.all(urls.slice(0, 10).map((url) => api.post<Result>('/admin/videos/scan', { url }).catch((x: any) => ({ url, ok: false as const, error: x.message }))));
+        results = await Promise.all(urls.slice(0, 10).map((url) => api.post<Result>('/admin/videos/scan', { url, pages, details }).catch((x: any) => ({ url, ok: false as const, error: x.message }))));
       } else {
         results = (await api.post<{ results: Result[] }>('/admin/videos/scrape', { urls: urls.slice(0, 25) })).results;
         // Suggest where each one goes.
         const all = results.flatMap((r) => (r.ok ? r.videos : []));
         if (all.length) {
-          const { suggestions } = await api.post<{ suggestions: (Suggestion | null)[] }>('/admin/videos/suggest-categories', { videos: all }).catch(() => ({ suggestions: [] as (Suggestion | null)[] }));
+          const { suggestions, candidates: cands } = await api.post<{ suggestions: (Suggestion | null)[]; candidates?: { slug: string; name: string }[][] }>('/admin/videos/suggest-categories', { videos: all }).catch(() => ({ suggestions: [] as (Suggestion | null)[], candidates: [] as { slug: string; name: string }[][] }));
           let i = 0;
-          for (const r of results) if (r.ok) for (const v of r.videos) v.suggested = suggestions[i++] ?? null;
+          for (const r of results) if (r.ok) for (const v of r.videos) { v.suggested = suggestions[i] ?? null; v.candidates = cands?.[i]; i++; }
         }
       }
       const found: Row[] = [];
       const bad: { url: string; error: string }[] = [];
       for (const r of results) {
-        if (r.ok) r.videos.forEach((v, i) => found.push({ ...v, key: `${r.url}#${i}`, selected: !v.exists, category: v.suggested?.slug || '', from: r.url }));
+        if (r.ok) r.videos.forEach((v, i) => found.push({ ...v, key: `${r.url}#${i}`, selected: !v.exists && !v.maybe, category: v.suggested?.slug || '', from: r.url }));
         else bad.push({ url: r.url, error: r.error });
       }
       setRows(found);
@@ -79,7 +82,7 @@ export default function AddFromUrl() {
 
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const checked = rows.filter((r) => r.selected);
-  const shown = rows.filter((r) => !filter || `${r.title} ${r.creator || ''} ${r.link}`.toLowerCase().includes(filter.toLowerCase()));
+  const shown = rows.filter((r) => (!onlyUnsorted || !r.category) && (!filter || `${r.title} ${r.creator || ''} ${r.link}`.toLowerCase().includes(filter.toLowerCase())));
   const selectShown = (on: boolean) => {
     const keys = new Set(shown.map((r) => r.key));
     setRows((rs) => rs.map((r) => (keys.has(r.key) ? { ...r, selected: on && !r.exists } : r)));
@@ -93,7 +96,7 @@ export default function AddFromUrl() {
     setSaving(true);
     setError('');
     try {
-      const items = checked.filter((r) => !problems.get(r.key)).map(({ key, selected, from, exists, suggested, ...v }) => v);
+      const items = checked.filter((r) => !problems.get(r.key)).map(({ key, selected, from, exists, suggested, candidates, maybe, ...v }) => v);
       const r = await api.post<{ created: number; skipped: number; failedCount: number }>('/admin/videos/import', { items, mode: 'skip', createCategories: false, batchStart: Date.now() });
       setDone({ created: r.created, skipped: r.skipped, failed: r.failedCount });
       toast(`Added ${r.created} video${r.created === 1 ? '' : 's'}${r.skipped ? ` · ${r.skipped} already on the site` : ''}`);
@@ -124,6 +127,16 @@ export default function AddFromUrl() {
           <input type="checkbox" className="mt-1 accent-amber-500" checked={scan} onChange={(e) => setScan(e.target.checked)} data-testid="scan-mode" />
           <span>Scan the whole page for every video on it <span className="block text-xs text-zinc-500">Finds embedded players (YouTube, Vimeo, Dailymotion…), links to videos, video files and video cards on the page, then lists them so you can pick.</span></span>
         </label>
+        {scan && (
+          <div className="flex flex-wrap items-center gap-4 pl-6 text-sm text-zinc-300">
+            <label className="flex items-center gap-2">Follow “Next” pages:
+              <Select value={String(pages)} onChange={(e) => setPages(Number(e.target.value))} className="w-24 py-1" data-testid="scan-pages">
+                {[1, 2, 3, 5, 10, 20].map((n) => <option key={n} value={n}>{n === 1 ? 'this page' : `${n} pages`}</option>)}
+              </Select>
+            </label>
+            <label className="flex items-center gap-2"><input type="checkbox" className="accent-amber-500" checked={details} onChange={(e) => setDetails(e.target.checked)} /> Open each video's page for tags, people and description (better categories, slower)</label>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={fetchAll} loading={busy} disabled={!urls.length} data-testid="fetch-urls"><Globe className="h-4 w-4" /> {scan ? 'Find videos' : 'Fetch details'}{urls.length ? ` (${Math.min(urls.length, scan ? 10 : 25)})` : ''}</Button>
           {urls.length > (scan ? 10 : 25) && <span className="text-xs text-amber-300">Only the first {scan ? 10 : 25} links are read.</span>}
@@ -148,6 +161,7 @@ export default function AddFromUrl() {
                 <button type="button" className="rounded border border-zinc-800 px-2 py-1 hover:bg-zinc-900" onClick={() => selectShown(true)} data-testid="select-all">Select all</button>
                 <button type="button" className="rounded border border-zinc-800 px-2 py-1 hover:bg-zinc-900" onClick={() => selectShown(false)} data-testid="select-none">Select none</button>
                 <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter…" className="w-44 py-1 text-xs" aria-label="Filter found videos" />
+                <label className="flex items-center gap-1.5 text-zinc-400"><input type="checkbox" className="accent-amber-500" checked={onlyUnsorted} onChange={(e) => setOnlyUnsorted(e.target.checked)} data-testid="only-unsorted" /> Needs a category ({rows.filter((r) => !r.category).length})</label>
               </div>
             </div>
             <Field label="Category for all selected" className="w-56">
@@ -170,6 +184,13 @@ export default function AddFromUrl() {
                     <a href={r.link} target="_blank" rel="noopener noreferrer" className="hover:text-zinc-300">{host(r.link)}</a>
                     {r.duration ? <span>· {fmt(r.duration)}</span> : null}
                     {r.creator && <span>· {r.creator}</span>}
+                    {r.maybe && <span className="rounded bg-zinc-800 px-1.5 text-zinc-400" title="Found in a grid of similar links; it may not be a video">maybe not a video</span>}
+                    {!r.category && !r.exists && (
+                      <span className="flex flex-wrap items-center gap-1 text-amber-300" data-testid="not-sure">
+                        Not sure of the category, choose one{r.candidates?.length ? ':' : ''}
+                        {r.candidates?.map((c) => <button key={c.slug} type="button" className="rounded border border-amber-500/40 px-1.5 hover:bg-amber-500/10" onClick={() => update(r.key, { category: c.slug })}>{c.name}</button>)}
+                      </span>
+                    )}
                     {r.exists && <span className="rounded bg-zinc-800 px-1.5 text-zinc-300">Already on the site</span>}
                     {r.suggested && r.category === r.suggested.slug && <span className="text-amber-300/80" title={`Picked automatically: ${r.suggested.reasons.join(', ')}`} data-testid="auto-cat">· auto</span>}
                     <Select value={r.category} onChange={(e) => update(r.key, { category: e.target.value })} className="ml-auto w-44 py-1 text-xs" aria-label="Category">
