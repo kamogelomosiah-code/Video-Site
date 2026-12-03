@@ -12,6 +12,8 @@ import fs from 'fs';
 import zlib from 'zlib';
 import { adminRouter } from './routes/admin';
 import { meRouter } from './me';
+import { apiV1 } from './apiV1';
+import { startTracking } from './meTrack';
 
 const DEFAULT_CATEGORIES = [
   { slug: 'exclusive', name: 'Exclusive', tags: ['exclusive'] },
@@ -136,6 +138,7 @@ async function main() {
   app.use('/api/auth', authRouter);
   app.use('/api/admin', adminRouter);
   app.use('/api/me', meRouter);
+  app.use('/api/v1', apiV1);
   app.use('/api', publicRouter);
   // A video click: counts it and sends the visitor to the original website.
   app.get('/go/:id', goHandler);
@@ -203,6 +206,7 @@ async function main() {
 
   app.listen(config.port, '0.0.0.0', () => {
     console.log(`\n  Site running at http://localhost:${config.port}  (storage: ${storageMode()})\n`);
+    startTracking();
   });
 }
 

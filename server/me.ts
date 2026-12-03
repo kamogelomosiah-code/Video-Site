@@ -25,8 +25,8 @@ const HF_MODELS = (process.env.HF_MODELS || 'meta-llama/Llama-3.2-3B-Instruct,Qw
 const isAdmin = (req: Request) => (req as any).user?.role === 'ADMIN';
 
 // ---------- small cache ----------
-const cache = new Map<string, { at: number; value: any }>();
-async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+export const cache = new Map<string, { at: number; value: any }>();
+export async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < ttlMs) return hit.value;
   try {
@@ -39,7 +39,25 @@ async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Pr
   }
 }
 
-async function gh(path: string): Promise<any> {
+export async function ghWrite(method: string, path: string, body: unknown): Promise<any> {
+  if (!GH_TOKEN) throw Object.assign(new Error('Set GITHUB_TOKEN (with write access to your repos) to change things on GitHub from here.'), { status: 400 });
+  const res = await fetch(GH + path, { method, body: JSON.stringify(body), headers: { Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'kamo-projects', Authorization: `Bearer ${GH_TOKEN}` }, signal: AbortSignal.timeout(15_000) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(res.status === 403 || res.status === 404 ? 'GitHub refused: the GITHUB_TOKEN needs write access (Contents/Administration, Issues) to this repository.' : `GitHub ${res.status}: ${out.message || ''}`), { status: 502 });
+  return out;
+}
+
+/** Total commits on the default branch (GitHub's page count trick). */
+export async function commitCount(owner: string, repo: string): Promise<number | null> {
+  const res = await fetch(`${GH}/repos/${owner}/${repo}/commits?per_page=1`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'kamo-projects', ...(GH_TOKEN ? { Authorization: `Bearer ${GH_TOKEN}` } : {}) }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  if (!res || !res.ok) return null;
+  const last = /[?&]page=(\d+)>; rel="last"/.exec(res.headers.get('link') || '')?.[1];
+  if (last) return Number(last);
+  const body = await res.json().catch(() => []);
+  return Array.isArray(body) ? body.length : null;
+}
+
+export async function gh(path: string): Promise<any> {
   const res = await fetch(GH + path, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'kamo-projects', ...(GH_TOKEN ? { Authorization: `Bearer ${GH_TOKEN}` } : {}) },
     signal: AbortSignal.timeout(10_000),
@@ -58,7 +76,7 @@ export async function getProfile(): Promise<any> {
 // ---------- projects ----------
 interface Override { id: string; hidden?: boolean; pinned?: boolean; liveUrl?: string; note?: string }
 
-async function repos(includePrivate: boolean): Promise<any[]> {
+export async function repos(includePrivate: boolean): Promise<any[]> {
   const list: any[] = await cached(`repos:${includePrivate && GH_TOKEN ? 'all' : 'public'}`, 10 * 60_000, async () => {
     // With a token, /user/repos also lists private ones (only used for the owner).
     const pub = `/users/${GH_USER}/repos?per_page=100&sort=pushed`;
@@ -106,7 +124,7 @@ function shape(r: any, o: Override | undefined) {
   };
 }
 
-async function projectList(admin: boolean) {
+export async function projectList(admin: boolean) {
   const [list, overrides] = await Promise.all([repos(admin), db.list<Override>('me_projects')]);
   const byId = new Map(overrides.map((o) => [o.id, o]));
   const items = list.map((r) => shape(r, byId.get(r.name))).filter((p) => admin || (!p.hidden && !p.private));
@@ -332,3 +350,68 @@ meRouter.get('/files/:id/download', async (req, res) => {
 export async function isDriveFile(fileId: string): Promise<boolean> {
   return Boolean(await db.findOne('me_files', { fileId }));
 }
+
+// ---------- tracking, managing on GitHub, API keys ----------
+import { history as repoHistory, logEvent, recentEvents, snapshotAll } from './meTrack';
+import { createKey, publicKey, type ApiKey } from './apiV1';
+
+const visible = async (req: Request, name: string) => (await projectList(isAdmin(req))).find((p) => p.name.toLowerCase() === name.toLowerCase());
+
+meRouter.get('/projects/:name/history', async (req, res) => {
+  const p = await visible(req, String(req.params.name)).catch(() => null);
+  if (!p) return res.status(404).json({ error: 'Project not found' });
+  res.json(await repoHistory(p.name));
+});
+meRouter.get('/activity', requireAdmin, async (_req, res) => res.json(await recentEvents(150)));
+meRouter.post('/track', requireAdmin, async (_req, res) => {
+  for (const k of [...cache.keys()]) if (k.startsWith('repos:')) cache.delete(k);
+  res.json(await snapshotAll());
+});
+
+/** Change the repository itself on GitHub: description, website, topics. */
+meRouter.patch('/projects/:name/github', requireAdmin, async (req, res) => {
+  const p = await visible(req, String(req.params.name));
+  if (!p) return res.status(404).json({ error: 'Project not found' });
+  const owner = p.url.split('/').slice(-2, -1)[0];
+  const b = req.body || {};
+  try {
+    const patch: any = {};
+    if (typeof b.description === 'string') patch.description = b.description.slice(0, 350);
+    if (typeof b.homepage === 'string') patch.homepage = b.homepage.trim();
+    if (Object.keys(patch).length) await ghWrite('PATCH', `/repos/${owner}/${p.name}`, patch);
+    if (Array.isArray(b.topics)) await ghWrite('PUT', `/repos/${owner}/${p.name}/topics`, { names: b.topics.map((t: string) => String(t).toLowerCase().trim().replace(/[^a-z0-9-]/g, '-')).filter(Boolean).slice(0, 20) });
+    await logEvent(p.name, 'edit', `Edited from this site: ${[...Object.keys(patch), Array.isArray(b.topics) ? 'topics' : ''].filter(Boolean).join(', ')}`);
+    for (const k of [...cache.keys()]) if (k.startsWith('repos:')) cache.delete(k);
+    res.json({ ok: true });
+  } catch (e: any) {
+    res.status(e.status || 502).json({ error: e.message });
+  }
+});
+meRouter.get('/projects/:name/issues', requireAdmin, async (req, res) => {
+  const p = await visible(req, String(req.params.name));
+  if (!p) return res.status(404).json({ error: 'Project not found' });
+  const owner = p.url.split('/').slice(-2, -1)[0];
+  const list = await gh(`/repos/${owner}/${p.name}/issues?state=open&per_page=50`).catch(() => []);
+  res.json((list || []).map((i: any) => ({ number: i.number, title: i.title, url: i.html_url, pr: Boolean(i.pull_request), createdAt: i.created_at, comments: i.comments, labels: (i.labels || []).map((l: any) => l.name) })));
+});
+meRouter.post('/projects/:name/issues', requireAdmin, async (req, res) => {
+  const p = await visible(req, String(req.params.name));
+  if (!p) return res.status(404).json({ error: 'Project not found' });
+  const title = String(req.body?.title || '').trim().slice(0, 200);
+  if (!title) return res.status(400).json({ error: 'Give the issue a title' });
+  const owner = p.url.split('/').slice(-2, -1)[0];
+  try {
+    const i = await ghWrite('POST', `/repos/${owner}/${p.name}/issues`, { title, body: String(req.body?.body || '').slice(0, 10000) });
+    await logEvent(p.name, 'issues', `Opened issue #${i.number}: ${title}`, i.html_url);
+    res.status(201).json({ number: i.number, url: i.html_url });
+  } catch (e: any) {
+    res.status(e.status || 502).json({ error: e.message });
+  }
+});
+
+meRouter.get('/keys', requireAdmin, async (_req, res) => res.json((await db.find<ApiKey>('me_api_keys', { sort: { createdAt: -1 } })).map(publicKey)));
+meRouter.post('/keys', requireAdmin, async (req, res) => {
+  const scopes = (Array.isArray(req.body?.scopes) ? req.body.scopes : ['read']).filter((s: string) => s === 'read' || s === 'write');
+  res.status(201).json(await createKey(String(req.body?.name || 'My key'), scopes));
+});
+meRouter.delete('/keys/:id', requireAdmin, async (req, res) => res.json({ ok: await db.remove('me_api_keys', String(req.params.id)) }));
