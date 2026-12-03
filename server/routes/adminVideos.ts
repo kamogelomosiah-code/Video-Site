@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { db, newId } from '../db';
 import { logActivity } from '../auth';
 import { scrapeMany, scanUrl } from '../scrape';
-import { guessCategory, autoCategoriseAll, clearAutoCategoryModel } from '../autocat';
+import { rankCategories, guessCategory, autoCategoriseAll, clearAutoCategoryModel } from '../autocat';
 import { notifySearchEngines } from '../seo';
 import { videoPath } from '../../shared/seo';
 import { linkKey, normalizeVideo, slugify } from '../../shared/video';
@@ -60,17 +60,18 @@ adminVideos.post('/scrape', async (req, res) => {
   res.json({ results: await scrapeMany([...new Set<string>(urls)]) });
 });
 
+const rank = async (v: any) => { const r = await rankCategories({ title: v.title, tags: v.tags, description: v.description, creatorName: v.creator }); return { suggested: r.guess, candidates: r.candidates }; };
 /** Body: { url }: finds every video on one page and returns them as a list, each with a suggested category. */
 adminVideos.post('/scan', async (req, res) => {
   const url = String(req.body?.url || '').trim();
   if (!url) return res.status(400).json({ error: 'Paste a link to a page' });
-  const r = await scanUrl(url);
+  const r = await scanUrl(url, { pages: Number(req.body?.pages) || 1, details: req.body?.details !== false });
   if (!r.ok) return res.json(r);
   // Which of these are already on the site, and where each would go.
   const keys = r.videos.map((v) => linkKey(v.link));
   const have = new Set<string>();
   for (let i = 0; i < keys.length; i += 500) for (const d of await db.find<any>('media', { filter: { linkKey: { $in: keys.slice(i, i + 500) } } })) have.add(d.linkKey);
-  const videos = await Promise.all(r.videos.map(async (v) => ({ ...v, exists: have.has(linkKey(v.link)), suggested: await guessCategory({ title: v.title, tags: v.tags, description: v.description, creatorName: v.creator }) })));
+  const videos = await Promise.all(r.videos.map(async (v) => ({ ...v, exists: have.has(linkKey(v.link)), ...(await rank(v)) })));
   res.json({ ...r, videos });
 });
 
@@ -79,7 +80,8 @@ adminVideos.post('/scan', async (req, res) => {
 /** Body: { videos: [{ title, tags, description, creator }] } → the best category for each (nothing saved). */
 adminVideos.post('/suggest-categories', async (req, res) => {
   const list = (Array.isArray(req.body?.videos) ? req.body.videos : []).slice(0, 300);
-  res.json({ suggestions: await Promise.all(list.map((v: any) => guessCategory({ title: v?.title, tags: v?.tags, description: v?.description, creatorName: v?.creator || v?.creatorName }))) });
+  const ranked = await Promise.all(list.map((v: any) => rank({ ...v, creator: v?.creator || v?.creatorName })));
+  res.json({ suggestions: ranked.map((r) => r.suggested), candidates: ranked.map((r) => r.candidates) });
 });
 
 /** Body: { all?: boolean, dryRun?: boolean }: place videos without a category (or re-check every video). */
