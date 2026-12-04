@@ -2,15 +2,82 @@
 
 @theme {
   --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
-  --color-brand-300: #fcd34d;
-  --color-brand-400: #fbbf24;
-  --color-brand-500: #f59e0b;
-  --color-brand-600: #d97706;
+  /* The accent colour is chosen in Admin → Site settings → Appearance (--accent); every shade comes from it. */
+  --color-brand-200: color-mix(in oklab, var(--accent) 45%, white);
+  --color-brand-300: color-mix(in oklab, var(--accent) 65%, white);
+  --color-brand-400: color-mix(in oklab, var(--accent) 82%, white);
+  --color-brand-500: var(--accent);
+  --color-brand-600: color-mix(in oklab, var(--accent) 82%, black);
+  --color-brand-700: color-mix(in oklab, var(--accent) 65%, black);
   /* Material 3 motion: emphasized for things that move into place, standard for small changes. */
   --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
   --ease-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+}
+
+/* Accent and the text colour that reads on it (set from the site settings; these are the defaults). */
+:root {
+  --accent: #f59e0b;
+  --on-accent: #09090b;
+  --page-bg: #09090b;
+  --chart-grid: #27272a;
+  --chart-text: #71717a;
+  color-scheme: dark;
+}
+
+/*
+ * Light mode: the neutral (zinc) scale is turned round, so every "dark surface, light text" style in the app
+ * becomes "light surface, dark text" without touching each page. Status colours get darker shades so they stay readable.
+ */
+html.light {
+  color-scheme: light;
+  --page-bg: #f4f4f6;
+  --chart-grid: #e4e4e7;
+  --chart-text: #71717a;
+  --color-white: #09090b;
+  --color-zinc-50: #09090b;
+  --color-zinc-100: #18181b;
+  --color-zinc-200: #27272a;
+  --color-zinc-300: #3f3f46;
+  --color-zinc-400: #52525b;
+  --color-zinc-500: #71717a;
+  --color-zinc-600: #a1a1aa;
+  --color-zinc-700: #d4d4d8;
+  --color-zinc-800: #e4e4e7;
+  --color-zinc-900: #eeeef0;
+  --color-zinc-950: #ffffff;
+  --color-brand-200: color-mix(in oklab, var(--accent) 55%, black);
+  --color-brand-300: color-mix(in oklab, var(--accent) 65%, black);
+  --color-brand-400: color-mix(in oklab, var(--accent) 78%, black);
+  --color-red-200: #991b1b;
+  --color-red-300: #b91c1c;
+  --color-red-400: #dc2626;
+  --color-red-900: #fecaca;
+  --color-red-950: #fef2f2;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #059669;
+  --color-emerald-900: #a7f3d0;
+  --color-emerald-950: #ecfdf5;
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-amber-400: #b45309;
+}
+
+/* Text and badges laid over photos and video pictures always use the dark palette. */
+html.light .on-media {
+  color-scheme: dark;
+  --color-white: #ffffff;
+  --color-zinc-50: #fafafa;
+  --color-zinc-100: #f4f4f5;
+  --color-zinc-200: #e4e4e7;
+  --color-zinc-300: #d4d4d8;
+  --color-zinc-400: #a1a1aa;
+  --color-zinc-500: #71717a;
+  --color-zinc-900: #18181b;
+  --color-zinc-950: #09090b;
+  color: #fafafa;
 }
 
 html,
@@ -21,14 +88,51 @@ body,
 
 body {
   margin: 0;
-  background: #09090b;
-  color: #fafafa;
+  background: var(--page-bg);
+  color: var(--color-zinc-50);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
 
 ::selection {
-  background: rgb(245 158 11 / 0.35);
+  background: color-mix(in oklab, var(--accent) 35%, transparent);
+}
+
+/*
+ * Custom scrollbars on computers (mouse or trackpad). Phones keep their own overlay scrollbars.
+ * Thin and rounded; the handle takes the accent colour while you hover or drag it.
+ */
+@media (hover: hover) and (pointer: fine) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-zinc-700) transparent;
+  }
+  *:hover {
+    scrollbar-color: var(--color-zinc-600) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--color-zinc-700);
+    border-radius: 9999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+    min-height: 40px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-zinc-500);
+  }
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--accent);
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
 }
 
 :focus-visible {
@@ -57,8 +161,8 @@ body {
   to { scale: 1; }
 }
 @keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(245 158 11 / 0.55); }
-  50% { box-shadow: 0 0 0 8px rgb(245 158 11 / 0); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 55%, transparent); }
+  50% { box-shadow: 0 0 0 8px transparent; }
 }
 @keyframes fadeUp {
   from { opacity: 0; transform: translateY(10px); }
@@ -115,7 +219,7 @@ body {
 .skeleton {
   position: relative;
   overflow: hidden;
-  background: rgb(39 39 42 / 0.7);
+  background: color-mix(in oklab, var(--color-zinc-800) 70%, transparent);
 }
 .skeleton::after {
   content: '';

@@ -2,32 +2,105 @@ import { useEffect, useState } from 'react';
 import { AD_SIZE_LIMITS, AD_SLOTS, adSlotSize, parseAdSizes, type AdSize, type AdUnit, type Category } from '../../shared/types';
 import { api } from '../lib/api';
 import { usePageTitle, useSettings } from '../lib/settings';
+import { Loader2, Plug, Plus, Sparkles } from 'lucide-react';
 import { Badge, Button, Input, useToast } from '../components/ui';
 import ResourceAdmin from './ResourceAdmin';
 
+type Suggestions = { counts: Record<string, number>; uncategorised: number; total: number; suggestions: Array<{ name: string; count: number; uncategorised: number; examples: string[] }> };
+
+/** Categories taken from the videos' own details (their tags and the source sites' labels). */
+function CategorySuggestions({ data, onChanged }: { data: Suggestions | null; onChanged: () => void }) {
+  const { toast } = useToast();
+  const [busy, setBusy] = useState('');
+  if (!data) return null;
+  const create = async (name: string) => {
+    setBusy(name);
+    try {
+      await api.post('/admin/categories', { name, tags: [name.toLowerCase()], active: true, order: 50 });
+      const r = await api.post<{ changed: number }>('/admin/videos/auto-categorise', {});
+      toast(`Added “${name}”${r.changed ? ` and sorted ${r.changed} video${r.changed === 1 ? '' : 's'} into categories` : ''}`);
+      onChanged();
+    } catch (e: any) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy('');
+    }
+  };
+  const sortNow = async () => {
+    setBusy('__sort');
+    try {
+      const r = await api.post<{ changed: number }>('/admin/videos/auto-categorise', {});
+      toast(r.changed ? `Sorted ${r.changed} video${r.changed === 1 ? '' : 's'}` : 'No videos could be placed with confidence');
+      onChanged();
+    } catch (e: any) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <section className="mb-6 rounded-2xl border border-zinc-900 bg-zinc-950 p-4 sm:p-6" data-testid="category-suggestions">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="flex items-center gap-2 font-semibold"><Sparkles className="h-4 w-4 text-brand-400" /> From your videos’ details</h2>
+          <p className="mt-1 text-sm text-zinc-500">
+            Labels that many of your videos share (their tags, the people in them, and the categories their own websites gave them) but no category covers yet.
+            Adding one also sorts the matching videos into it.
+          </p>
+        </div>
+        {data.uncategorised > 0 && (
+          <Button variant="secondary" loading={busy === '__sort'} onClick={sortNow} className="shrink-0">Sort {data.uncategorised.toLocaleString()} without a category</Button>
+        )}
+      </div>
+      {data.suggestions.length ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {data.suggestions.map((sg) => (
+            <button key={sg.name} type="button" disabled={!!busy} onClick={() => create(sg.name)} title={`e.g. ${sg.examples.join(' · ')}`}
+              className="ripple inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-3.5 py-2 text-sm hover:border-brand-500/60 hover:bg-brand-500/10 disabled:opacity-50">
+              {busy === sg.name ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5 text-brand-400" />}
+              {sg.name} <span className="text-xs text-zinc-500">{sg.count}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-zinc-500">No new suggestions: every label shared by several videos is already covered by a category.</p>
+      )}
+    </section>
+  );
+}
+
 export function CategoriesAdmin() {
   usePageTitle('Admin · Categories');
+  const [version, setVersion] = useState(0);
+  const [sugg, setSugg] = useState<Suggestions | null>(null);
+  useEffect(() => { api.get<Suggestions>('/admin/categories/suggestions').then(setSugg).catch(() => setSugg(null)); }, [version]);
   return (
-    <ResourceAdmin<Category>
-      title="Categories"
-      description="The category chips on the home page. Keep it to a handful; each video picks one."
-      endpoint="categories"
-      noun="category"
-      defaults={{ name: '', order: 10, active: true, tags: [] }}
-      sort={(a, b) => (a.order ?? 0) - (b.order ?? 0)}
-      searchText={(c) => `${c.name} ${c.slug}`}
-      fields={[
-        { key: 'name', label: 'Name', type: 'text', required: true, half: true },
-        { key: 'order', label: 'Position', type: 'number', half: true, hint: '1 shows first.' },
-        { key: 'active', label: 'Show on the site', type: 'toggle', defaultOn: true },
-      ]}
-      columns={[
-        { label: 'Name', render: (c) => <span className="font-medium">{c.name}</span> },
-        { label: 'Link name', render: (c) => <code className="text-xs text-zinc-400">{c.slug}</code> },
-        { label: 'Order', render: (c) => c.order },
-        { label: 'Shown', render: (c) => <Badge on={c.active !== false} yes="Shown" no="Hidden" /> },
-      ]}
-    />
+    <>
+      <CategorySuggestions data={sugg} onChanged={() => setVersion((v) => v + 1)} />
+      <ResourceAdmin<Category>
+        key={version}
+        title="Categories"
+        description="The category chips on the home page. Videos are placed by their details; matching tags pull in any video carrying one of them."
+        endpoint="categories"
+        noun="category"
+        defaults={{ name: '', order: 10, active: true, tags: [] }}
+        sort={(a, b) => (a.order ?? 0) - (b.order ?? 0)}
+        searchText={(c) => `${c.name} ${c.slug} ${(c.tags || []).join(' ')}`}
+        fields={[
+          { key: 'name', label: 'Name', type: 'text', required: true, half: true },
+          { key: 'order', label: 'Position', type: 'number', half: true, hint: '1 shows first.' },
+          { key: 'tags', label: 'Matching tags', type: 'tags', hint: 'Videos with any of these tags, people or site labels belong here, and auto-categorise uses them as keywords.' },
+          { key: 'active', label: 'Show on the site', type: 'toggle', defaultOn: true },
+        ]}
+        columns={[
+          { label: 'Name', render: (c) => <span className="font-medium">{c.name}</span> },
+          { label: 'Videos', render: (c) => <span className="tabular-nums text-zinc-300">{(sugg?.counts[c.slug] || 0).toLocaleString()}</span> },
+          { label: 'Matching tags', render: (c) => <span className="line-clamp-1 text-xs text-zinc-400">{(c.tags || []).join(', ') || '—'}</span> },
+          { label: 'Order', render: (c) => c.order },
+          { label: 'Shown', render: (c) => <Badge on={c.active !== false} yes="Shown" no="Hidden" /> },
+        ]}
+      />
+    </>
   );
 }
 
@@ -38,6 +111,66 @@ function schedule(a: AdUnit) {
   if (a.startsAt && a.startsAt > today()) return `Starts ${a.startsAt}`;
   if (a.endsAt && a.endsAt < today()) return `Ended ${a.endsAt}`;
   return a.endsAt ? `Running until ${a.endsAt}` : 'Running';
+}
+
+/** Try a partner's ad API before saving: shows what it returns now. */
+function FeedTester() {
+  const [open, setOpen] = useState(false);
+  const [cfg, setCfg] = useState({ feedUrl: '', feedPath: '', feedKeyHeader: '', feedKey: '' });
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ count: number; items: Array<{ imageUrl?: string; targetUrl?: string; title?: string; html?: string }> } | null>(null);
+  const [err, setErr] = useState('');
+  const test = async () => {
+    setBusy(true); setErr(''); setRes(null);
+    try { setRes(await api.post('/admin/ads/test-feed', cfg)); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <section className="mt-6 rounded-2xl border border-zinc-900 bg-zinc-950 p-4 sm:p-6" data-testid="feed-tester">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="flex items-center gap-2 font-semibold"><Plug className="h-4 w-4 text-brand-400" /> Ads from your other websites</h2>
+          <p className="mt-1 max-w-2xl text-sm text-zinc-500">
+            Show banners served by your other sites’ APIs: add an ad, choose <b className="text-zinc-300">From my other sites (API feed)</b> and paste the feed address.
+            The feed is read by this server every 10 minutes, so API keys stay private. If a partner site is down, the space falls back to “Advertise here”.
+          </p>
+        </div>
+        <Button variant="secondary" onClick={() => setOpen((o) => !o)} className="shrink-0">{open ? 'Close tester' : 'Test a partner feed'}</Button>
+      </div>
+      {open && (
+        <div className="mt-4 space-y-3 border-t border-zinc-900 pt-4">
+          <div className="grid gap-3 md:grid-cols-2">
+            <Input value={cfg.feedUrl} onChange={(e) => setCfg({ ...cfg, feedUrl: e.target.value })} placeholder="https://myothersite.com/api/ads" aria-label="Feed address" className="md:col-span-2" />
+            <Input value={cfg.feedKeyHeader} onChange={(e) => setCfg({ ...cfg, feedKeyHeader: e.target.value })} placeholder="Key header (e.g. X-API-Key), optional" aria-label="API key header" />
+            <Input value={cfg.feedKey} onChange={(e) => setCfg({ ...cfg, feedKey: e.target.value })} placeholder="API key, optional" aria-label="API key" type="password" />
+            <Input value={cfg.feedPath} onChange={(e) => setCfg({ ...cfg, feedPath: e.target.value })} placeholder="Where the list is, e.g. data.ads (optional)" aria-label="List path" className="md:col-span-2" />
+          </div>
+          <Button onClick={test} loading={busy} disabled={!cfg.feedUrl}>Test feed</Button>
+          {err && <p className="text-sm text-red-300" role="alert">{err}</p>}
+          {res && (
+            <div>
+              <p className="mb-2 text-sm text-emerald-300">Works: {res.count} ad{res.count === 1 ? '' : 's'} found. First few:</p>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {res.items.map((it, i) => (
+                  <div key={i} className="overflow-hidden rounded-xl border border-zinc-800">
+                    {it.imageUrl ? <img src={it.imageUrl} alt="" className="aspect-video w-full object-cover" /> : <div className="flex aspect-video items-center justify-center bg-zinc-900 text-xs text-zinc-500">HTML ad</div>}
+                    <p className="truncate px-3 py-2 text-xs text-zinc-400">{it.title || it.targetUrl || '—'}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <details className="text-xs text-zinc-500">
+            <summary className="cursor-pointer text-zinc-400">What the feed should look like</summary>
+            <pre className="mt-2 overflow-x-auto rounded-xl bg-zinc-900 p-3 text-zinc-300">{`[
+  { "title": "Summer sale", "image": "https://…/banner.jpg", "url": "https://…/sale" },
+  { "title": "New arrivals", "image": "https://…/new.jpg", "url": "https://…/new" }
+]`}</pre>
+            <p className="mt-2">Also fine: {'{ "ads": [ … ] }'} or {'{ "data": { "items": [ … ] } }'}. Names like imageUrl, banner, link, href and clickUrl are understood too.</p>
+          </details>
+        </div>
+      )}
+    </section>
+  );
 }
 
 type Sizes = Record<string, AdSize>;
@@ -161,9 +294,17 @@ export function AdsAdmin() {
             { key: 'slot', label: 'Ad space', type: 'select', half: true, options: AD_SLOTS.map((s) => ({ value: s.id, label: `${s.label} — ${adSlotSize(s.id, settings.adSizes, false).label}` })) },
             {
               key: 'type', label: 'Ad type', type: 'select', half: true,
-              options: [{ value: 'image', label: 'Image banner' }, { value: 'html', label: 'HTML snippet' }, { value: 'adsense', label: 'Google AdSense' }],
+              options: [{ value: 'image', label: 'Image banner' }, { value: 'feed', label: 'From my other sites (API feed)' }, { value: 'html', label: 'HTML snippet' }, { value: 'adsense', label: 'Google AdSense' }],
             },
-            ...(draft.type === 'html'
+            ...(draft.type === 'feed'
+              ? [
+                  { key: 'feedUrl', label: 'Feed address', type: 'url', placeholder: 'https://myothersite.com/api/ads', hint: 'A JSON address on your other site that lists ads (picture + link). Test it with “Test a partner feed” on this page.' },
+                  { key: 'feedPath', label: 'Where the list is (optional)', type: 'text', half: true, placeholder: 'data.ads', hint: 'Only if the list is nested somewhere unusual.' },
+                  { key: 'feedKeyHeader', label: 'API key header (optional)', type: 'text', half: true, placeholder: 'Authorization', hint: 'e.g. Authorization or X-API-Key.' },
+                  { key: 'feedKey', label: 'API key (optional)', type: 'text', hint: 'Kept on the server; visitors never see it.' },
+                  { key: 'targetUrl', label: 'Fallback link (optional)', type: 'url', placeholder: 'https://…', hint: 'Used when a feed item has no link.' },
+                ]
+              : draft.type === 'html'
               ? [{ key: 'htmlSnippet', label: 'HTML snippet', type: 'textarea', rows: 6, hint: 'Runs in a sandboxed frame inside the space.' }]
               : draft.type === 'adsense'
                 ? [{ key: 'adsenseSlotId', label: 'AdSense slot ID', type: 'text', hint: 'Set the client ID under Site settings → Ads.' }]
@@ -194,6 +335,7 @@ export function AdsAdmin() {
         ]}
       />
       <h2 className="mb-3 mt-10 text-lg font-semibold">Ad spaces</h2>
+      <FeedTester />
       <SpaceMap ads={ads} />
     </>
   );

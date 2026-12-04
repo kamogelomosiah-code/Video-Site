@@ -60,7 +60,7 @@ export default function Overview() {
             <div className="space-y-3"><div className="skeleton h-9 w-64 rounded-full" /><div className="skeleton h-4 w-96 max-w-full rounded-full" /></div>
           )}
         </div>
-        <Link to="/me/ask" className="ripple inline-flex h-11 shrink-0 items-center gap-2 self-start rounded-full bg-brand-500 px-5 text-sm font-semibold text-zinc-950 shadow-lg shadow-brand-500/20 sm:self-auto">
+        <Link to="/me/ask" className="ripple inline-flex h-11 shrink-0 items-center gap-2 self-start rounded-full bg-brand-500 px-5 text-sm font-semibold text-[var(--on-accent)] shadow-lg shadow-brand-500/20 sm:self-auto">
           <Sparkles className="h-4 w-4" /> {isAdmin ? 'Ask about my projects' : `Ask about ${me?.nickname || 'me'}`}
         </Link>
       </section>

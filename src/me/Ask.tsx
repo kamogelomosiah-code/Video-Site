@@ -94,7 +94,7 @@ export default function Ask() {
           placeholder={isAdmin ? 'Ask about your projects…' : 'Ask anything about Kamo…'}
           className="max-h-40 min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-sm outline-none placeholder:text-zinc-500"
         />
-        <button type="submit" disabled={!text.trim() || busy} aria-label="Send" className="ripple flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-500 text-zinc-950 disabled:opacity-40"><ArrowUp className="h-5 w-5" /></button>
+        <button type="submit" disabled={!text.trim() || busy} aria-label="Send" className="ripple flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-500 text-[var(--on-accent)] disabled:opacity-40"><ArrowUp className="h-5 w-5" /></button>
       </form>
     </div>
   );

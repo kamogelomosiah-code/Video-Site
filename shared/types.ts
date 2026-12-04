@@ -65,7 +65,12 @@ export interface AdUnit {
   id: string;
   name: string;
   slot: string;
-  type: 'image' | 'html' | 'adsense';
+  type: 'image' | 'html' | 'adsense' | 'feed';
+  /** Partner feed (type "feed"): a JSON address on one of your other sites, read on the server. */
+  feedUrl?: string;
+  feedPath?: string;
+  feedKeyHeader?: string;
+  feedKey?: string;
   enabled: boolean;
   imageUrl?: string;
   /** Which part of the banner shows, and how far it is zoomed. */
@@ -127,6 +132,10 @@ export interface SiteSettings {
   adsContactLink: string;
   /** Your own sizes for the ad spaces, as JSON: { "home_top": { "w": 970, "h": 90, "mw": 320, "mh": 100 } }. Blank = the defaults. */
   adSizes: string;
+  /** Light or dark site, or "auto" to follow each visitor's device setting. */
+  themeMode: 'dark' | 'light' | 'auto';
+  /** The accent colour (buttons, highlights, links), as #rrggbb. */
+  accentColor: string;
 }
 
 export const DEFAULT_SETTINGS: SiteSettings = {
@@ -159,6 +168,8 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   adsPlaceholderText: 'Advertise here',
   adsContactLink: '',
   adSizes: '',
+  themeMode: 'dark',
+  accentColor: '#f59e0b',
 };
 
 /**

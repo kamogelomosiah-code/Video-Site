@@ -52,7 +52,7 @@ export default function ProjectPage() {
             </div>
           )}
           <div className="mt-5 flex flex-wrap gap-2">
-            {p.liveUrl && <a href={p.liveUrl} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-10 items-center gap-1.5 rounded-full bg-brand-500 px-4 text-sm font-semibold text-zinc-950"><ExternalLink className="h-4 w-4" />Open site</a>}
+            {p.liveUrl && <a href={p.liveUrl} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-10 items-center gap-1.5 rounded-full bg-brand-500 px-4 text-sm font-semibold text-[var(--on-accent)]"><ExternalLink className="h-4 w-4" />Open site</a>}
             <a href={p.url} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-10 items-center gap-1.5 rounded-full bg-white/[.07] px-4 text-sm text-zinc-200 hover:bg-white/[.11]"><Github className="h-4 w-4" />Code</a>
           </div>
           {isAdmin && <OwnerTools p={p} onSaved={(patch) => setData({ ...p, ...patch })} />}

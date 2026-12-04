@@ -60,7 +60,7 @@ adminVideos.post('/scrape', async (req, res) => {
   res.json({ results: await scrapeMany([...new Set<string>(urls)]) });
 });
 
-const rank = async (v: any) => { const r = await rankCategories({ title: v.title, tags: v.tags, description: v.description, creatorName: v.creator }); return { suggested: r.guess, candidates: r.candidates }; };
+const rank = async (v: any) => { const r = await rankCategories({ title: v.title, tags: v.tags, description: v.description, creatorName: v.creator, people: v.people, genres: v.genres, text: v.text }); return { suggested: r.guess, candidates: r.candidates }; };
 /** Body: { url }: finds every video on one page and returns them as a list, each with a suggested category. */
 adminVideos.post('/scan', async (req, res) => {
   const url = String(req.body?.url || '').trim();

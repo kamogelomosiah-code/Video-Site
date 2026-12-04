@@ -58,7 +58,7 @@ export default function ApiPage() {
         <p className="mt-1 text-sm text-zinc-400">A key is shown once, then stored only as a fingerprint. Use read-only keys for websites, read + write for your own servers.</p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <input value={name} onChange={(e) => setName(e.target.value)} className={field + ' max-w-56'} aria-label="Key name" />
-          <label className="flex items-center gap-2 text-sm text-zinc-300"><input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} className="accent-amber-500" /> Can write</label>
+          <label className="flex items-center gap-2 text-sm text-zinc-300"><input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} className="accent-brand-500" /> Can write</label>
           <button type="button" onClick={create} className="ripple h-10 rounded-full bg-white px-4 text-sm font-semibold text-zinc-950" data-testid="create-key">Create key</button>
         </div>
         {fresh && <div className="mt-4 rounded-2xl bg-emerald-500/10 p-3 ring-1 ring-emerald-500/30" data-testid="new-key"><p className="mb-2 text-sm text-emerald-200">Copy this key now. It won't be shown again.</p><CopyBox text={fresh} /></div>}
@@ -78,7 +78,7 @@ export default function ApiPage() {
         <h2 className="flex items-center gap-2 font-semibold"><Database className="h-4 w-4" /> Your data</h2>
         <p className="mt-1 text-sm text-zinc-400">Collections are created the first time you save to them. Any JSON object can be a record.</p>
         <div className="mt-4 flex flex-wrap gap-2">
-          {(cols.data || []).map((c) => <button key={c.name} type="button" onClick={() => setCol(c.name)} className={`h-9 rounded-full px-3.5 text-sm ${col === c.name ? 'bg-brand-500 text-zinc-950' : 'bg-white/[.06] text-zinc-300'}`}>{c.name} <span className="opacity-70">{c.count}</span></button>)}
+          {(cols.data || []).map((c) => <button key={c.name} type="button" onClick={() => setCol(c.name)} className={`h-9 rounded-full px-3.5 text-sm ${col === c.name ? 'bg-brand-500 text-[var(--on-accent)]' : 'bg-white/[.06] text-zinc-300'}`}>{c.name} <span className="opacity-70">{c.count}</span></button>)}
           <input value={col} onChange={(e) => setCol(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))} placeholder="collection name" className={field + ' max-w-48'} aria-label="Collection" data-testid="collection" />
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-2">

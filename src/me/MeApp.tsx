@@ -30,7 +30,7 @@ export default function MeApp() {
       <header className="sticky top-0 z-30 border-b border-white/[.06] bg-zinc-950/85 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
           <Link to="/me" className="flex items-center gap-2.5 font-semibold tracking-tight">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500 text-sm font-bold text-zinc-950">K</span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500 text-sm font-bold text-[var(--on-accent)]">K</span>
             <span className="hidden sm:inline">Kamo · Projects</span>
           </Link>
           <nav className="ml-4 hidden items-center gap-1 md:flex" aria-label="Sections">

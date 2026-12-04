@@ -99,7 +99,7 @@ export default function SiteSearch({ variant = 'header', autoFocus, onDone }: { 
             <X className="h-4 w-4" />
           </button>
         )}
-        <button type="submit" aria-label="Search" className={cx('ripple absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full bg-brand-500 text-zinc-950 transition-colors hover:bg-brand-400', hero ? 'h-9 w-9' : 'h-8 w-8')}>
+        <button type="submit" aria-label="Search" className={cx('ripple absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full bg-brand-500 text-[var(--on-accent)] transition-colors hover:bg-brand-400', hero ? 'h-9 w-9' : 'h-8 w-8')}>
           <Search className={hero ? 'h-[18px] w-[18px]' : 'h-4 w-4'} strokeWidth={2.4} />
         </button>
       </form>

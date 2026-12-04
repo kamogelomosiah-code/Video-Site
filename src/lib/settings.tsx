@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api } from './api';
 import { DEFAULT_SETTINGS, type SiteSettings } from '../../shared/types';
+import { applyTheme } from './theme';
 
 interface SettingsState {
   settings: SiteSettings;
@@ -31,6 +32,17 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Colours: light/dark and accent. "auto" follows the device and changes with it.
+  useEffect(() => {
+    if (!loaded) return;
+    applyTheme(settings.themeMode, settings.accentColor);
+    if (settings.themeMode !== 'auto') return;
+    const mq = matchMedia('(prefers-color-scheme: light)');
+    const on = () => applyTheme(settings.themeMode, settings.accentColor);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [loaded, settings.themeMode, settings.accentColor]);
 
   // Keep the tab title / description in sync with what the admin set.
   useEffect(() => {
