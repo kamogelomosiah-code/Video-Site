@@ -5,11 +5,13 @@
  * Settings (all optional):
  *   GITHUB_USER   whose repositories to show (default kamogelomosiah-code)
  *   GITHUB_TOKEN  a read-only token: higher rate limit, and private repos for you when signed in
+ *   ME_PASSWORD   the password visitors type to open /me. Without it, only the signed-in admin can open /me.
  */
-import { Router, type Request } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import crypto from 'crypto';
 import multer from 'multer';
 import { db, newId, saveFile, openFile } from './db';
-import { requireAdmin } from './auth';
+import { clientIp, clearLimit, hit, requireAdmin, tooMany } from './auth';
 import defaultProfile from '../shared/me.json';
 
 const GH = (process.env.GITHUB_API_BASE || 'https://api.github.com').replace(/\/+$/, '');
@@ -156,8 +158,66 @@ async function projectDetail(name: string, admin: boolean) {
   };
 }
 
+// ---------- password lock ----------
+// The whole /me section is behind a password. The admin is always let in; anyone else needs ME_PASSWORD
+// (if it isn't set, only the admin gets in). Unlocking sets a signed cookie for 30 days. Changing
+// ME_PASSWORD signs everyone out.
+const ME_PASSWORD = (process.env.ME_PASSWORD || '').trim();
+const COOKIE = 'me_unlock';
+const UNLOCK_DAYS = 30;
+const sign = (exp: number) => crypto.createHmac('sha256', `me-unlock:${ME_PASSWORD}`).update(String(exp)).digest('hex');
+const safeEqual = (a: string, b: string) => {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
+function cookieOf(req: Request, name: string): string {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return '';
+}
+function hasUnlock(req: Request): boolean {
+  if (!ME_PASSWORD) return false;
+  const [exp, sig] = cookieOf(req, COOKIE).split('.');
+  return Number(exp) > Date.now() && !!sig && safeEqual(sig, sign(Number(exp)));
+}
+/** True when this request may see /me: the admin, or a browser that typed the password. */
+export const canSeeMe = (req: Request) => isAdmin(req) || hasUnlock(req);
+function requireUnlock(req: Request, res: Response, next: NextFunction) {
+  if (canSeeMe(req)) return next();
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(401).json({ error: 'This section is locked. Enter the password to open it.', locked: true });
+}
+
 // ---------- routes ----------
 export const meRouter = Router();
+
+// Whether this browser may open /me, and whether a password can open it.
+meRouter.get('/lock', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ unlocked: canSeeMe(req), passwordSet: Boolean(ME_PASSWORD) });
+});
+meRouter.post('/unlock', (req, res) => {
+  const key = `me-unlock:${clientIp(req)}`;
+  const wait = hit(key, 8, 15 * 60_000);
+  if (wait) return tooMany(res, wait);
+  if (!ME_PASSWORD) return res.status(403).json({ error: 'No password is set for this section. Sign in as the owner instead.' });
+  const given = String(req.body?.password || '');
+  if (!safeEqual(crypto.createHash('sha256').update(given).digest('hex'), crypto.createHash('sha256').update(ME_PASSWORD).digest('hex'))) {
+    return res.status(401).json({ error: 'That password is not right.' });
+  }
+  clearLimit(key);
+  const exp = Date.now() + UNLOCK_DAYS * 86_400_000;
+  res.append('Set-Cookie', `${COOKIE}=${exp}.${sign(exp)}; Path=/; Max-Age=${UNLOCK_DAYS * 86400}; HttpOnly; SameSite=Lax${req.secure ? '; Secure' : ''}`);
+  res.json({ unlocked: true });
+});
+meRouter.post('/lock', (req, res) => {
+  res.append('Set-Cookie', `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${req.secure ? '; Secure' : ''}`);
+  res.json({ unlocked: isAdmin(req) });
+});
+// Everything below needs the password (or the admin).
+meRouter.use(requireUnlock);
 
 meRouter.get('/profile', async (_req, res) => res.json(await getProfile()));
 meRouter.put('/profile', requireAdmin, async (req, res) => {
@@ -271,7 +331,7 @@ meRouter.get('/files/:id/download', async (req, res) => {
   res.setHeader('Content-Type', inline ? f.type : 'application/octet-stream');
   res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`);
   res.setHeader('Content-Length', stored.size);
-  res.setHeader('Cache-Control', f.public ? 'public, max-age=300' : 'private, no-store');
+  res.setHeader('Cache-Control', 'private, no-store'); // behind the password, so never cached by shared caches
   res.setHeader('X-Content-Type-Options', 'nosniff');
   stored.stream(0, stored.size - 1).on('error', () => res.end()).pipe(res);
 });

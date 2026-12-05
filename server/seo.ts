@@ -16,7 +16,6 @@ import { getSettings, heroSlides } from './routes/public';
 import { linkOf, similarTo, toPublic, trending, videoFilter } from './videos';
 import { clearSearchCaches, searchVideos } from './search';
 import { categoriesWithCounts, clearDiscoverCache } from './discover';
-import { getProfile } from './me';
 import { categoryPath, embedUrlFor, isMediaFile, isoDuration, pageTitle, summary, tagLabel, tagPath, videoPath } from '../shared/seo';
 import { CARD_SIZES, pictureSet } from '../shared/image';
 import type { SiteSettings } from '../shared/types';
@@ -312,17 +311,8 @@ async function pageFor(req: Request): Promise<Page> {
     return (await tagPage(raw, s, origin)) || notFound();
   }
   if (p === '/me' || p.startsWith('/me/')) {
-    // Kamo's projects: a proper title and a crawlable summary of who and what.
-    const me = await getProfile();
-    const sub = p === '/me/drive' ? 'Files' : p === '/me/api' ? 'API' : p === '/me/track' ? 'Tracker' : p.startsWith('/me/p/') ? decodeURIComponent(p.slice(6)).replace(/[-_]+/g, ' ') : '';
-    const title = `${sub ? `${sub} – ` : ''}${me.name} · Projects`;
-    const description = summary(`${me.name}, ${me.profession}. ${me.overview}`);
-    return {
-      status: 200, title, description, canonical: origin + p,
-      robots: p === '/me' || p.startsWith('/me/p/') ? 'index,follow' : 'noindex,follow',
-      jsonld: p === '/me' ? [{ '@context': 'https://schema.org', '@type': 'ProfilePage', mainEntity: { '@type': 'Person', name: me.name, jobTitle: me.profession, email: me.email, sameAs: (me.links || []).map((l: any) => l.url) } }] : [],
-      body: `<h1>${esc(me.name)}</h1><p>${esc(me.profession)} · ${esc(me.location || '')}</p><p>${esc(me.overview)}</p>`,
-    };
+    // Kamo's projects are behind a password: nothing about them in the page, and never in search results.
+    return { status: 200, title: 'Projects · Locked', description: '', robots: 'noindex,nofollow', jsonld: [], body: '<h1>This section is locked</h1>' };
   }
   if (p.startsWith('/admin')) return { status: 200, title: pageTitle(s.siteName, 'Admin'), description: '', robots: 'noindex,nofollow', jsonld: [], body: '' };
   const st = STATIC[p];
@@ -415,7 +405,7 @@ export function htmlHandler(template: (url: string) => Promise<string>) {
       }
       res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
       // The admin area is never listed in search results (it is protected by sign-in on the server too).
-      if (req.path.startsWith('/admin')) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      if (req.path.startsWith('/admin') || req.path === '/me' || req.path.startsWith('/me/')) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       sendCompressed(req, res, hit.html, 'text/html; charset=utf-8');
     } catch (e) {
       console.error('[seo] page failed', e);

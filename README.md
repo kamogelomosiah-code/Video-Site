@@ -52,6 +52,7 @@ GitHub data is cached for 10 minutes and live sites are checked every 5 minutes.
 | `APP_URL` / `SITE_URL` | The site's public address; defaults to `https://afroflix.site` in production |
 | `GITHUB_USER` | Whose repositories `/me` shows (default `kamogelomosiah-code`) |
 | `GITHUB_TOKEN` | Optional read-only GitHub token: higher limits and private repos for the owner |
+| `ME_PASSWORD` | The password that opens `/me` (Projects, Drive, API). The signed-in admin always gets in; without it set, only the admin can open `/me` |
 | `MASTERAPI_URL`, `MASTERAPI_KEY` | Advertising enquiries through MasterAPI |
 
 ## Run locally
