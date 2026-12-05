@@ -57,6 +57,8 @@ export function applyClean(doc: any, v: CleanVideo, categorySlug: string, presen
   if (has('tags')) doc.tags = v.tags;
   if (has('duration')) doc.duration = v.duration;
   if (has('creatorName')) doc.creatorName = v.creatorName;
+  // Newly added videos never carry an author: it is always shown as Unknown.
+  if (doc.isNew) { doc.creatorName = 'Unknown'; delete doc.isNew; }
   if (has('published')) doc.published = v.published;
   if (has('featured')) doc.featured = v.featured;
   return doc;
@@ -168,7 +170,7 @@ export async function resolveCategories(
     if (!slug) continue;
     map.set(raw, slug);
     if (opts.create) {
-      const cat = { id: `cat_${slug}`, slug, name: titleCase(raw.trim()), order: ++order, active: true, description: '', tags: [] };
+      const cat = { id: `cat_${slug}`, slug, name: titleCase(raw.trim().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ')), order: ++order, active: true, description: '', tags: [] };
       await db.put('categories', cat);
       byKey.set(slug, cat);
       created.push(cat.name);

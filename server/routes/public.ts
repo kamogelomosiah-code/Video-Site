@@ -137,7 +137,7 @@ publicRouter.get('/videos/:id', async (req, res) => {
     visitor ? db.get('reactions', `${m.id}:${visitor}`) : null,
     m.category ? db.findOne('categories', { slug: m.category }) : null,
   ]);
-  const video: VideoDetail = { ...toPublic(m), description: m.description || '', source: hostOf(linkOf(m)), categoryName: (cat as any)?.name || '' };
+  const video: VideoDetail = { ...toPublic(m), description: m.description || '', source: hostOf(linkOf(m)), categoryName: (cat as any)?.name || String(m.category || '').replace(/[-_]+/g, ' ').replace(/\b\w/g, (x: string) => x.toUpperCase()) };
   if (!isBot(req)) { bump({ videoViews: 1 }); bumpVideo(m.id, { views: 1 }); }
   res.json({ video, similar, mine: (mine as any)?.value || null });
 });

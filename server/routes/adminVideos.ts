@@ -104,11 +104,11 @@ adminVideos.post('/', async (req, res) => {
   if (!n.ok) return res.status(400).json({ error: n.error });
   const { map } = await resolveCategories([n.video.category], { create: false });
   const now = new Date().toISOString();
-  let slug = map.get(n.video.category) || '';
+  let slug = map.get(n.video.category) || (n.video.category ? slugify(n.video.category) : '');
   const guess = slug ? null : await guessCategory(n.video);
   if (guess) slug = guess.slug;
   const doc = prepareVideo(
-    applyClean({ id: newId(), views: 0, createdAt: now, updatedAt: now, uploadedBy: user.id, userId: user.id, ...(guess ? { autoCategory: true } : {}) }, n.video, slug),
+    applyClean({ isNew: true, id: newId(), views: 0, createdAt: now, updatedAt: now, uploadedBy: user.id, userId: user.id, ...(guess ? { autoCategory: true } : {}) }, n.video, slug),
   );
   clearAutoCategoryModel();
   await db.put('media', doc);
@@ -205,7 +205,7 @@ adminVideos.post('/import', async (req, res) => {
   for (const { row, video, present } of rows) {
     const key = linkKey(video.link);
     const existing = (video.id && byId.get(video.id)) || (mode !== 'add' ? byLink.get(key) : undefined);
-    let slug = catMap.get(video.category) || '';
+    let slug = catMap.get(video.category) || (video.category ? slugify(video.category) : '');
     // No category given: place it automatically from its title, tags, description and the person in it.
     if (!slug && !(existing && mode !== 'add' && existing.categoryKey && !present.includes('category'))) {
       const g = await guessCategory(video);
@@ -229,6 +229,7 @@ adminVideos.post('/import', async (req, res) => {
     const doc = prepareVideo(
       applyClean(
         {
+          isNew: true,
           id,
           views: video.views ?? 0,
           // Rows keep the file's order: the first row is the "newest".
