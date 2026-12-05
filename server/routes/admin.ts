@@ -8,7 +8,7 @@ import { slugify } from '../../shared/video';
 import { cleanFocus } from '../../shared/image';
 import { analyticsReport } from '../analytics';
 import { readFeed } from '../adFeed';
-import { clearSeoCache, notifySearchEngines } from '../seo';
+import { announceAll, clearSeoCache, clearSitemapCache, notifySearchEngines, originOf, sitemapInfo } from '../seo';
 import { addSampleContent, removeSampleContent, sampleStatus } from '../sample';
 import { getSettings } from './public';
 import { adminVideos } from './adminVideos';
@@ -329,6 +329,11 @@ adminRouter.get('/analytics', async (req, res) => {
   const days = [7, 14, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
   res.json(await analyticsReport(days));
 });
+
+// --- Sitemap (shown in Settings) ---
+adminRouter.get('/sitemap', async (req, res) => { res.json(await sitemapInfo(originOf(req))); });
+adminRouter.post('/sitemap/rebuild', async (req, res) => { clearSitemapCache(); res.json(await sitemapInfo(originOf(req))); });
+adminRouter.post('/sitemap/announce', async (req, res) => { res.json(await announceAll(originOf(req))); });
 
 // --- Settings ---
 

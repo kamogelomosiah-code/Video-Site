@@ -393,6 +393,7 @@ export function robotsTxt(req: Request) {
 }
 
 const PER_FILE = 5000;
+const ALL_FILE = 'sitemap-all.xml';
 const xmlEsc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]!));
 const day = (iso?: string) => (iso ? String(iso).slice(0, 10) : undefined);
 let siteCache: { at: number; files: Map<string, string> } | null = null;
@@ -427,10 +428,60 @@ async function buildSitemaps(origin: string): Promise<Map<string, string>> {
   }
   const index = [...files.keys()].map((f) => `<sitemap><loc>${xmlEsc(`${origin}/${f}`)}</loc>${newest ? `<lastmod>${newest}</lastmod>` : ''}</sitemap>`).join('');
   files.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${index}</sitemapindex>\n`);
+  // Everything in one file (for tools that want a single sitemap). Not listed in the index; only made while the
+  // site is within the 50,000-address limit of one sitemap file.
+  const total = pages.length + videos.length;
+  if (total <= 50_000) {
+    const all = [...files.entries()].filter(([n]) => n !== 'sitemap.xml').map(([, x]) => x.slice(x.indexOf('<url>'), x.lastIndexOf('</urlset>'))).join('');
+    files.set(ALL_FILE, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${all}</urlset>\n`);
+  }
   siteCache = { at: Date.now(), files };
   return files;
 }
 export const clearSitemapCache = () => { siteCache = null; };
+
+/** What's in the sitemap, for the admin Settings page. */
+export async function sitemapInfo(origin: string) {
+  const files = await buildSitemaps(origin);
+  const count = (x: string) => x.split('<url>').length - 1;
+  const list = [...files.entries()].filter(([n]) => n !== 'sitemap.xml' && n !== ALL_FILE).map(([name, x]) => ({ name, url: `${origin}/${name}`, count: count(x), bytes: Buffer.byteLength(x) }));
+  const videos = list.filter((f) => f.name.startsWith('sitemap-videos')).reduce((n, f) => n + f.count, 0);
+  const pages = list.filter((f) => f.name === 'sitemap-pages.xml').reduce((n, f) => n + f.count, 0);
+  const all = files.get(ALL_FILE);
+  return {
+    url: `${origin}/sitemap.xml`,
+    builtAt: new Date(siteCache?.at || Date.now()).toISOString(),
+    total: videos + pages, videos, pages,
+    files: list,
+    single: all ? { url: `${origin}/${ALL_FILE}`, bytes: Buffer.byteLength(all) } : null,
+    index: files.get('sitemap.xml') || '',
+    robots: `${origin}/robots.txt`,
+  };
+}
+
+/** Sends every address in the sitemap to IndexNow (Bing, Yandex, Seznam, Naver…) right now. */
+export async function announceAll(origin: string): Promise<{ ok: boolean; sent: number; message: string }> {
+  const site = config.publicUrl;
+  if (!site || !config.isProd || /localhost|127\.0\.0\.1/.test(site)) return { ok: false, sent: 0, message: 'Only works on the live site with APP_URL set to its address.' };
+  if (process.env.INDEXNOW === 'off') return { ok: false, sent: 0, message: 'IndexNow is turned off (INDEXNOW=off).' };
+  const files = await buildSitemaps(origin);
+  const urls = [...new Set([...files.entries()].filter(([n]) => n !== 'sitemap.xml' && n !== ALL_FILE).flatMap(([, x]) => [...x.matchAll(/<url><loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(/&amp;/g, '&'))))];
+  const key = await getIndexNowKey();
+  const host = new URL(site).host;
+  let sent = 0;
+  let last = 0;
+  for (let i = 0; i < urls.length; i += 10_000) {
+    const urlList = urls.slice(i, i + 10_000);
+    const r = await fetch('https://api.indexnow.org/indexnow', {
+      method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ host, key, keyLocation: `${site}/${key}.txt`, urlList }), signal: AbortSignal.timeout(20_000),
+    }).catch(() => null);
+    last = r?.status || 0;
+    if (!r || r.status >= 300) break;
+    sent += urlList.length;
+  }
+  return sent ? { ok: true, sent, message: `Sent ${sent.toLocaleString()} addresses to Bing and other IndexNow search engines.` } : { ok: false, sent: 0, message: `IndexNow didn't accept them${last ? ` (answer ${last})` : ''}. Try again later.` };
+}
 
 export async function sitemapHandler(req: Request, res: Response) {
   const name = req.path.replace(/^\//, '');
