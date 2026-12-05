@@ -2,6 +2,7 @@ import {
   createContext, useCallback, useContext, useEffect, useRef, useState,
   type ButtonHTMLAttributes, type InputHTMLAttributes, type Ref, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, ImagePlus, Loader2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { DEFAULT_FOCUS, cleanFocus, focusStyle, type Focus } from '../../shared/image';
@@ -13,7 +14,7 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 // Material 3 buttons: filled (primary), tonal (secondary), text (ghost) and error (danger).
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-brand-500 hover:bg-brand-400 text-zinc-950 font-semibold shadow-sm shadow-black/30 hover:shadow-md hover:shadow-brand-500/20',
+  primary: 'bg-brand-500 hover:bg-brand-400 text-[var(--on-accent)] font-semibold shadow-sm shadow-black/30 hover:shadow-md hover:shadow-brand-500/20',
   secondary: 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-700/70',
   ghost: 'hover:bg-white/[.06] text-zinc-300 hover:text-white',
   danger: 'bg-red-600/90 hover:bg-red-500 text-white font-semibold shadow-sm shadow-black/30',
@@ -195,24 +196,35 @@ export function Modal({ open, onClose, title, children, wide, sheet }: {
     };
   }, [open, onClose]);
   if (!open) return null;
-  return (
-    <div className={cx('fixed inset-0 z-[200] flex items-start justify-center overflow-y-auto bg-black/70 backdrop-blur-sm animate-scrim sm:items-center sm:p-4', sheet ? 'p-0' : 'p-4')} onMouseDown={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={cx('w-full border border-zinc-800/70 bg-zinc-950 shadow-2xl shadow-black/60', sheet ? 'min-h-full rounded-none animate-sheet sm:min-h-0 sm:my-8 sm:rounded-3xl sm:animate-dialog' : 'my-8 rounded-3xl animate-dialog', wide ? 'max-w-3xl' : 'max-w-lg')}
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <button type="button" onClick={onClose} className="ripple -mr-2 flex h-10 w-10 items-center justify-center rounded-full text-zinc-400 hover:bg-white/[.06] hover:text-white" aria-label="Close">
-            <X className="h-5 w-5" />
-          </button>
+  // The window is centred with auto margins (not flex centring), so a tall window starts at the top of the
+  // screen instead of being pushed above it. Its body scrolls on its own; the title and close button stay put.
+  // Rendered at the end of <body>, so no animated or scrolled parent can move or clip it.
+  return createPortal(
+    <div className="fixed inset-0 z-[200] overflow-y-auto overscroll-contain bg-black/70 backdrop-blur-sm animate-scrim" onMouseDown={onClose}>
+      <div className={cx('flex min-h-full', sheet ? 'p-0 sm:p-6' : 'p-4 sm:p-6')}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          data-testid="modal"
+          className={cx(
+            'm-auto flex w-full flex-col border border-zinc-800/70 bg-zinc-950 shadow-2xl shadow-black/60',
+            sheet ? 'min-h-[100dvh] rounded-none animate-sheet sm:min-h-0 sm:max-h-[calc(100dvh-3rem)] sm:rounded-3xl sm:animate-dialog' : 'max-h-[calc(100dvh-2rem)] rounded-3xl animate-dialog sm:max-h-[calc(100dvh-3rem)]',
+            wide ? 'max-w-3xl' : 'max-w-lg',
+          )}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 px-5 py-4 sm:px-6">
+            <h2 className="min-w-0 truncate text-lg font-semibold">{title}</h2>
+            <button type="button" onClick={onClose} className="ripple -mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:bg-white/[.06] hover:text-white" aria-label="Close">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">{children}</div>
         </div>
-        <div className="p-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -327,7 +339,7 @@ export function FocusPicker({ src, value, onChange, ratio = 16 / 9, label }: {
       </div>
       <div className="flex max-w-md items-center gap-3">
         <span className="w-12 text-xs text-zinc-400">Zoom</span>
-        <input type="range" min={1} max={3} step={0.05} value={f.zoom} onChange={(e) => onChange({ ...f, zoom: Number(e.target.value) })} className="flex-1 accent-amber-500" aria-label={`${label || 'Image'} zoom`} />
+        <input type="range" min={1} max={3} step={0.05} value={f.zoom} onChange={(e) => onChange({ ...f, zoom: Number(e.target.value) })} className="flex-1 accent-brand-500" aria-label={`${label || 'Image'} zoom`} />
         <span className="w-10 text-right text-xs tabular-nums text-zinc-400">{f.zoom.toFixed(1)}×</span>
         <button type="button" onClick={() => onChange(null)} className="text-xs text-zinc-400 underline hover:text-zinc-200">Reset</button>
       </div>

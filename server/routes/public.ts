@@ -11,6 +11,7 @@ import { categoriesWithCounts, smartPage, topics } from '../discover';
 import { bump, bumpVideo, isBot, trackSearch } from '../analytics';
 import { videoPath } from '../../shared/seo';
 
+import { readFeed, type FeedAd } from '../adFeed';
 export const publicRouter = Router();
 
 /** Saved settings on top of the defaults. A blank text box means "use the default". */
@@ -217,8 +218,18 @@ publicRouter.get('/ads/:slot', async (req, res) => {
   const total = ads.reduce((s: number, a: any) => s + Math.max(1, a.weight || 1), 0);
   let r = Math.random() * total;
   const pick: any = ads.find((a: any) => (r -= Math.max(1, a.weight || 1)) <= 0) || ads[0];
+  // The feed settings (and any API key) never leave the server.
+  const { impressions, clicks, feedUrl, feedPath, feedKeyHeader, feedKey, ...visible } = pick;
+  if (pick.type === 'feed') {
+    let items: FeedAd[] = [];
+    try { items = await readFeed(pick); } catch { return res.json(null); } // partner site down: the space shows "Advertise here"
+    const one = items[Math.floor(Math.random() * items.length)];
+    await db.inc('ads', pick.id, { impressions: 1 });
+    return res.json(one.imageUrl
+      ? { ...visible, type: 'image', imageUrl: one.imageUrl, targetUrl: one.targetUrl || visible.targetUrl, name: one.title || visible.name, imageFocus: null }
+      : { ...visible, type: 'html', htmlSnippet: one.html });
+  }
   await db.inc('ads', pick.id, { impressions: 1 });
-  const { impressions, clicks, ...visible } = pick;
   res.json({ ...visible, adsenseClientId: settings.adsenseClientId });
 });
 

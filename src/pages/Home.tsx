@@ -82,7 +82,7 @@ function TopicsRow({ topics }: { topics: Topic[] | undefined }) {
       <h2 id="topics-title" className="mb-3 flex items-center gap-2 text-lg font-bold"><Hash className="h-5 w-5 text-brand-400" /> Popular topics</h2>
       <div className="scrollbar-none -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
         {topics.map((t) => (
-          <Link key={t.tag} to={tagPath(t.tag)} className="ripple group relative aspect-[4/3] w-36 shrink-0 snap-start overflow-hidden rounded-2xl bg-zinc-900 sm:w-44">
+          <Link key={t.tag} to={tagPath(t.tag)} className="on-media ripple group relative aspect-[4/3] w-36 shrink-0 snap-start overflow-hidden rounded-2xl bg-zinc-900 sm:w-44">
             {t.cover && <Thumb src={t.cover.thumbnailUrl} focus={t.cover.thumbFocus} alt="" className="absolute inset-0 h-full w-full transition-transform duration-500 ease-emphasized group-hover:scale-105" />}
             <span className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
             <span className="absolute inset-x-0 bottom-0 p-3">
@@ -194,7 +194,7 @@ function Slides({ items, callout }: { items: Slide[]; callout: string }) {
   const cur = items[i] || items[0];
   return (
     <section
-      className="relative mb-4 overflow-hidden rounded-3xl bg-zinc-900"
+      className="on-media relative mb-4 overflow-hidden rounded-3xl bg-zinc-900"
       aria-roledescription="carousel"
       aria-label="Featured videos"
       data-testid="hero-slides"

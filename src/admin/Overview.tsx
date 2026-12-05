@@ -38,7 +38,7 @@ export default function Overview() {
           <Link to="/admin/videos/import" className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm hover:bg-zinc-700">
             Import videos
           </Link>
-          <Link to="/admin/videos?new=1" className="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-brand-400">
+          <Link to="/admin/videos?new=1" className="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] hover:bg-brand-400">
             <Plus className="h-4 w-4" /> Add video
           </Link>
         </div>

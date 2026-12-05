@@ -101,7 +101,7 @@ export default function VideoPage() {
   if (error === 'gone') {
     return (
       <Empty title="This video is no longer available" icon={<Film className="h-10 w-10" />}>
-        <Link to="/" className="mt-4 inline-block rounded-full bg-brand-500 px-5 py-2.5 text-sm font-semibold text-zinc-950">Browse videos</Link>
+        <Link to="/" className="mt-4 inline-block rounded-full bg-brand-500 px-5 py-2.5 text-sm font-semibold text-[var(--on-accent)]">Browse videos</Link>
       </Empty>
     );
   }
@@ -190,11 +190,11 @@ export default function VideoPage() {
           <Thumb src={v.thumbnailUrl} focus={v.thumbFocus} alt="" className="h-full w-full" />
           <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
           <span className="absolute inset-0 flex items-center justify-center">
-            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-500 text-zinc-950 shadow-2xl shadow-black/50 transition-transform group-hover:scale-110 group-active:scale-95 sm:h-20 sm:w-20">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-500 text-[var(--on-accent)] shadow-2xl shadow-black/50 transition-transform group-hover:scale-110 group-active:scale-95 sm:h-20 sm:w-20">
               <Play className="ml-1 h-8 w-8 fill-current sm:h-9 sm:w-9" />
             </span>
           </span>
-          {v.duration && <span className="absolute bottom-3 right-3 rounded-md bg-black/80 px-2 py-0.5 text-xs font-semibold">{v.duration}</span>}
+          {v.duration && <span className="absolute bottom-3 right-3 on-media rounded-md bg-black/80 px-2 py-0.5 text-xs font-semibold">{v.duration}</span>}
         </a>
 
         {/* Breadcrumbs: where this video sits on the site (also given to search engines) */}
@@ -220,7 +220,7 @@ export default function VideoPage() {
               onClick={() => react('like')}
               aria-pressed={mine === 'like'}
               data-testid="like"
-              className={cx('ripple flex h-12 items-center gap-2 px-3.5 text-sm sm:px-4 font-semibold transition-colors duration-200 ease-standard', mine === 'like' ? 'bg-brand-500 text-zinc-950' : 'text-zinc-200 hover:bg-white/[.06]')}
+              className={cx('ripple flex h-12 items-center gap-2 px-3.5 text-sm sm:px-4 font-semibold transition-colors duration-200 ease-standard', mine === 'like' ? 'bg-brand-500 text-[var(--on-accent)]' : 'text-zinc-200 hover:bg-white/[.06]')}
             >
               <ThumbsUp key={`l${mine}`} className={cx('h-4 w-4', mine === 'like' && 'fill-current animate-pop')} /> {formatViews(v.likes)}
               <span className="sr-only">likes</span>
@@ -242,7 +242,7 @@ export default function VideoPage() {
           onClick={onWatch}
             target="_blank"
             rel="noopener noreferrer"
-            className="ripple flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-brand-500 px-5 text-[15px] font-bold text-zinc-950 shadow-lg shadow-brand-500/20 transition-[background-color,box-shadow,transform] duration-200 ease-standard hover:bg-brand-400 hover:shadow-xl hover:shadow-brand-500/25 active:scale-[.98] sm:flex-none sm:px-7"
+            className="ripple flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-brand-500 px-5 text-[15px] font-bold text-[var(--on-accent)] shadow-lg shadow-brand-500/20 transition-[background-color,box-shadow,transform] duration-200 ease-standard hover:bg-brand-400 hover:shadow-xl hover:shadow-brand-500/25 active:scale-[.98] sm:flex-none sm:px-7"
             data-testid="watch"
           >
             <span className="truncate"><span className="sm:hidden">Watch now</span><span className="hidden sm:inline">Watch on {site}</span></span> <ExternalLink className="h-4 w-4 shrink-0" />
@@ -287,7 +287,7 @@ export default function VideoPage() {
                 <Link to={videoPath(s)} className="ripple group -mx-1.5 flex gap-3 rounded-xl p-1.5 transition-colors hover:bg-white/[.04]">
                   <span className="relative shrink-0 overflow-hidden rounded-lg">
                     <Thumb src={s.thumbnailUrl} focus={s.thumbFocus} alt="" className="aspect-video w-[148px] sm:w-[168px] lg:w-[150px]" />
-                    {s.duration && <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 text-[11px] font-medium">{s.duration}</span>}
+                    {s.duration && <span className="absolute bottom-1 right-1 on-media rounded bg-black/80 px-1 text-[11px] font-medium">{s.duration}</span>}
                   </span>
                   <span className="min-w-0 py-0.5">
                     <span className="line-clamp-2 text-sm font-semibold leading-snug group-hover:text-brand-300">{s.title}</span>

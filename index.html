@@ -6,6 +6,16 @@
     <meta name="theme-color" content="#09090b" />
     <meta name="rating" content="adult" />
     <meta name="RATING" content="RTA-5042-1996-1400-1577-RTA" />
+    <script>
+      try {
+        var t = JSON.parse(localStorage.getItem('elysian_theme') || 'null');
+        if (t) {
+          var light = t.mode === 'light' || (t.mode === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
+          if (light) document.documentElement.classList.add('light');
+          if (/^#[0-9a-f]{6}$/i.test(t.accent)) document.documentElement.style.setProperty('--accent', t.accent);
+        }
+      } catch (e) {}
+    </script>
     <link rel="icon" href="/peach-svgrepo-com.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- The server replaces everything between these markers with this page's title, description,

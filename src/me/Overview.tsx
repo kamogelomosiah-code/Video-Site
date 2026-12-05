@@ -61,7 +61,7 @@ export default function Overview() {
           )}
         </div>
         {isAdmin && (
-          <Link to="/me/api" className="ripple inline-flex h-11 shrink-0 items-center gap-2 self-start rounded-full bg-brand-500 px-5 text-sm font-semibold text-zinc-950 shadow-lg shadow-brand-500/20 sm:self-auto">
+          <Link to="/me/api" className="ripple inline-flex h-11 shrink-0 items-center gap-2 self-start rounded-full bg-brand-500 px-5 text-sm font-semibold text-[var(--on-accent)] shadow-lg shadow-brand-500/20 sm:self-auto">
             <Braces className="h-4 w-4" /> Your API
           </Link>
         )}
