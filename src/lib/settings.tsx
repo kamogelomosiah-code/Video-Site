@@ -29,6 +29,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // The browser-tab icon follows the icon set in Settings.
+  useEffect(() => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (link) link.href = settings.siteIcon || '/peach-svgrepo-com.svg';
+  }, [settings.siteIcon]);
   useEffect(() => {
     refresh();
   }, [refresh]);

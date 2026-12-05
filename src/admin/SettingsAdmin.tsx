@@ -143,6 +143,22 @@ export default function SettingsAdmin() {
 
       <Section title="Appearance" description="How the whole site looks: light or dark, and the colour of buttons, links and highlights.">
         <Appearance mode={s.themeMode || 'dark'} accent={s.accentColor || '#f59e0b'} onMode={(m) => set('themeMode', m)} onAccent={(hex) => set('accentColor', hex)} />
+        <Field label="Site icon" hint="Shown in the browser tab, next to the site name and on phone home screens. Square images work best (PNG, SVG, ICO, under 300 KB).">
+          <div className="flex flex-wrap items-center gap-3" data-testid="site-icon">
+            <img src={s.siteIcon || '/peach-svgrepo-com.svg'} alt="Current site icon" className="h-12 w-12 rounded-xl bg-zinc-900 object-contain p-1 ring-1 ring-white/10" />
+            <label className="ripple inline-flex h-10 cursor-pointer items-center rounded-full bg-white/[.06] px-4 text-sm hover:bg-white/[.1]">
+              Upload image
+              <input type="file" accept="image/*,.ico" className="sr-only" data-testid="site-icon-file" onChange={(e) => {
+                const f = e.target.files?.[0]; e.target.value = '';
+                if (!f) return;
+                if (f.size > 300_000) return setError('That icon is too big. Use an image under 300 KB.');
+                const rd = new FileReader(); rd.onload = () => set('siteIcon', String(rd.result)); rd.readAsDataURL(f);
+              }} />
+            </label>
+            <Input value={s.siteIcon?.startsWith('data:') ? '' : s.siteIcon || ''} onChange={(e) => set('siteIcon', e.target.value)} placeholder={s.siteIcon?.startsWith('data:') ? 'Uploaded image' : 'or paste an image link (https://…)'} className="min-w-0 flex-1" aria-label="Site icon link" />
+            {s.siteIcon && <button type="button" onClick={() => set('siteIcon', '')} className="text-sm text-zinc-400 hover:text-zinc-200">Use default</button>}
+          </div>
+        </Field>
       </Section>
 
       <Section title="Home page" description="The top of the home page: rotating featured videos, then the search box.">

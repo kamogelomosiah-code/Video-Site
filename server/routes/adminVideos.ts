@@ -108,7 +108,7 @@ adminVideos.post('/', async (req, res) => {
   const guess = slug ? null : await guessCategory(n.video);
   if (guess) slug = guess.slug;
   const doc = prepareVideo(
-    applyClean({ isNew: true, id: newId(), views: 0, createdAt: now, updatedAt: now, uploadedBy: user.id, userId: user.id, ...(guess ? { autoCategory: true } : {}) }, n.video, slug),
+    applyClean({ id: newId(), views: 0, createdAt: now, updatedAt: now, uploadedBy: user.id, userId: user.id, ...(guess ? { autoCategory: true } : {}) }, n.video, slug),
   );
   clearAutoCategoryModel();
   await db.put('media', doc);
@@ -229,7 +229,6 @@ adminVideos.post('/import', async (req, res) => {
     const doc = prepareVideo(
       applyClean(
         {
-          isNew: true,
           id,
           views: video.views ?? 0,
           // Rows keep the file's order: the first row is the "newest".

@@ -136,6 +136,8 @@ export interface SiteSettings {
   themeMode: 'dark' | 'light' | 'auto';
   /** The accent colour (buttons, highlights, links), as #rrggbb. */
   accentColor: string;
+  /** The site icon (browser tab, header, home-screen): an image link or an uploaded image. Blank = the default. */
+  siteIcon: string;
 }
 
 export const DEFAULT_SETTINGS: SiteSettings = {
@@ -170,6 +172,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   adSizes: '',
   themeMode: 'dark',
   accentColor: '#f59e0b',
+  siteIcon: '',
 };
 
 /**

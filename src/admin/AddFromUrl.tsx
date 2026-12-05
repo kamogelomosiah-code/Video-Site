@@ -217,7 +217,7 @@ export default function AddFromUrl() {
                   <Input value={r.title} onChange={(e) => update(r.key, { title: e.target.value })} aria-label="Title" className="font-medium" />
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500">
                     <a href={r.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-zinc-300">{host(r.link)} <ExternalLink className="h-3 w-3" /></a>
-                    {r.creator && <span>· {r.creator}</span>}
+                    <span>· {(() => { try { return new URL(r.link).hostname.replace(/^(www|m|mobile)\./, ''); } catch { return ''; } })()}</span>
                     {r.exists && <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-zinc-300">Already on the site</span>}
                     {r.maybe && <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-zinc-400" title="Found in a grid of similar links; it may not be a video">Maybe not a video</span>}
                   </div>

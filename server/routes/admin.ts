@@ -344,6 +344,11 @@ adminRouter.put('/settings', async (req, res) => {
     patch[key] = typeof def === 'boolean' ? !!v : String(v ?? '').slice(0, 50000);
   }
   if ('themeMode' in patch && !['dark', 'light', 'auto'].includes(patch.themeMode)) return res.status(400).json({ error: 'Theme must be dark, light or auto' });
+  if ('siteIcon' in patch) {
+    patch.siteIcon = String(patch.siteIcon || '').trim();
+    if (patch.siteIcon && !/^(https?:\/\/|\/)\S+$/i.test(patch.siteIcon) && !/^data:image\/(png|jpeg|gif|webp|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/=]+$/i.test(patch.siteIcon)) return res.status(400).json({ error: 'The site icon must be an image link (https://…) or an uploaded image' });
+    if (patch.siteIcon.length > 400_000) return res.status(400).json({ error: 'That icon is too big. Use an image under 300 KB.' });
+  }
   if ('accentColor' in patch) {
     patch.accentColor = String(patch.accentColor).trim().toLowerCase();
     if (!/^#[0-9a-f]{6}$/.test(patch.accentColor)) return res.status(400).json({ error: 'Accent colour must look like #f59e0b' });

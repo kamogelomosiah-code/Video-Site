@@ -36,7 +36,7 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
   const [fetching, setFetching] = useState(false);
   const lastFetched = useRef('');   // the last link we read, so leaving the field twice doesn't read it twice
   // The form starts with just the essentials; the rest is one tap away (open when editing a video that has them).
-  const [more, setMore] = useState(() => !!(initial.description || initial.creatorName || initial.duration));
+  const [more, setMore] = useState(() => !!(initial.description || initial.duration));
 
   /** Reads the link's page and fills in any empty fields. */
   const fetchDetails = async (url: string = v.externalUrl) => {
@@ -57,7 +57,7 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
         creatorName: x.creatorName || d.creator || '',
         tags: x.tags || (d.tags || []).join(', '),
       }));
-      if (d.description || d.creator || dur) setMore(true); // show what was found
+      if (d.description || dur) setMore(true); // show what was found
       toast('Details filled in from the page');
     } catch (x: any) {
       setError(`Couldn't fetch details: ${x.message}`);
@@ -147,16 +147,13 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
         aria-expanded={more}
         className="flex w-full items-center justify-between rounded-lg border border-zinc-800 px-3.5 py-3 text-sm font-medium text-zinc-300 hover:bg-zinc-900"
       >
-        More details <span className="ml-1 mr-auto text-xs font-normal text-zinc-500">duration, creator, description</span><ChevronDown className={cx('h-4 w-4 transition-transform', more && 'rotate-180')} />
+        More details <span className="ml-1 mr-auto text-xs font-normal text-zinc-500">duration, description</span><ChevronDown className={cx('h-4 w-4 transition-transform', more && 'rotate-180')} />
       </button>
       {more && (
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Duration" hint="e.g. 12:30">
               <Input value={v.duration} onChange={(e) => set('duration', e.target.value)} />
-            </Field>
-            <Field label="Creator">
-              <Input value={v.creatorName} onChange={(e) => set('creatorName', e.target.value)} />
             </Field>
           </div>
           <Field label="Description">

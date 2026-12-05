@@ -20,7 +20,7 @@ export function Logo() {
   const { settings } = useSettings();
   return (
     <Link to="/" className="flex shrink-0 items-center gap-2" aria-label={`${settings.siteName} home`}>
-      <img src="/peach-svgrepo-com.svg" alt="" className="h-8 w-8" />
+      <img src={settings.siteIcon || '/peach-svgrepo-com.svg'} alt="" className="h-8 w-8 rounded-lg object-contain" />
       <span className="text-lg font-bold tracking-tight">{settings.siteName}</span>
     </Link>
   );
