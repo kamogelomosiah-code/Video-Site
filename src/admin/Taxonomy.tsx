@@ -3,7 +3,8 @@ import { AD_SIZE_LIMITS, AD_SLOTS, adSlotSize, parseAdSizes, type AdSize, type A
 import { api } from '../lib/api';
 import { usePageTitle, useSettings } from '../lib/settings';
 import { Loader2, Plug, Plus, Sparkles } from 'lucide-react';
-import { Badge, Button, Input, useToast } from '../components/ui';
+import { Badge, Button, Field, Input, Textarea, useToast } from '../components/ui';
+import { parseAdCode } from '../../shared/adcode';
 import ResourceAdmin from './ResourceAdmin';
 
 type Suggestions = { counts: Record<string, number>; uncategorised: number; total: number; suggestions: Array<{ name: string; count: number; uncategorised: number; examples: string[] }> };
@@ -111,6 +112,67 @@ function schedule(a: AdUnit) {
   if (a.startsAt && a.startsAt > today()) return `Starts ${a.startsAt}`;
   if (a.endsAt && a.endsAt < today()) return `Ended ${a.endsAt}`;
   return a.endsAt ? `Running until ${a.endsAt}` : 'Running';
+}
+
+/** The ad network's AD Code, and its web-push service worker (served from the site's root). */
+function AdNetworkPanel() {
+  const { settings, refresh } = useSettings();
+  const { toast } = useToast();
+  const [code, setCode] = useState(settings.adNetworkCode);
+  const [swName, setSwName] = useState(settings.adServiceWorkerName);
+  const [swCode, setSwCode] = useState(settings.adServiceWorkerCode);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setCode(settings.adNetworkCode); setSwName(settings.adServiceWorkerName); setSwCode(settings.adServiceWorkerCode); }, [settings.adNetworkCode, settings.adServiceWorkerName, settings.adServiceWorkerCode]);
+  const { scripts, problem } = parseAdCode(code);
+  const dirty = code !== settings.adNetworkCode || swName !== settings.adServiceWorkerName || swCode !== settings.adServiceWorkerCode;
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.put('/admin/settings', { adNetworkCode: code, adServiceWorkerName: swName, adServiceWorkerCode: swCode });
+      await refresh();
+      toast('Ad network saved');
+    } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+  const pickFile = async (f?: File) => {
+    if (!f) return;
+    if (f.size > 200_000) return toast('That file is too big for a service worker.', 'error');
+    setSwCode(await f.text());
+    if (!swName && /^[\w-]+\.js$/.test(f.name)) setSwName(f.name);
+  };
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  return (
+    <section className="mt-10 rounded-2xl border border-zinc-900 bg-zinc-950 p-4 sm:p-6" data-testid="ad-network">
+      <h2 className="flex items-center gap-2 font-semibold"><Plug className="h-4 w-4 text-brand-400" /> Ad network (AD Code, banners, web-push)</h2>
+      <p className="mt-1 max-w-2xl text-sm text-zinc-500">
+        Paste the <b className="text-zinc-300">AD Code</b> from your ad network. It is added to every public page, which turns on web-push and in-page formats.
+        For banners, add an ad below, choose <b className="text-zinc-300">Ad network banner</b>, pick the space and enter the banner’s Format ID.
+        Visitors only see ads while “Show ads” is on in Site settings.
+      </p>
+      <div className="mt-4 space-y-4">
+        <Field label="AD Code" hint="Exactly as the network gives it, e.g. <script async src=&quot;https://…/scripts.js&quot; data-admpid=&quot;…&quot;></script>">
+          <Textarea rows={3} value={code} onChange={(e) => setCode(e.target.value)} placeholder='<script async src="https://…" data-…></script>' spellCheck={false} />
+        </Field>
+        {code.trim() && (problem
+          ? <p className="text-sm text-red-300" role="alert">{problem}</p>
+          : <p className="text-sm text-emerald-300">Looks right: {scripts.length} script{scripts.length === 1 ? '' : 's'} from {[...new Set(scripts.map((x) => new URL(x.src).host))].join(', ')}.</p>)}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Service worker file name" hint={swName ? `Will be served at ${origin}/${swName.replace(/^\/+/, '')}` : 'Use the name the network gave you, e.g. abc123.js. Served from the site’s root.'}>
+            <Input value={swName} onChange={(e) => setSwName(e.target.value)} placeholder="abc123.js" />
+          </Field>
+          <Field label="Upload the service worker file" hint="Or paste its contents below.">
+            <input type="file" accept=".js,text/javascript,application/javascript" onChange={(e) => pickFile(e.target.files?.[0])} className="block w-full text-sm text-zinc-400 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-800 file:px-3 file:py-2 file:text-zinc-200" />
+          </Field>
+        </div>
+        <Field label="Service worker contents">
+          <Textarea rows={5} value={swCode} onChange={(e) => setSwCode(e.target.value)} spellCheck={false} placeholder="importScripts('https://…');" />
+        </Field>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button onClick={save} loading={busy} disabled={!dirty || !!(code.trim() && problem)} data-testid="save-ad-network">Save ad network</Button>
+          {swName && swCode && !dirty && <a href={`/${swName.replace(/^\/+/, '')}`} target="_blank" rel="noopener noreferrer" className="text-sm text-brand-300 underline">Check the service worker file</a>}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 /** Try a partner's ad API before saving: shows what it returns now. */
@@ -294,7 +356,7 @@ export function AdsAdmin() {
             { key: 'slot', label: 'Ad space', type: 'select', half: true, options: AD_SLOTS.map((s) => ({ value: s.id, label: `${s.label} — ${adSlotSize(s.id, settings.adSizes, false).label}` })) },
             {
               key: 'type', label: 'Ad type', type: 'select', half: true,
-              options: [{ value: 'image', label: 'Image banner' }, { value: 'feed', label: 'From my other sites (API feed)' }, { value: 'html', label: 'HTML snippet' }, { value: 'adsense', label: 'Google AdSense' }],
+              options: [{ value: 'image', label: 'Image banner' }, { value: 'feed', label: 'From my other sites (API feed)' }, { value: 'html', label: 'HTML snippet' }, { value: 'network', label: 'Ad network banner (Format ID)' }, { value: 'adsense', label: 'Google AdSense' }],
             },
             ...(draft.type === 'feed'
               ? [
@@ -304,6 +366,8 @@ export function AdsAdmin() {
                   { key: 'feedKey', label: 'API key (optional)', type: 'text', hint: 'Kept on the server; visitors never see it.' },
                   { key: 'targetUrl', label: 'Fallback link (optional)', type: 'url', placeholder: 'https://…', hint: 'Used when a feed item has no link.' },
                 ]
+              : draft.type === 'network'
+              ? [{ key: 'bannerId', label: 'Banner Format ID', type: 'text', placeholder: '2033006', hint: 'The number from your ad network (e.g. 2033006 for the 300×250 banner, 2033007 for 300×100). Needs the AD Code saved above. Pick an ad space close to that banner’s size.' }]
               : draft.type === 'html'
               ? [{ key: 'htmlSnippet', label: 'HTML snippet', type: 'textarea', rows: 6, hint: 'Runs in a sandboxed frame inside the space.' }]
               : draft.type === 'adsense'
@@ -334,6 +398,7 @@ export function AdsAdmin() {
           },
         ]}
       />
+      <AdNetworkPanel />
       <h2 className="mb-3 mt-10 text-lg font-semibold">Ad spaces</h2>
       <FeedTester />
       <SpaceMap ads={ads} />

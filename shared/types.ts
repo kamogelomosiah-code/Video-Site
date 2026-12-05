@@ -65,7 +65,9 @@ export interface AdUnit {
   id: string;
   name: string;
   slot: string;
-  type: 'image' | 'html' | 'adsense' | 'feed';
+  type: 'image' | 'html' | 'adsense' | 'feed' | 'network';
+  /** Ad network banner (type "network"): the Format ID, e.g. 2033006. Uses the AD Code in Admin → Ads. */
+  bannerId?: string;
   /** Partner feed (type "feed"): a JSON address on one of your other sites, read on the server. */
   feedUrl?: string;
   feedPath?: string;
@@ -127,6 +129,11 @@ export interface SiteSettings {
   adsEnabled: boolean;
   adsenseClientId: string;
   adsTxtContent: string;
+  /** The ad network's AD Code: <script async src="https://…" data-…></script>. Added to every public page. */
+  adNetworkCode: string;
+  /** Web-push service worker: its file name (served at the site's root, e.g. /abc123.js) and contents. */
+  adServiceWorkerName: string;
+  adServiceWorkerCode: string;
   /** Show an "Advertise here" box in ad spaces that have no ad running. */
   adsShowPlaceholders: boolean;
   adsPlaceholderText: string;
@@ -169,6 +176,10 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   adsEnabled: true,
   adsenseClientId: '',
   adsTxtContent: '',
+  // The AD Code that used to be fixed in the page, so ads keep running until the admin changes it (turn ads off with "Show ads").
+  adNetworkCode: '<script async src="https://js.mbidadm.com/static/scripts.js" data-admpid="475225"></script>',
+  adServiceWorkerName: '',
+  adServiceWorkerCode: '',
   adsShowPlaceholders: true,
   adsPlaceholderText: 'Advertise here',
   adsContactLink: '',
