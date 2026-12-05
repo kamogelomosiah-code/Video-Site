@@ -20,7 +20,7 @@ export function Logo() {
   const { settings } = useSettings();
   return (
     <Link to="/" className="flex shrink-0 items-center gap-2" aria-label={`${settings.siteName} home`}>
-      <img src="/peach-svgrepo-com.svg" alt="" className="h-8 w-8" />
+      <img src={settings.siteIcon || '/peach-svgrepo-com.svg'} alt="" className="h-8 w-8 rounded-lg object-contain" />
       <span className="text-lg font-bold tracking-tight">{settings.siteName}</span>
     </Link>
   );
@@ -41,7 +41,7 @@ function AccountMenu() {
     return (
       <div className="flex shrink-0 items-center gap-2">
         <Link to="/login" className="rounded-lg px-3 py-2 text-sm text-zinc-300 hover:text-white">Sign in</Link>
-        <Link to="/register" className="hidden rounded-lg bg-brand-500 px-3 py-2 text-sm font-semibold text-zinc-950 hover:bg-brand-400 sm:block">
+        <Link to="/register" className="hidden rounded-lg bg-brand-500 px-3 py-2 text-sm font-semibold text-[var(--on-accent)] hover:bg-brand-400 sm:block">
           Join
         </Link>
       </div>
@@ -60,7 +60,7 @@ function AccountMenu() {
         {user.avatarUrl ? (
           <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
         ) : (
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-500 text-sm font-bold text-zinc-950">{initial}</span>
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-500 text-sm font-bold text-[var(--on-accent)]">{initial}</span>
         )}
         <span className="hidden max-w-32 truncate text-sm sm:block">{user.name}</span>
       </button>
@@ -101,7 +101,7 @@ function Announcement() {
   const link = settings.announcementLink;
   const isExternal = /^https?:/i.test(link);
   return (
-    <div className="relative bg-brand-500 px-10 py-2 text-center text-sm font-medium text-zinc-950" data-testid="announcement">
+    <div className="relative bg-brand-500 px-10 py-2 text-center text-sm font-medium text-[var(--on-accent)]" data-testid="announcement">
       {link ? (
         isExternal ? (
           <a href={link} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{text}</a>

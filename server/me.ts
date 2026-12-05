@@ -1,26 +1,20 @@
 /**
- * "Kamo's Projects" (/me): your GitHub projects with live status and changelogs, a small drive,
- * and an AI that knows you and your work.
+ * "Kamo's Projects" (/me): your GitHub projects with live status and changelogs, a drive,
+ * and your own data API.
  *
  * Settings (all optional):
  *   GITHUB_USER   whose repositories to show (default kamogelomosiah-code)
  *   GITHUB_TOKEN  a read-only token: higher rate limit, and private repos for you when signed in
- *   HF_TOKEN      Hugging Face token for the AI (HF_MODELS to choose models)
  */
 import { Router, type Request } from 'express';
 import multer from 'multer';
 import { db, newId, saveFile, openFile } from './db';
 import { requireAdmin } from './auth';
 import defaultProfile from '../shared/me.json';
-import { localAnswer } from '../shared/meAnswer';
 
 const GH = (process.env.GITHUB_API_BASE || 'https://api.github.com').replace(/\/+$/, '');
 const GH_USER = (process.env.GITHUB_USER || 'kamogelomosiah-code').trim();
 const GH_TOKEN = (process.env.GITHUB_TOKEN || '').trim();
-const HF_BASE = (process.env.HF_BASE_URL || 'https://router.huggingface.co/v1').replace(/\/+$/, '');
-const HF_TOKEN = (process.env.HF_TOKEN || '').trim();
-const HF_MODELS = (process.env.HF_MODELS || 'meta-llama/Llama-3.2-3B-Instruct,Qwen/Qwen2.5-7B-Instruct,mistralai/Mistral-7B-Instruct-v0.3')
-  .split(',').map((m) => m.trim()).filter(Boolean);
 
 const isAdmin = (req: Request) => (req as any).user?.role === 'ADMIN';
 
@@ -162,47 +156,6 @@ async function projectDetail(name: string, admin: boolean) {
   };
 }
 
-// ---------- AI ----------
-async function hfChat(messages: Array<{ role: string; content: string }>): Promise<string> {
-  if (!HF_TOKEN) throw new Error('no HF_TOKEN');
-  let last = '';
-  for (const model of HF_MODELS) {
-    try {
-      const res = await fetch(`${HF_BASE}/chat/completions`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${HF_TOKEN}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, messages, max_tokens: 600, temperature: 0.3 }),
-        signal: AbortSignal.timeout(25_000),
-      });
-      if (!res.ok) { last = `${model} ${res.status}`; continue; }
-      const out = String((await res.json())?.choices?.[0]?.message?.content || '').trim();
-      if (out) return out;
-    } catch (e: any) { last = `${model} ${e?.message}`; }
-  }
-  throw new Error(last || 'no model answered');
-}
-
-const ago = (iso: string) => {
-  const d = Math.floor((Date.now() - Date.parse(iso)) / 86_400_000);
-  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
-};
-
-function context(profile: any, projects: any[], admin: boolean): string {
-  const lines = projects.slice(0, 30).map((p) =>
-    `- ${p.title} (${p.language || 'n/a'}): ${p.description || p.note || 'no description'}. Updated ${ago(p.updatedAt)}, created ${p.createdAt?.slice(0, 10)}.` +
-    (p.liveUrl ? ` Live at ${p.liveUrl}: ${p.status?.up ? `up (${p.status.ms} ms)` : 'DOWN'}.` : ' No live site.') +
-    (admin ? ` Open issues: ${p.openIssues}.${p.private ? ' Private.' : ''}${p.hidden ? ' Hidden from visitors.' : ''}` : ''),
-  );
-  return [
-    `About ${profile.name} (${profile.nickname}), ${profile.profession}, ${profile.location}. ${profile.overview}`,
-    profile.availability ? `Availability: ${profile.availability}` : '',
-    `Contact: ${profile.email}. Links: ${(profile.links || []).map((l: any) => `${l.label} ${l.url}`).join(', ')}`,
-    (profile.skills || []).length ? `Skills: ${profile.skills.join(', ')}` : '',
-    `Projects (${projects.length}):`,
-    ...lines,
-  ].filter(Boolean).join('\n');
-}
-
 // ---------- routes ----------
 export const meRouter = Router();
 
@@ -265,29 +218,6 @@ meRouter.patch('/projects/:name', requireAdmin, async (req, res) => {
   await db.put('me_projects', next);
   for (const k of [...cache.keys()]) if (k.startsWith('ping:')) cache.delete(k);
   res.json(next);
-});
-
-meRouter.post('/ask', async (req, res) => {
-  const q = String(req.body?.message || '').trim().slice(0, 2000);
-  if (!q) return res.status(400).json({ error: 'Type a question first.' });
-  const admin = isAdmin(req);
-  const profile = await getProfile();
-  const projects = await projectList(admin).catch(() => []);
-  const history = Array.isArray(req.body?.history)
-    ? req.body.history.filter((m: any) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string').slice(-6).map((m: any) => ({ role: m.role, content: m.content.slice(0, 1500) }))
-    : [];
-  const system =
-    (admin
-      ? `You are ${profile.nickname}'s project manager assistant, talking to ${profile.nickname} (the owner). Help them manage and monitor their GitHub projects: point out sites that are down or slow, projects not updated in a while, open issues, and suggest concrete next steps. `
-      : `You are ${profile.nickname}'s portfolio assistant, talking to a visitor. Help them understand who ${profile.nickname} is and what each project does and shows about their skills. Encourage relevant visitors to get in touch. `) +
-    'Use only the facts below; if something is not there, say you do not know. Be brief and friendly, use short Markdown lists.\n\n' +
-    context(profile, projects, admin);
-  try {
-    const reply = await hfChat([{ role: 'system', content: system }, ...history, { role: 'user', content: q }]);
-    res.json({ reply, ai: true });
-  } catch {
-    res.json({ reply: localAnswer(q, profile, projects, admin), ai: false });
-  }
 });
 
 // ---------- drive ----------
@@ -412,6 +342,6 @@ meRouter.post('/projects/:name/issues', requireAdmin, async (req, res) => {
 meRouter.get('/keys', requireAdmin, async (_req, res) => res.json((await db.find<ApiKey>('me_api_keys', { sort: { createdAt: -1 } })).map(publicKey)));
 meRouter.post('/keys', requireAdmin, async (req, res) => {
   const scopes = (Array.isArray(req.body?.scopes) ? req.body.scopes : ['read']).filter((s: string) => s === 'read' || s === 'write');
-  res.status(201).json(await createKey(String(req.body?.name || 'My key'), scopes));
+  res.status(201).json(await createKey(String(req.body?.name || 'My key'), scopes, Array.isArray(req.body?.services) ? req.body.services.map(String) : []));
 });
 meRouter.delete('/keys/:id', requireAdmin, async (req, res) => res.json({ ok: await db.remove('me_api_keys', String(req.params.id)) }));

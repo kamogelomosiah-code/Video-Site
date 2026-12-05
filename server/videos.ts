@@ -22,6 +22,9 @@ import { cleanFocus } from '../shared/image';
 export const linkOf = (m: any): string => m.externalUrl || m.redirectUrl || m.sourceUrl || '';
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** The site a video comes from, e.g. "youtube.com". Shown where an author would be. */
+export const siteOf = (u: string) => { try { return new URL(u).hostname.replace(/^(www|m|mobile)\./, ''); } catch { return ''; } };
+
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
 /** Fills in the fields used for fast searching, sorting and duplicate checks. */
@@ -30,6 +33,7 @@ export function prepareVideo(doc: any): any {
   doc.externalUrl = link;
   doc.playbackMode = 'external';
   doc.linkKey = link ? linkKey(link) : '';
+  doc.creatorName = siteOf(link); // the "author" is always the site the video comes from
   doc.titleKey = String(doc.title || '').toLowerCase();
   doc.category = doc.category || '';
   doc.categoryKey = String(doc.category).toLowerCase();
@@ -74,7 +78,7 @@ export function toPublic(m: any): PublicVideo {
     views: m.views || 0,
     likes: Math.max(0, m.likes || 0),
     dislikes: Math.max(0, m.dislikes || 0),
-    creatorName: m.creatorName || '',
+    creatorName: siteOf(linkOf(m)),
     featured: !!m.featured,
     createdAt: m.createdAt,
   };
@@ -92,7 +96,7 @@ export function toAdmin(m: any) {
     category: m.category || '',
     tags: m.tags || [],
     duration: m.duration || '',
-    creatorName: m.creatorName || '',
+    creatorName: siteOf(linkOf(m)),
     views: m.views || 0,
     published: m.published !== false,
     featured: !!m.featured,
@@ -168,7 +172,7 @@ export async function resolveCategories(
     if (!slug) continue;
     map.set(raw, slug);
     if (opts.create) {
-      const cat = { id: `cat_${slug}`, slug, name: titleCase(raw.trim()), order: ++order, active: true, description: '', tags: [] };
+      const cat = { id: `cat_${slug}`, slug, name: titleCase(raw.trim().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ')), order: ++order, active: true, description: '', tags: [] };
       await db.put('categories', cat);
       byKey.set(slug, cat);
       created.push(cat.name);

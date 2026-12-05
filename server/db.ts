@@ -73,6 +73,7 @@ export async function connect(): Promise<void> {
         ['me_repo_events', { at: -1 }],
         ['me_api_keys', { id: 1 }, { unique: true }],
         ['me_api_keys', { hash: 1 }],
+        ['me_services', { id: 1 }, { unique: true }],
         ['me_data', { id: 1 }, { unique: true }],
         ['me_data', { collection: 1, createdAt: -1 }],
         ['stats_sessions', { day: 1 }],
@@ -152,6 +153,9 @@ function toMongoFilter(filter: Filter): Filter {
   return out;
 }
 
+/** Reads `a.b.c` from a document (MongoDB reads nested fields the same way). */
+const getPath = (doc: any, k: string) => (k.includes('.') ? k.split('.').reduce((o, p) => (o == null ? undefined : o[p]), doc) : doc?.[k]);
+
 function matches(doc: any, filter: Filter): boolean {
   for (const [k, cond] of Object.entries(filter)) {
     if (k === '$or') {
@@ -162,7 +166,7 @@ function matches(doc: any, filter: Filter): boolean {
       if (!(cond as Filter[]).every((f) => matches(doc, f))) return false;
       continue;
     }
-    const v = doc[k];
+    const v = getPath(doc, k);
     if (cond && typeof cond === 'object' && !Array.isArray(cond)) {
       for (const [op, arg] of Object.entries(cond as Record<string, any>)) {
         if (op === '$ne' && v === arg) return false;
@@ -171,8 +175,10 @@ function matches(doc: any, filter: Filter): boolean {
         if (op === '$lt' && !(v != null && v < arg)) return false;
         if (op === '$gte' && !(v != null && v >= arg)) return false;
         if (op === '$gt' && !(v != null && v > arg)) return false;
+        if (op === '$lte' && !(v != null && v <= arg)) return false;
+        if (op === '$exists' && (v !== undefined) !== Boolean(arg)) return false;
       }
-    } else if (v !== cond) return false;
+    } else if (Array.isArray(v) ? !v.includes(cond) : v !== cond) return false;
   }
   return true;
 }
@@ -181,8 +187,8 @@ function sortDocs(docs: any[], sort: Sort) {
   const keys = Object.entries(sort);
   return docs.sort((a, b) => {
     for (const [k, dir] of keys) {
-      const x = a[k];
-      const y = b[k];
+      const x = getPath(a, k);
+      const y = getPath(b, k);
       // Missing values sort first ascending / last descending, same as MongoDB.
       const c = x == null && y == null ? 0 : x == null ? -1 : y == null ? 1 : x < y ? -1 : x > y ? 1 : 0;
       if (c) return c * dir;

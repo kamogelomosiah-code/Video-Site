@@ -268,7 +268,7 @@ export default function ResourceAdmin<T extends { id: string }>(p: Props<T>) {
                     <input
                       type="checkbox"
                       aria-label="Select all shown"
-                      className="accent-amber-500"
+                      className="accent-brand-500"
                       checked={rows.length > 0 && rows.every((r) => selected.has(r.id))}
                       onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())}
                     />
@@ -283,7 +283,7 @@ export default function ResourceAdmin<T extends { id: string }>(p: Props<T>) {
                 <tr key={row.id} className={selected.has(row.id) ? 'bg-brand-500/5' : 'hover:bg-zinc-900/40'} data-testid="admin-row">
                   {p.bulkBar && (
                     <td className="px-4 py-3">
-                      <input type="checkbox" aria-label="Select row" className="accent-amber-500" checked={selected.has(row.id)} onChange={() => toggleRow(row.id)} />
+                      <input type="checkbox" aria-label="Select row" className="accent-brand-500" checked={selected.has(row.id)} onChange={() => toggleRow(row.id)} />
                     </td>
                   )}
                   {p.columns.map((c) => <td key={c.label} className={`px-4 py-3 align-middle ${c.className || ''}`}>{c.render(row)}</td>)}

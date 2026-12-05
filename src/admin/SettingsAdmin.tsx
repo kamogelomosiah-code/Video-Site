@@ -1,13 +1,77 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { SiteSettings } from '../../shared/types';
 import { api } from '../lib/api';
 import { useSettings, usePageTitle } from '../lib/settings';
 import { useFetch } from '../lib/utils';
-import { Alert, Button, Field, Input, Spinner, Textarea, Toggle, useToast } from '../components/ui';
+import { Check, Monitor, Moon, Sun } from 'lucide-react';
+import { Alert, Button, Field, Input, Spinner, Textarea, Toggle, cx, useToast } from '../components/ui';
+import { ACCENT_PRESETS, applyTheme, textOn, type ThemeMode } from '../lib/theme';
+
+/** Light / dark / device, and the accent colour, with a live preview while you choose. */
+function Appearance({ mode, accent, onMode, onAccent }: { mode: ThemeMode; accent: string; onMode: (m: ThemeMode) => void; onAccent: (hex: string) => void }) {
+  const [hex, setHex] = useState(accent);
+  useEffect(() => setHex(accent), [accent]);
+  const modes: Array<{ id: ThemeMode; label: string; hint: string; icon: typeof Sun }> = [
+    { id: 'dark', label: 'Dark', hint: 'Dark background', icon: Moon },
+    { id: 'light', label: 'Light', hint: 'Light background', icon: Sun },
+    { id: 'auto', label: 'Match device', hint: "Follows each visitor's setting", icon: Monitor },
+  ];
+  return (
+    <div className="space-y-5" data-testid="appearance">
+      <div>
+        <p className="mb-2 text-sm font-medium text-zinc-300">Colour mode</p>
+        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Colour mode">
+          {modes.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="radio"
+              aria-checked={mode === m.id}
+              onClick={() => onMode(m.id)}
+              className={cx('ripple flex items-center gap-3 rounded-xl border p-3.5 text-left transition-colors', mode === m.id ? 'border-brand-500 bg-brand-500/10' : 'border-zinc-800 hover:border-zinc-700 hover:bg-white/[.03]')}
+            >
+              <span className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-full', mode === m.id ? 'bg-brand-500 text-[var(--on-accent)]' : 'bg-zinc-900 text-zinc-400')}><m.icon className="h-4 w-4" /></span>
+              <span className="min-w-0"><span className="block text-sm font-semibold">{m.label}</span><span className="block text-xs text-zinc-500">{m.hint}</span></span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <p className="mb-2 text-sm font-medium text-zinc-300">Accent colour</p>
+        <div className="flex flex-wrap items-center gap-2.5" role="radiogroup" aria-label="Accent colour">
+          {ACCENT_PRESETS.map((p) => {
+            const on = accent.toLowerCase() === p.hex;
+            return (
+              <button key={p.hex} type="button" role="radio" aria-checked={on} aria-label={p.name} title={p.name} onClick={() => onAccent(p.hex)}
+                className={cx('flex h-10 w-10 items-center justify-center rounded-full ring-offset-2 ring-offset-[var(--color-zinc-950)] transition-transform hover:scale-110', on && 'ring-2 ring-zinc-200')}
+                style={{ background: p.hex, color: textOn(p.hex) }}>
+                {on && <Check className="h-4 w-4" />}
+              </button>
+            );
+          })}
+          <label className="ml-1 flex items-center gap-2 rounded-full border border-zinc-800 py-1 pl-1 pr-3 text-sm text-zinc-300">
+            <input type="color" value={accent} onChange={(e) => onAccent(e.target.value)} className="h-8 w-8 cursor-pointer rounded-full border-0 bg-transparent p-0" aria-label="Custom accent colour" />
+            <input value={hex} onChange={(e) => { setHex(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) onAccent(e.target.value.toLowerCase()); }} className="w-20 bg-transparent font-mono text-xs uppercase outline-none" aria-label="Accent colour code" maxLength={7} />
+          </label>
+        </div>
+      </div>
+      <div className="rounded-xl border border-zinc-800 bg-[var(--page-bg)] p-4" aria-label="Preview">
+        <p className="mb-3 text-xs font-medium uppercase tracking-wide text-zinc-500">Preview</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button>Primary button</Button>
+          <Button variant="secondary">Secondary</Button>
+          <span className="rounded-full bg-brand-500/15 px-3 py-1 text-xs font-semibold text-brand-300">Trending</span>
+          <a className="text-sm text-brand-400 underline" href="#preview" onClick={(e) => e.preventDefault()}>A link</a>
+        </div>
+      </div>
+      <p className="text-xs text-zinc-500">You see the change straight away. Save to make it live for everyone.</p>
+    </div>
+  );
+}
 
 function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-zinc-900 bg-zinc-950 p-5 sm:p-6">
+    <section className="rounded-2xl border border-zinc-900 bg-zinc-950 p-5 sm:p-6">
       <h2 className="font-semibold">{title}</h2>
       {description && <p className="mt-0.5 text-sm text-zinc-500">{description}</p>}
       <div className="mt-4 space-y-4">{children}</div>
@@ -17,7 +81,7 @@ function Section({ title, description, children }: { title: string; description?
 
 export default function SettingsAdmin() {
   usePageTitle('Admin · Site settings');
-  const { refresh } = useSettings();
+  const { refresh, settings: live } = useSettings();
   const { toast } = useToast();
   const { data, loading } = useFetch(() => api.get<SiteSettings>('/admin/settings'), []);
   const [s, setS] = useState<SiteSettings | null>(null);
@@ -26,6 +90,11 @@ export default function SettingsAdmin() {
   useEffect(() => {
     if (data) setS(data);
   }, [data]);
+  // Preview colours while choosing; put the saved ones back when leaving without saving.
+  useEffect(() => { if (s) applyTheme(s.themeMode, s.accentColor); }, [s?.themeMode, s?.accentColor]); // eslint-disable-line react-hooks/exhaustive-deps
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  useEffect(() => () => applyTheme(liveRef.current.themeMode, liveRef.current.accentColor), []);
 
   if (loading || !s) return <Spinner />;
   const set = <K extends keyof SiteSettings>(k: K, v: SiteSettings[K]) => setS({ ...s, [k]: v });
@@ -70,6 +139,26 @@ export default function SettingsAdmin() {
         {text('siteName', 'Site name', 'Shown in the header, browser tab and emails.')}
         {text('contactEmail', 'Contact email', 'Shown in the footer and legal pages.', 'hello@yoursite.com')}
         {text('footerText', 'Footer text', 'Leave blank for “© year Site name”.')}
+      </Section>
+
+      <Section title="Appearance" description="How the whole site looks: light or dark, and the colour of buttons, links and highlights.">
+        <Appearance mode={s.themeMode || 'dark'} accent={s.accentColor || '#f59e0b'} onMode={(m) => set('themeMode', m)} onAccent={(hex) => set('accentColor', hex)} />
+        <Field label="Site icon" hint="Shown in the browser tab, next to the site name and on phone home screens. Square images work best (PNG, SVG, ICO, under 300 KB).">
+          <div className="flex flex-wrap items-center gap-3" data-testid="site-icon">
+            <img src={s.siteIcon || '/peach-svgrepo-com.svg'} alt="Current site icon" className="h-12 w-12 rounded-xl bg-zinc-900 object-contain p-1 ring-1 ring-white/10" />
+            <label className="ripple inline-flex h-10 cursor-pointer items-center rounded-full bg-white/[.06] px-4 text-sm hover:bg-white/[.1]">
+              Upload image
+              <input type="file" accept="image/*,.ico" className="sr-only" data-testid="site-icon-file" onChange={(e) => {
+                const f = e.target.files?.[0]; e.target.value = '';
+                if (!f) return;
+                if (f.size > 300_000) return setError('That icon is too big. Use an image under 300 KB.');
+                const rd = new FileReader(); rd.onload = () => set('siteIcon', String(rd.result)); rd.readAsDataURL(f);
+              }} />
+            </label>
+            <Input value={s.siteIcon?.startsWith('data:') ? '' : s.siteIcon || ''} onChange={(e) => set('siteIcon', e.target.value)} placeholder={s.siteIcon?.startsWith('data:') ? 'Uploaded image' : 'or paste an image link (https://…)'} className="min-w-0 flex-1" aria-label="Site icon link" />
+            {s.siteIcon && <button type="button" onClick={() => set('siteIcon', '')} className="text-sm text-zinc-400 hover:text-zinc-200">Use default</button>}
+          </div>
+        </Field>
       </Section>
 
       <Section title="Home page" description="The top of the home page: rotating featured videos, then the search box.">

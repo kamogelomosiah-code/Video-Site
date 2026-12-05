@@ -60,7 +60,7 @@ adminVideos.post('/scrape', async (req, res) => {
   res.json({ results: await scrapeMany([...new Set<string>(urls)]) });
 });
 
-const rank = async (v: any) => { const r = await rankCategories({ title: v.title, tags: v.tags, description: v.description, creatorName: v.creator }); return { suggested: r.guess, candidates: r.candidates }; };
+const rank = async (v: any) => { const r = await rankCategories({ title: v.title, tags: v.tags, description: v.description, creatorName: v.creator, people: v.people, genres: v.genres, text: v.text }); return { suggested: r.guess, candidates: r.candidates }; };
 /** Body: { url }: finds every video on one page and returns them as a list, each with a suggested category. */
 adminVideos.post('/scan', async (req, res) => {
   const url = String(req.body?.url || '').trim();
@@ -104,7 +104,7 @@ adminVideos.post('/', async (req, res) => {
   if (!n.ok) return res.status(400).json({ error: n.error });
   const { map } = await resolveCategories([n.video.category], { create: false });
   const now = new Date().toISOString();
-  let slug = map.get(n.video.category) || '';
+  let slug = map.get(n.video.category) || (n.video.category ? slugify(n.video.category) : '');
   const guess = slug ? null : await guessCategory(n.video);
   if (guess) slug = guess.slug;
   const doc = prepareVideo(
@@ -205,7 +205,7 @@ adminVideos.post('/import', async (req, res) => {
   for (const { row, video, present } of rows) {
     const key = linkKey(video.link);
     const existing = (video.id && byId.get(video.id)) || (mode !== 'add' ? byLink.get(key) : undefined);
-    let slug = catMap.get(video.category) || '';
+    let slug = catMap.get(video.category) || (video.category ? slugify(video.category) : '');
     // No category given: place it automatically from its title, tags, description and the person in it.
     if (!slug && !(existing && mode !== 'add' && existing.categoryKey && !present.includes('category'))) {
       const g = await guessCategory(video);

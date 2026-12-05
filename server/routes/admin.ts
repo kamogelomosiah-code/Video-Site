@@ -7,6 +7,7 @@ import { AD_SLOTS, DEFAULT_SETTINGS, parseAdSizes, type AdminStats } from '../..
 import { slugify } from '../../shared/video';
 import { cleanFocus } from '../../shared/image';
 import { analyticsReport } from '../analytics';
+import { readFeed } from '../adFeed';
 import { clearSeoCache, notifySearchEngines } from '../seo';
 import { addSampleContent, removeSampleContent, sampleStatus } from '../sample';
 import { getSettings } from './public';
@@ -118,12 +119,15 @@ const RESOURCES: Resource[] = [
     schema: {
       name: 'string', slot: 'string', type: 'string', enabled: 'boolean', imageUrl: 'url', imageFocus: 'focus', targetUrl: 'url',
       htmlSnippet: 'text', adsenseSlotId: 'string', weight: 'number', startsAt: 'string', endsAt: 'string',
+      feedUrl: 'url', feedPath: 'string', feedKeyHeader: 'string', feedKey: 'string',
     },
     defaults: () => ({ enabled: true, type: 'image', weight: 10, impressions: 0, clicks: 0 }),
     beforeSave: (doc) => {
       if (!doc.name) throw new Error('Name is required');
       if (!AD_SLOTS.some((s) => s.id === doc.slot)) throw new Error('Choose one of the ad spaces');
-      if (!['image', 'html', 'adsense'].includes(doc.type)) throw new Error('Choose an ad type');
+      if (!['image', 'html', 'adsense', 'feed'].includes(doc.type)) throw new Error('Choose an ad type');
+      if (doc.type === 'feed' && !doc.feedUrl) throw new Error('Add the address of the partner feed (https://…)');
+      if (doc.feedKeyHeader && !/^[A-Za-z0-9-]{1,60}$/.test(doc.feedKeyHeader)) throw new Error('The key header name can only use letters, numbers and dashes');
       if (doc.type === 'image' && !doc.imageUrl) throw new Error('Image ads need an image');
       if (doc.type === 'html' && !String(doc.htmlSnippet || '').trim()) throw new Error('Paste the HTML snippet for this ad');
       if (doc.type === 'adsense' && !doc.adsenseSlotId) throw new Error('Enter the AdSense slot ID');
@@ -134,6 +138,50 @@ const RESOURCES: Resource[] = [
     },
   },
 ];
+
+/** Body: { feedUrl, feedPath?, feedKeyHeader?, feedKey? } → the ads that feed returns now (nothing saved). */
+adminRouter.post('/ads/test-feed', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const items = await readFeed({ feedUrl: String(b.feedUrl || '').trim(), feedPath: String(b.feedPath || '').trim(), feedKeyHeader: String(b.feedKeyHeader || '').trim(), feedKey: String(b.feedKey || '') }, { fresh: true });
+    res.json({ ok: true, count: items.length, items: items.slice(0, 6) });
+  } catch (e: any) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+/**
+ * Categories suggested by the videos' own details: tags and the source sites' labels that many videos share
+ * but no category covers yet. Also how many videos each category holds now.
+ */
+adminRouter.get('/categories/suggestions', async (_req, res) => {
+  const cats: any[] = await db.list('categories');
+  const covered = new Set<string>();
+  for (const c of cats) [c.name, c.slug, String(c.slug || '').replace(/-/g, ' '), ...(c.tags || [])].forEach((k: string) => k && covered.add(String(k).toLowerCase().trim()));
+  const videos: any[] = await db.find('media', { sort: { createdAt: -1 }, limit: 20000 });
+  const counts: Record<string, number> = {};
+  const tagCount = new Map<string, { name: string; count: number; uncategorised: number; examples: string[] }>();
+  for (const v of videos) {
+    if (v.categoryKey) counts[v.categoryKey] = (counts[v.categoryKey] || 0) + 1;
+    for (const t of new Set<string>((v.tags || []).map((x: string) => String(x).trim()).filter(Boolean))) {
+      const k = t.toLowerCase();
+      if (covered.has(k) || k.length < 3 || k.length > 30 || /^\d+$/.test(k)) continue;
+      const e = tagCount.get(k) || { name: t, count: 0, uncategorised: 0, examples: [] };
+      e.count++;
+      if (!v.categoryKey) e.uncategorised++;
+      if (e.examples.length < 3) e.examples.push(v.title);
+      tagCount.set(k, e);
+    }
+  }
+  const min = Math.max(3, Math.round(videos.length * 0.01));
+  const suggestions = [...tagCount.values()]
+    .filter((e) => e.count >= min)
+    // Tags spread over several videos rank first; ones on videos without a category get a boost.
+    .sort((a, b) => b.count + b.uncategorised * 2 - (a.count + a.uncategorised * 2))
+    .slice(0, 24)
+    .map((e) => ({ ...e, name: e.name.replace(/\b\w/g, (c) => c.toUpperCase()) }));
+  res.json({ counts, uncategorised: videos.filter((v) => !v.categoryKey).length, total: videos.length, suggestions });
+});
 
 for (const r of RESOURCES) {
   adminRouter.get(`/${r.path}`, async (_req, res) => {
@@ -294,6 +342,16 @@ adminRouter.put('/settings', async (req, res) => {
     if (!(key in (req.body || {}))) continue;
     const v = req.body[key];
     patch[key] = typeof def === 'boolean' ? !!v : String(v ?? '').slice(0, 50000);
+  }
+  if ('themeMode' in patch && !['dark', 'light', 'auto'].includes(patch.themeMode)) return res.status(400).json({ error: 'Theme must be dark, light or auto' });
+  if ('siteIcon' in patch) {
+    patch.siteIcon = String(patch.siteIcon || '').trim();
+    if (patch.siteIcon && !/^(https?:\/\/|\/)\S+$/i.test(patch.siteIcon) && !/^data:image\/(png|jpeg|gif|webp|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/=]+$/i.test(patch.siteIcon)) return res.status(400).json({ error: 'The site icon must be an image link (https://…) or an uploaded image' });
+    if (patch.siteIcon.length > 400_000) return res.status(400).json({ error: 'That icon is too big. Use an image under 300 KB.' });
+  }
+  if ('accentColor' in patch) {
+    patch.accentColor = String(patch.accentColor).trim().toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(patch.accentColor)) return res.status(400).json({ error: 'Accent colour must look like #f59e0b' });
   }
   if (patch.adsContactLink && !/^(https?:\/\/|\/|mailto:)/i.test(patch.adsContactLink)) {
     return res.status(400).json({ error: '"Advertise here" link must start with https://, / or mailto:' });

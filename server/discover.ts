@@ -40,8 +40,39 @@ export async function categoriesWithCounts(): Promise<Array<{ id: string; slug: 
     const count = await db.count('media', await videoFilter({ category: cat.slug, publicOnly: true }));
     if (count > 0) out.push({ id: cat.id, slug: cat.slug, name: cat.name, count, order: cat.order ?? 0 });
   }
+  // Categories that come from the videos themselves: a video's category with no matching category set up
+  // in the admin still shows (named from the video), so every video's category can be browsed.
+  const known = new Set<string>();
+  for (const cat of cats) [cat.slug, cat.name, ...(cat.tags || [])].forEach((k: string) => k && known.add(String(k).toLowerCase()));
+  const hidden = new Set<string>();
+  const off: any[] = (await db.list('categories')).filter((x: any) => x.active === false);
+  for (const x of off) [x.slug, String(x.name || '').toLowerCase()].forEach((k) => k && hidden.add(k));
+  const docs: any[] = await db.find('media', { filter: { published: { $ne: false }, categoryKey: { $exists: true, $ne: '' } }, limit: 200_000 });
+  const found = new Map<string, { name: string; count: number }>();
+  for (const d of docs) {
+    const key = String(d.categoryKey || d.category || '').toLowerCase().trim();
+    if (!key || key === 'all' || known.has(key) || hidden.has(key)) continue;
+    const f = found.get(key) || { name: '', count: 0 };
+    f.count++;
+    if (!f.name && d.category) f.name = String(d.category);
+    found.set(key, f);
+  }
+  const pretty = (s: string) => s.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\b\w/g, (m) => m.toUpperCase());
+  for (const [key, f] of found) out.push({ id: `auto:${key}`, slug: key, name: pretty(f.name && f.name.toLowerCase() !== key ? f.name : key), count: f.count, order: 1000 });
+  // No categories at all: the most common topics from the tags stand in, so there is always something to browse.
+  if (!out.length) {
+    for (const t of await topicsFromTags(10)) out.push({ id: `tag:${t.key}`, slug: t.key, name: pretty(t.label), count: t.count, order: 1000 });
+  }
   out.sort((a, b) => a.order - b.order || b.count - a.count);
   return (c.cats = out);
+}
+
+/** The most used tags (at least 2 videos each), used as categories when none exist. */
+async function topicsFromTags(limit: number): Promise<Array<{ key: string; label: string; count: number }>> {
+  const docs: any[] = await db.find('media', { filter: { published: { $ne: false } }, limit: 200_000 });
+  const n = new Map<string, number>();
+  for (const d of docs) for (const t of new Set<string>((d.tagKeys || []).map((x: string) => String(x).toLowerCase()))) if (t) n.set(t, (n.get(t) || 0) + 1);
+  return [...n].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, limit).map(([key, count]) => ({ key, label: key, count }));
 }
 
 /** Topics from tags: tags shared by at least 2 videos, plurals merged, ranked by size and popularity. */

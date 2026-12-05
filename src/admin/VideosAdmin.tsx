@@ -36,7 +36,7 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
   const [fetching, setFetching] = useState(false);
   const lastFetched = useRef('');   // the last link we read, so leaving the field twice doesn't read it twice
   // The form starts with just the essentials; the rest is one tap away (open when editing a video that has them).
-  const [more, setMore] = useState(() => !!(initial.description || initial.creatorName || initial.duration));
+  const [more, setMore] = useState(() => !!(initial.description || initial.duration));
 
   /** Reads the link's page and fills in any empty fields. */
   const fetchDetails = async (url: string = v.externalUrl) => {
@@ -57,7 +57,7 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
         creatorName: x.creatorName || d.creator || '',
         tags: x.tags || (d.tags || []).join(', '),
       }));
-      if (d.description || d.creator || dur) setMore(true); // show what was found
+      if (d.description || dur) setMore(true); // show what was found
       toast('Details filled in from the page');
     } catch (x: any) {
       setError(`Couldn't fetch details: ${x.message}`);
@@ -147,16 +147,13 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
         aria-expanded={more}
         className="flex w-full items-center justify-between rounded-lg border border-zinc-800 px-3.5 py-3 text-sm font-medium text-zinc-300 hover:bg-zinc-900"
       >
-        More details <span className="ml-1 mr-auto text-xs font-normal text-zinc-500">duration, creator, description</span><ChevronDown className={cx('h-4 w-4 transition-transform', more && 'rotate-180')} />
+        More details <span className="ml-1 mr-auto text-xs font-normal text-zinc-500">duration, description</span><ChevronDown className={cx('h-4 w-4 transition-transform', more && 'rotate-180')} />
       </button>
       {more && (
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Duration" hint="e.g. 12:30">
               <Input value={v.duration} onChange={(e) => set('duration', e.target.value)} />
-            </Field>
-            <Field label="Creator">
-              <Input value={v.creatorName} onChange={(e) => set('creatorName', e.target.value)} />
             </Field>
           </div>
           <Field label="Description">
@@ -353,26 +350,19 @@ export default function VideosAdmin() {
           <p className="text-sm text-zinc-400">{data ? `${data.total.toLocaleString()} video${data.total === 1 ? '' : 's'}${filtersActive ? ' match' : ''}` : ' '}</p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="hidden flex-wrap gap-2 md:flex">
-            <Button variant="secondary" onClick={autoSort} loading={sorting} data-testid="auto-categorise" title="Sort uncategorised videos by their title, tags, description and the people in them"><Sparkles className="h-4 w-4" /> Auto-categorise</Button>
-            <Button variant="secondary" onClick={exportAll}><Download className="h-4 w-4" /> Export</Button>
-            <Link to="/admin/videos/scrape" className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm hover:bg-zinc-700">
-              <Globe className="h-4 w-4" /> Add from URL
-            </Link>
-            <Link to="/admin/videos/import" className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm hover:bg-zinc-700">
-              <FileUp className="h-4 w-4" /> Import file
-            </Link>
-          </div>
-          {/* Phones: the less common actions live in one small menu */}
-          <details className="relative md:hidden">
-            <summary className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 [&::-webkit-details-marker]:hidden" aria-label="More actions">
-              <MoreHorizontal className="h-5 w-5" />
+          <Link to="/admin/videos/scrape" className="ripple hidden min-h-10 items-center gap-2 rounded-full border border-zinc-700/70 bg-zinc-800 px-5 py-2.5 text-sm text-zinc-100 transition-colors hover:bg-zinc-700 md:inline-flex">
+            <Globe className="h-4 w-4" /> Add from URL
+          </Link>
+          {/* Less common actions live in one menu, on every screen size */}
+          <details className="relative" data-testid="more-actions">
+            <summary className="ripple flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full border border-zinc-700/70 bg-zinc-800 text-zinc-200 hover:bg-zinc-700 md:h-10 md:w-auto md:gap-2 md:px-4 md:text-sm [&::-webkit-details-marker]:hidden" aria-label="More actions">
+              <MoreHorizontal className="h-5 w-5 md:h-4 md:w-4" /><span className="hidden md:inline">More</span><ChevronDown className="hidden h-4 w-4 md:block" />
             </summary>
-            <div className="absolute right-0 z-30 mt-2 w-52 rounded-xl border border-zinc-800 bg-zinc-950 p-1 shadow-2xl">
-              <Link to="/admin/videos/scrape" className="flex items-center gap-2 rounded-lg px-3 py-3 text-sm hover:bg-zinc-900"><Globe className="h-4 w-4" /> Add from URL</Link>
-              <Link to="/admin/videos/import" className="flex items-center gap-2 rounded-lg px-3 py-3 text-sm hover:bg-zinc-900"><FileUp className="h-4 w-4" /> Import file</Link>
-              <button type="button" onClick={(e) => { closeMenu(e); autoSort(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-sm hover:bg-zinc-900"><Sparkles className="h-4 w-4" /> Auto-categorise</button>
-              <button type="button" onClick={(e) => { closeMenu(e); exportAll(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-sm hover:bg-zinc-900"><Download className="h-4 w-4" /> Export all</button>
+            <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl shadow-black/50 animate-fade-in">
+              <Link to="/admin/videos/scrape" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-zinc-900 md:hidden"><Globe className="h-4 w-4 text-zinc-400" /> Add from URL</Link>
+              <Link to="/admin/videos/import" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-zinc-900"><FileUp className="h-4 w-4 text-zinc-400" /><span>Import a file<span className="block text-xs text-zinc-500">JSON or JSON lines, any size</span></span></Link>
+              <button type="button" onClick={(e) => { closeMenu(e); autoSort(); }} disabled={sorting} data-testid="auto-categorise" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-zinc-900 disabled:opacity-50"><Sparkles className="h-4 w-4 text-zinc-400" /><span>Auto-categorise<span className="block text-xs text-zinc-500">Sort videos that have no category</span></span></button>
+              <button type="button" onClick={(e) => { closeMenu(e); exportAll(); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-zinc-900"><Download className="h-4 w-4 text-zinc-400" /><span>Export all<span className="block text-xs text-zinc-500">Download every video as JSON</span></span></button>
             </div>
           </details>
           {(hasVideos || selectMode) && <button
@@ -380,7 +370,7 @@ export default function VideosAdmin() {
             onClick={() => { setSelectMode((m) => !m); setSelected(new Set()); setAllMatching(false); }}
             aria-pressed={selectMode}
             data-testid="select-mode"
-            className={cx('flex h-11 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium md:hidden', selectMode ? 'border-brand-500 bg-brand-500 text-zinc-950' : 'border-zinc-700 bg-zinc-800 text-zinc-200')}
+            className={cx('flex h-11 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium md:hidden', selectMode ? 'border-brand-500 bg-brand-500 text-[var(--on-accent)]' : 'border-zinc-700 bg-zinc-800 text-zinc-200')}
           >
             {selectMode ? 'Done' : <><CheckSquare className="h-4 w-4" /> Select</>}
           </button>}
@@ -390,8 +380,8 @@ export default function VideosAdmin() {
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 lg:flex-row">
-        <div className="flex flex-1 gap-2">
+      <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:rounded-2xl md:border md:border-zinc-900 md:bg-zinc-950 md:p-2 lg:flex-nowrap">
+        <div className="flex flex-1 gap-2 md:min-w-[16rem]">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
             <Input value={box} onChange={(e) => setBox(e.target.value)} placeholder="Search videos…" className="pl-9" aria-label="Search videos" type="search" />
@@ -407,23 +397,24 @@ export default function VideosAdmin() {
             {moreFiltersActive && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand-500" />}
           </button>
         </div>
-        <Select value={status} onChange={(e) => setFilter('status', e.target.value, 'all')} className="hidden md:block lg:w-40" aria-label="Status">
+        <Select value={status} onChange={(e) => setFilter('status', e.target.value, 'all')} className="hidden md:block md:w-auto lg:w-44" aria-label="Status">
           <option value="all">All statuses</option>
           <option value="published">Shown</option>
           <option value="draft">Hidden</option>
           <option value="pinned">Trending</option>
         </Select>
-        <Select value={category} onChange={(e) => setFilter('category', e.target.value, 'all')} className="hidden md:block lg:w-48" aria-label="Category">
+        <Select value={category} onChange={(e) => setFilter('category', e.target.value, 'all')} className="hidden md:block md:w-auto lg:w-44" aria-label="Category">
           <option value="all">All categories</option>
           <option value="__none">No category</option>
           {(categories || []).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
         </Select>
-        <Select value={sort} onChange={(e) => setFilter('sort', e.target.value, 'newest')} className="hidden md:block lg:w-40" aria-label="Sort">
+        <Select value={sort} onChange={(e) => setFilter('sort', e.target.value, 'newest')} className="hidden md:block md:w-auto lg:w-44" aria-label="Sort">
           <option value="newest">Newest first</option>
           <option value="oldest">Oldest first</option>
           <option value="views">Most viewed</option>
           <option value="title">Title A–Z</option>
         </Select>
+        {moreFiltersActive && <button type="button" onClick={() => { setFilter('status', 'all', 'all'); setFilter('category', 'all', 'all'); setFilter('sort', 'newest', 'newest'); }} className="hidden shrink-0 rounded-full px-3 py-2 text-sm text-zinc-400 hover:bg-white/[.05] hover:text-white md:block">Clear</button>}
       </div>
 
       {/* Phones: status, category and order live behind the filter button, so the list starts right under the search. */}
@@ -488,7 +479,7 @@ export default function VideosAdmin() {
           type="button"
           onClick={() => setEditing({ ...EMPTY })}
           data-testid="fab-add"
-          className="ripple fixed bottom-[calc(20px+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 items-center gap-2 rounded-2xl bg-brand-500 px-5 text-sm font-bold text-zinc-950 shadow-xl shadow-black/50 transition-transform duration-200 ease-emphasized animate-dialog active:scale-95 md:hidden"
+          className="ripple fixed bottom-[calc(20px+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 items-center gap-2 rounded-2xl bg-brand-500 px-5 text-sm font-bold text-[var(--on-accent)] shadow-xl shadow-black/50 transition-transform duration-200 ease-emphasized animate-dialog active:scale-95 md:hidden"
         >
           <Plus className="h-6 w-6" strokeWidth={2.5} /> Add video
         </button>,
@@ -517,7 +508,7 @@ export default function VideosAdmin() {
         <Empty title={filtersActive ? 'No videos match these filters' : 'No videos yet'}>
           {!filtersActive && (
             <div className="mt-4 flex justify-center gap-2">
-              <Link to="/admin/videos/import" className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-zinc-950">Import a file</Link>
+              <Link to="/admin/videos/import" className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-[var(--on-accent)]">Import a file</Link>
               <Button variant="secondary" onClick={() => setEditing({ ...EMPTY })}>Add one video</Button>
             </div>
           )}
@@ -551,13 +542,13 @@ export default function VideosAdmin() {
                   aria-label={selectMode ? `Select ${r.title}` : `Edit ${r.title}`}
                 >
                   {selectMode && (
-                    <span className={cx('flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors', on ? 'border-brand-500 bg-brand-500 text-zinc-950' : 'border-zinc-600')} aria-hidden>
+                    <span className={cx('flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors', on ? 'border-brand-500 bg-brand-500 text-[var(--on-accent)]' : 'border-zinc-600')} aria-hidden>
                       {on && <Check className="h-3.5 w-3.5 animate-pop" strokeWidth={3} />}
                     </span>
                   )}
                   <span className="relative shrink-0">
                     <Thumb src={r.thumbnailUrl} focus={r.thumbFocus} alt="" className={cx('h-14 w-24 rounded-lg', !r.published && 'opacity-40 grayscale')} />
-                    {r.duration && <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 text-[10px] font-medium leading-4">{r.duration}</span>}
+                    {r.duration && <span className="absolute bottom-1 right-1 on-media rounded bg-black/80 px-1 text-[10px] font-medium leading-4">{r.duration}</span>}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className={cx('line-clamp-2 block text-sm font-medium leading-snug', !r.published && 'text-zinc-400')}>{r.title}</span>
@@ -595,19 +586,20 @@ export default function VideosAdmin() {
             );
           })}
         </ul>
-        <div className={cx('hidden overflow-x-auto rounded-xl border border-zinc-900 md:block', loading && 'opacity-60')}>
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="bg-zinc-900/70 text-xs uppercase tracking-wide text-zinc-500">
+        <div className={cx('hidden overflow-x-auto rounded-2xl border border-zinc-900 bg-zinc-950 md:block', loading && 'opacity-60')}>
+          <table className="w-full min-w-[760px] table-fixed text-left text-sm">
+            <colgroup><col className="w-12" /><col /><col className="w-40" /><col className="w-24" /><col className="w-44" /><col className="w-36" /></colgroup>
+            <thead className="border-b border-zinc-900 bg-zinc-900/50 text-xs uppercase tracking-wide text-zinc-500">
               <tr>
                 <th className="w-10 px-4 py-3">
-                  <input type="checkbox" aria-label="Select all on this page" className="accent-amber-500" checked={allOnPage} onChange={(e) => {
+                  <input type="checkbox" aria-label="Select all on this page" className="accent-brand-500" checked={allOnPage} onChange={(e) => {
                     setAllMatching(false);
                     setSelected(e.target.checked ? new Set(ids) : new Set());
                   }} />
                 </th>
                 <th className="px-4 py-3 font-medium">Video</th>
                 <th className="px-4 py-3 font-medium">Category</th>
-                <th className="px-4 py-3 font-medium">Views</th>
+                <th className="px-4 py-3 text-right font-medium">Views</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 text-right font-medium">Actions</th>
               </tr>
@@ -618,13 +610,13 @@ export default function VideosAdmin() {
                 return (
                   <tr key={r.id} className={selected.has(r.id) || allMatching ? 'bg-brand-500/5' : 'hover:bg-zinc-900/40'} data-testid="admin-row">
                     <td className="px-4 py-3">
-                      <input type="checkbox" aria-label={`Select ${r.title}`} className="accent-amber-500" checked={allMatching || selected.has(r.id)} onChange={() => toggle(r.id)} />
+                      <input type="checkbox" aria-label={`Select ${r.title}`} className="accent-brand-500" checked={allMatching || selected.has(r.id)} onChange={() => toggle(r.id)} />
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex min-w-0 items-center gap-3">
-                        <Thumb src={r.thumbnailUrl} focus={r.thumbFocus} alt="" className="h-12 w-20 shrink-0 rounded-md" />
+                        <Thumb src={r.thumbnailUrl} focus={r.thumbFocus} alt="" className={cx('h-14 w-24 shrink-0 rounded-lg', !r.published && 'opacity-50 grayscale')} />
                         <div className="min-w-0">
-                          <p className="line-clamp-1 font-medium">{r.title}</p>
+                          <p className="line-clamp-1 font-medium" title={r.title}>{r.title}</p>
                           <p className="flex items-center gap-1 truncate text-xs text-zinc-500">
                             {r.creatorName && <span>{r.creatorName} · </span>}
                             <a href={r.externalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 hover:text-zinc-300">
@@ -634,8 +626,8 @@ export default function VideosAdmin() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-zinc-400">{catName}</td>
-                    <td className="px-4 py-3 text-zinc-400">{formatViews(r.views)}</td>
+                    <td className="px-4 py-3">{r.category ? <span className="inline-block max-w-full truncate rounded-full bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300">{catName}</span> : <span className="text-xs text-zinc-600">No category</span>}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-zinc-300">{formatViews(r.views)}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
                         <button type="button" onClick={() => quick(r, r.published ? 'unpublish' : 'publish')} title={r.published ? 'Click to hide' : 'Click to show'} aria-label={r.published ? `Hide ${r.title}` : `Show ${r.title}`}>
@@ -645,12 +637,12 @@ export default function VideosAdmin() {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex justify-end gap-1">
-                        <Button variant="ghost" className="px-2.5" onClick={() => quick(r, r.featured ? 'unpin' : 'pin')} aria-label={r.featured ? 'Remove from Trending' : 'Add to Trending'} title={r.featured ? 'Remove from Trending' : 'Add to Trending'}>
+                      <div className="flex justify-end gap-0.5">
+                        <Button variant="ghost" className="h-9 min-h-9 w-9 shrink-0 px-0!" onClick={() => quick(r, r.featured ? 'unpin' : 'pin')} aria-label={r.featured ? 'Remove from Trending' : 'Add to Trending'} title={r.featured ? 'Remove from Trending' : 'Add to Trending'}>
                           <Star className={cx('h-4 w-4', r.featured && 'fill-brand-400 text-brand-400')} />
                         </Button>
-                        <Button variant="ghost" className="px-2.5" onClick={() => setEditing(r)} aria-label="Edit video"><Pencil className="h-4 w-4" /></Button>
-                        <Button variant="ghost" className="px-2.5 hover:text-red-400" onClick={() => remove(r)} aria-label="Delete video"><Trash2 className="h-4 w-4" /></Button>
+                        <Button variant="ghost" className="h-9 min-h-9 w-9 shrink-0 px-0!" onClick={() => setEditing(r)} aria-label="Edit video" title="Edit"><Pencil className="h-4 w-4" /></Button>
+                        <Button variant="ghost" className="h-9 min-h-9 w-9 shrink-0 px-0! hover:text-red-400" onClick={() => remove(r)} aria-label="Delete video" title="Delete"><Trash2 className="h-4 w-4" /></Button>
                       </div>
                     </td>
                   </tr>

@@ -74,13 +74,13 @@ export default function Drive() {
           onDrop={(e) => { e.preventDefault(); upload(e.dataTransfer.files); }}
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <button type="button" disabled={busy} onClick={() => input.current?.click()} className="ripple inline-flex h-11 items-center justify-center gap-2 rounded-full bg-brand-500 px-5 text-sm font-semibold text-zinc-950 disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={() => input.current?.click()} className="ripple inline-flex h-11 items-center justify-center gap-2 rounded-full bg-brand-500 px-5 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50">
               <Upload className="h-4 w-4" />{busy ? 'Uploading…' : 'Upload files'}
             </button>
             <input ref={input} type="file" multiple hidden onChange={(e) => upload(e.target.files)} data-testid="drive-input" />
             <input value={newFolder} onChange={(e) => setNewFolder(e.target.value)} placeholder={`Folder (${folder !== 'All' ? folder : 'General'})`} className="h-11 rounded-full border border-white/[.08] bg-zinc-950 px-4 text-sm outline-none focus:border-brand-400/60 sm:w-48" />
             <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-zinc-300">
-              <input type="checkbox" checked={makePublic} onChange={(e) => setMakePublic(e.target.checked)} className="h-4 w-4 accent-amber-500" /> Public
+              <input type="checkbox" checked={makePublic} onChange={(e) => setMakePublic(e.target.checked)} className="h-4 w-4 accent-brand-500" /> Public
             </label>
             <span className="text-xs text-zinc-500 sm:ml-auto">or drop files here · up to 25 MB each</span>
           </div>

@@ -159,6 +159,16 @@ async function main() {
     res.status(status).json({ error });
   });
 
+  // --- The site icon: the one set in Settings, or the default ---
+  app.get(['/site-icon', '/favicon.ico'], async (_req, res) => {
+    const icon = (await getSettings()).siteIcon || '';
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    const m = /^data:([^;]+);base64,(.+)$/.exec(icon);
+    if (m) return res.type(m[1]).send(Buffer.from(m[2], 'base64'));
+    if (icon) return res.redirect(302, icon);
+    res.redirect(302, '/peach-svgrepo-com.svg');
+  });
+
   // --- Search engines: robots.txt, sitemaps, IndexNow key ---
   app.get('/robots.txt', (req, res) => {
     res.setHeader('Cache-Control', 'public, max-age=3600');

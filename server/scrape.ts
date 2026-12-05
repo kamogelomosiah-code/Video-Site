@@ -19,6 +19,12 @@ export interface ScrapedVideo {
   creator?: string;
   /** Found as one of a grid of similar links, not clearly a video. */
   maybe?: boolean;
+  /** Actors, performers, artists named in the page's data or cast list. */
+  people?: string[];
+  /** The site's own category / genre / section for this video. */
+  genres?: string[];
+  /** Readable text about the video: captions/transcript if the page has them, otherwise its main text. */
+  text?: string;
 }
 
 export type ScrapeResult =
@@ -65,7 +71,7 @@ async function assertPublic(url: URL) {
   if (addrs.some((a) => isPrivateIp(a.address))) throw new Error('That address points to a private network and was not fetched');
 }
 
-async function fetchPage(input: string, opts: { browserLike?: boolean; anyText?: boolean } = {}): Promise<{ finalUrl: string; html: string }> {
+async function fetchPage(input: string, opts: { browserLike?: boolean; anyText?: boolean; ua?: string } = {}): Promise<{ finalUrl: string; html: string }> {
   let url = new URL(input);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     await assertPublic(url);
@@ -74,7 +80,7 @@ async function fetchPage(input: string, opts: { browserLike?: boolean; anyText?:
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: opts.browserLike
         ? { 'User-Agent': BROWSER_UA, Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9', 'Upgrade-Insecure-Requests': '1' }
-        : { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5' },
+        : { 'User-Agent': opts.ua || UA, Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', 'Accept-Language': 'en-US,en;q=0.9' },
     });
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
       url = new URL(res.headers.get('location')!, url);
@@ -82,7 +88,7 @@ async function fetchPage(input: string, opts: { browserLike?: boolean; anyText?:
     }
     if (!res.ok) throw new Error(`The website answered ${res.status}`);
     const type = res.headers.get('content-type') || '';
-    if (!/html|xml/i.test(type) && !(opts.anyText && /text\/plain/i.test(type))) throw new Error(`That link isn't a web page (${type.split(';')[0] || 'unknown type'})`);
+    if (!/html|xml/i.test(type) && !(opts.anyText && /text\/|octet-stream|application\/x-subrip/i.test(type))) throw new Error(`That link isn't a web page (${type.split(';')[0] || 'unknown type'})`);
     // Read at most MAX_BYTES.
     const reader = res.body!.getReader();
     const parts: Uint8Array[] = [];
@@ -100,6 +106,93 @@ async function fetchPage(input: string, opts: { browserLike?: boolean; anyText?:
     return { finalUrl: url.toString(), html: Buffer.concat(parts).toString('utf8') };
   }
   throw new Error('Too many redirects');
+}
+
+const MOBILE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+
+/** True when the site can't be reached at all (no such site, refused, timed out), as opposed to a page error. */
+export const isDeadError = (e: any) => /Couldn't find the website|ENOTFOUND|ECONNREFUSED|EAI_AGAIN|fetch failed|took too long|TimeoutError/i.test(`${e?.name} ${e?.message} ${e?.cause?.code || ''}`);
+
+/**
+ * Reads a page, trying several ways before giving up: as a desktop browser, as a phone, as a link preview,
+ * then the http:// and www./bare variants of the address. Sites that block one often allow another.
+ */
+export async function fetchPageAny(input: string): Promise<{ finalUrl: string; html: string }> {
+  const tries: Array<[string, { browserLike?: boolean; ua?: string }]> = [[input, { browserLike: true }], [input, { ua: MOBILE_UA }], [input, {}]];
+  try {
+    const u = new URL(input);
+    const alt = new URL(input);
+    alt.hostname = u.hostname.startsWith('www.') ? u.hostname.slice(4) : `www.${u.hostname}`;
+    tries.push([alt.toString(), { browserLike: true }]);
+    if (u.protocol === 'https:') { const h = new URL(input); h.protocol = 'http:'; tries.push([h.toString(), { browserLike: true }]); }
+  } catch { /* invalid; the first try reports it */ }
+  let last: any = null;
+  for (const [url, opts] of tries) {
+    try {
+      return await fetchPage(url, opts);
+    } catch (e: any) {
+      last = e;
+      if (/private network|Only http|username or password|isn't a web page/.test(e?.message || '')) throw e; // trying again won't help
+    }
+  }
+  throw last;
+}
+
+/** Whether an image address answers (used to pick the biggest thumbnail a site offers). */
+async function imageExists(url: string): Promise<boolean> {
+  try {
+    const u = new URL(url);
+    await assertPublic(u);
+    const r = await fetch(u, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(5000), headers: { 'User-Agent': BROWSER_UA } });
+    return r.ok && /image/i.test(r.headers.get('content-type') || 'image') && Number(r.headers.get('content-length') || 2000) > 1500;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The sharpest version of a thumbnail address: known image hosts and common resizing patterns
+ * (WordPress "-300x169", ?w=320, =s320, /thumbs/small/…) are rewritten to the full-size picture.
+ */
+export function upgradeThumb(url?: string): string | undefined {
+  if (!url) return url;
+  let u = url.replace(/^\/\//, 'https://');
+  u = u.replace(/(i\.vimeocdn\.com\/video\/\d+)-d_\d+x\d+/, '$1-d_1280x720').replace(/(i\.vimeocdn\.com\/video\/\d+)_\d+x\d+/, '$1_1280x720');
+  u = u.replace(/-(?:[1-5]\d{2}|\d{2})x\d{2,3}(\.(?:jpe?g|png|webp))(\?|$)/i, '$1$2'); // WordPress small sizes (under 600 px wide)
+  u = u.replace(/(googleusercontent\.com\/[^=?#]+)=[swh]\d+[^?#]*/i, '$1=s1280');
+  try {
+    const x = new URL(u);
+    for (const k of ['w', 'width', 'h', 'height', 'resize', 'fit', 'quality', 'q']) {
+      const v = x.searchParams.get(k);
+      if (v && /^\d+$/.test(v) && Number(v) < 640 && (k === 'w' || k === 'width')) x.searchParams.set(k, '1280');
+      if (v && /^\d+$/.test(v) && Number(v) < 360 && (k === 'h' || k === 'height')) x.searchParams.set(k, '720');
+    }
+    u = x.toString();
+  } catch { /* leave as is */ }
+  return u;
+}
+
+/**
+ * Swaps each thumbnail for the biggest version the site has (full-HD on YouTube, full-size on WordPress and image CDNs).
+ * A bigger address is only used after checking it really loads, so a guess never breaks a picture.
+ */
+async function bestThumbs(list: ScrapedVideo[], max = 120) {
+  const todo: Array<{ v: ScrapedVideo; tries: string[] }> = [];
+  for (const v of list) {
+    if (!v.thumbnail) continue;
+    v.thumbnail = v.thumbnail.replace(/^\/\//, 'https://');
+    const tries: string[] = [];
+    if (/ytimg\.com\/vi(?:_webp)?\/[\w-]{11}\/(?:default|mqdefault|hqdefault|sddefault)\./.test(v.thumbnail)) {
+      tries.push(v.thumbnail.replace(/(default|mqdefault|hqdefault|sddefault)(\.\w+)/, 'maxresdefault$2'), v.thumbnail.replace(/(default|mqdefault|hqdefault|sddefault)(\.\w+)/, 'sddefault$2'));
+    } else {
+      const up = upgradeThumb(v.thumbnail);
+      if (up && up !== v.thumbnail) tries.push(up);
+    }
+    if (tries.length) todo.push({ v, tries });
+  }
+  await pool(todo.slice(0, max), 8, async ({ v, tries }) => {
+    for (const t of tries) if (await imageExists(t)) { v.thumbnail = t; return; }
+  });
 }
 
 // --- Reading the page ---
@@ -188,6 +281,19 @@ const abs = (u: string, base: string) => {
   }
 };
 
+const names = (v: unknown): string[] => {
+  const out: string[] = [];
+  for (const x of ([] as unknown[]).concat(v ?? [])) {
+    const n = typeof x === 'string' ? x : (x as any)?.name;
+    if (typeof n === 'string') out.push(...n.split(/\s*,\s*/));
+  }
+  return [...new Set(out.map((n) => decode(n)).filter((n) => n.length > 1 && n.length < 60))].slice(0, 12);
+};
+/** People named in a VideoObject (actors, performers, artists). */
+const ldPeople = (o: any) => names([...[].concat(o.actor ?? []), ...[].concat(o.actors ?? []), ...[].concat(o.performer ?? []), ...[].concat(o.byArtist ?? []), ...[].concat(o.director ?? [])]);
+/** The site's own genre / category / section for a video. */
+const ldGenres = (o: any) => names([...[].concat(o.genre ?? []), ...[].concat(o.articleSection ?? []), ...[].concat(o.category ?? [])]);
+
 /** Turns a fetched page into one or more videos. */
 export function extractVideos(html: string, pageUrl: string): { source: 'json-ld' | 'opengraph' | 'html'; videos: ScrapedVideo[] } {
   const { first, meta, canonical, title } = readMeta(html);
@@ -210,6 +316,8 @@ export function extractVideos(html: string, pageUrl: string): { source: 'json-ld
           duration: isoSeconds(o.duration),
           tags: (kw.length ? kw : metaTags).map((t: string) => t.trim()).filter(Boolean).slice(0, 30),
           creator: decode(asText(o.author?.name ?? o.author) || asText(o.creator?.name ?? o.creator) || asText(o.publisher?.name) || siteName),
+          people: ldPeople(o),
+          genres: ldGenres(o),
         };
       })
       .filter((v) => v.title && v.link);
@@ -272,6 +380,21 @@ async function fetchJson(input: string): Promise<any> {
     const text = await res.text();
     if (text.length > 1024 * 1024) throw new Error('oEmbed reply too large');
     return JSON.parse(text);
+  }
+  throw new Error('Too many redirects');
+}
+
+/** Reads JSON from a public address with extra headers (used for partner ad feeds). Private networks are refused. */
+export async function fetchJsonSafe(input: string, headers: Record<string, string> = {}): Promise<any> {
+  let url = new URL(input);
+  for (let hop = 0; hop <= 3; hop++) {
+    await assertPublic(url);
+    const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': UA, Accept: 'application/json', ...headers } });
+    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { url = new URL(res.headers.get('location')!, url); continue; }
+    if (!res.ok) throw new Error(`The feed answered ${res.status}`);
+    const text = await res.text();
+    if (text.length > 2 * 1024 * 1024) throw new Error('The feed is too large (over 2 MB)');
+    try { return JSON.parse(text); } catch { throw new Error("The feed didn't return JSON"); }
   }
   throw new Error('Too many redirects');
 }
@@ -397,6 +520,8 @@ export function scanPage(html: string, pageUrl: string): ScrapedVideo[] {
       had.description ||= v.description;
       had.creator ||= v.creator;
       if (!had.tags?.length && v.tags?.length) had.tags = v.tags;
+      if (v.people?.length) had.people = [...new Set([...(had.people || []), ...v.people])];
+      if (v.genres?.length) had.genres = [...new Set([...(had.genres || []), ...v.genres])];
       if (had.maybe && !v.maybe) had.maybe = false;
     }
   };
@@ -415,6 +540,8 @@ export function scanPage(html: string, pageUrl: string): ScrapedVideo[] {
       duration: isoSeconds(o.duration),
       tags: kw?.filter(Boolean).slice(0, 20),
       creator: decode(asText(o.author?.name ?? o.author) || asText(o.creator?.name ?? o.creator) || asText(o.actor?.name ?? o.actor)),
+      people: ldPeople(o),
+      genres: ldGenres(o),
     });
   }
   // 2. The page's own data
@@ -543,6 +670,95 @@ async function fromSitemaps(siteUrl: string, max = 300): Promise<ScrapedVideo[]>
 }
 async function fetchText(url: string) { return (await fetchPage(url, { anyText: true })).html; }
 
+/** RSS / Atom feeds: many sites list their newest videos there, with pictures. */
+async function fromFeeds(html: string, pageUrl: string, max = 200): Promise<ScrapedVideo[]> {
+  const origin = new URL(pageUrl).origin;
+  const urls = new Set<string>();
+  for (const m of html.matchAll(/<link\b[^>]*>/gi)) {
+    const a = attrs(m[0]);
+    if (/alternate/i.test(a.rel || '') && /rss|atom/i.test(a.type || '') && a.href) urls.add(abs(a.href, pageUrl));
+  }
+  if (!urls.size) for (const p of ['/feed', '/rss', '/feed.xml', '/rss.xml', '/videos/feed', '/atom.xml']) urls.add(origin + p);
+  const out: ScrapedVideo[] = [];
+  for (const url of [...urls].slice(0, 4)) {
+    let xml = '';
+    try { xml = await fetchText(url); } catch { continue; }
+    if (!/<(rss|feed)\b/i.test(xml)) continue;
+    const tag = (s: string, t: string) => decode(new RegExp(`<${t}\\b[^>]*>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${t}>`, 'i').exec(s)?.[1] || '');
+    for (const m of xml.matchAll(/<(item|entry)\b[\s\S]*?<\/\1>/gi)) {
+      const it = m[0];
+      const link = tag(it, 'link') || attrs(/<link\b[^>]*>/i.exec(it)?.[0] || '').href || '';
+      const media = attrs(/<media:content\b[^>]*>/i.exec(it)?.[0] || '');
+      const enc = attrs(/<enclosure\b[^>]*>/i.exec(it)?.[0] || '');
+      const thumb = attrs(/<media:thumbnail\b[^>]*>/i.exec(it)?.[0] || '').url || (/image/i.test(enc.type || '') ? enc.url : '') || imgOf(tag(it, 'description') || tag(it, 'content:encoded'), pageUrl).src;
+      const body = tag(it, 'content:encoded') + ' ' + tag(it, 'description');
+      const k = knownVideo(media.url || '') || knownVideo(link) || knownVideo(body);
+      const isVideo = k || /video/i.test(`${media.type || ''} ${media.medium || ''} ${enc.type || ''}`) || VIDEO_PATH.test(link) || /<iframe|<video/i.test(body);
+      if (!isVideo || !link) continue;
+      out.push({
+        title: tag(it, 'title') || tag(it, 'media:title'), link: k?.link || abs(link, pageUrl), thumbnail: thumb ? abs(thumb, pageUrl) : k?.thumb,
+        description: strip(tag(it, 'description')).slice(0, 2000) || undefined,
+        duration: Number(media.duration) || undefined,
+        tags: [...it.matchAll(/<category\b[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/category>/gi)].map((c) => decode(c[1])).filter(Boolean).slice(0, 15),
+        creator: tag(it, 'dc:creator') || tag(it, 'author') || undefined,
+      });
+      if (out.length >= max) return out;
+    }
+  }
+  return out;
+}
+
+/** Same-site pages that look like lists of videos (Videos, Latest, Popular, Trending, a category…), best first. */
+function listingLinks(html: string, pageUrl: string, max = 8): string[] {
+  const seen = new Set<string>();
+  const scored: Array<{ url: string; score: number }> = [];
+  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]{0,300}?)<\/a>/gi)) {
+    const a = attrs(`<a ${m[1]}>`);
+    const url = noHash(abs(a.href || '', pageUrl));
+    if (!url || seen.has(url) || !sameHost(url, pageUrl) || url === noHash(pageUrl)) continue;
+    seen.add(url);
+    const path = new URL(url).pathname.toLowerCase();
+    const text = strip(m[2]).toLowerCase();
+    if (/^\/(?:login|signin|register|signup|account|privacy|terms|contact|about|help|faq|cart|dmca)/.test(path)) continue;
+    let score = 0;
+    if (/\b(videos?|watch|latest|newest|new|popular|trending|top|most[- ]viewed|recent|browse|clips|movies|episodes|channels?)\b/.test(`${path} ${text}`)) score += 3;
+    if (/\/(?:categor(?:y|ies)|tags?|genres?|channels?|playlists?)\//.test(path)) score += 2;
+    if (VIDEO_PATH.test(path)) score += 1;
+    if (score) scored.push({ url, score });
+  }
+  return scored.sort((x, y) => y.score - x.score).slice(0, max).map((x) => x.url);
+}
+
+/** The site's own search: its search form, or an OpenSearch description, filled with words from the link. */
+function siteSearchUrls(html: string, pageUrl: string, terms: string[]): string[] {
+  const out: string[] = [];
+  for (const m of html.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)) {
+    const f = attrs(`<form ${m[1]}>`);
+    if ((f.method || 'get').toLowerCase() !== 'get') continue;
+    const input = [...m[2].matchAll(/<input\b[^>]*>/gi)].map((i) => attrs(i[0])).find((i) => i.type === 'search' || /^(q|s|search|query|k|keyword|keywords|term|search_query)$/i.test(i.name || ''));
+    if (!input?.name) continue;
+    const action = abs(f.action || pageUrl, pageUrl);
+    if (!sameHost(action, pageUrl)) continue;
+    for (const t of terms) { const u = new URL(action); u.searchParams.set(input.name, t); out.push(u.toString()); }
+    break;
+  }
+  if (!out.length) {
+    const origin = new URL(pageUrl).origin;
+    for (const t of terms) out.push(`${origin}/search?q=${encodeURIComponent(t)}`, `${origin}/?s=${encodeURIComponent(t)}`);
+  }
+  return [...new Set(out)].slice(0, 4);
+}
+
+/** Words from the link and page title worth searching the site for (e.g. /videos/cape-town-road-trip → "cape town road trip"). */
+function searchTerms(pageUrl: string, html: string): string[] {
+  const u = new URL(pageUrl);
+  const fromPath = u.pathname.split('/').filter((x) => x.length > 2 && !/^\d+$/.test(x) && !/^(videos?|watch|tag|tags|category|categories|search|page|c|v)$/i.test(x)).pop()?.replace(/[-_+]+/g, ' ').replace(/\.\w+$/, '');
+  const q = u.searchParams.get('q') || u.searchParams.get('s') || u.searchParams.get('search');
+  const title = readMeta(html).first('og:title') || readMeta(html).title;
+  const short = title.split(/\s[-|–—]\s/)[0].split(' ').slice(0, 4).join(' ');
+  return [...new Set([q, fromPath, short].filter((x): x is string => !!x && x.length > 2))].slice(0, 2);
+}
+
 /**
  * Optional: open the page in a real (headless) browser for sites that build their pages with JavaScript.
  * Used only when the normal read finds little, and only if Playwright is installed on the server
@@ -585,32 +801,93 @@ async function enrich(list: ScrapedVideo[], max = 80): Promise<ScrapedVideo[]> {
   return list;
 }
 
-/** Opens each video's own page (on the same site) for its description, tags, length and people. */
+/** Captions or a transcript for the video, as plain text (WebVTT / SRT / JSON-LD transcript). */
+async function captionsOf(html: string, pageUrl: string): Promise<string> {
+  for (const o of readJsonLd(html)) if (typeof o.transcript === 'string' && o.transcript.length > 40) return decode(o.transcript).slice(0, 6000);
+  const track = [...html.matchAll(/<track\b[^>]*>/gi)].map((m) => attrs(m[0])).find((a) => a.src && /captions|subtitles/i.test(a.kind || 'subtitles'));
+  const src = track?.src || /["'](https?:[^"']+\.(?:vtt|srt))["']/i.exec(html)?.[1];
+  if (!src) return '';
+  try {
+    const raw = (await fetchPage(abs(src, pageUrl), { anyText: true })).html;
+    return decode(raw.replace(/^WEBVTT.*$/m, '').replace(/^\d+\s*$/gm, '').replace(/[\d:.,]+\s*-->\s*[\d:.,]+.*$/gm, '').replace(/<[^>]+>/g, ' ')).slice(0, 6000);
+  } catch {
+    return '';
+  }
+}
+
+/** The readable part of a video page: its main heading and paragraphs, without menus, scripts or footers. */
+function mainText(html: string): string {
+  const body = html.replace(/<(script|style|nav|header|footer|aside|form|noscript)\b[\s\S]*?<\/\1>/gi, ' ');
+  const main = /<(main|article)\b[\s\S]*?<\/\1>/i.exec(body)?.[0] || body;
+  const parts = [...main.matchAll(/<(h1|h2|p|li|dd)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map((m) => strip(m[2])).filter((t) => t.length > 20);
+  return parts.join(' ').slice(0, 2500);
+}
+
+/** People listed under "Starring", "Cast", "Actors", "Models", "Pornstars", "Artists" and similar labels. */
+function castOf(html: string): string[] {
+  const out: string[] = [];
+  const LABEL = /(?:starring|cast|actors?|actress(?:es)?|performers?|models?|pornstars?|artists?|featuring|with)\b/i;
+  for (const m of html.matchAll(/<(?:div|span|p|li|dt|section|ul)\b([^>]*)>([\s\S]{0,2500}?)<\/(?:div|span|p|li|dt|section|ul)>/gi)) {
+    const head = `${m[1]} ${strip(m[2]).slice(0, 30)}`;
+    if (!LABEL.test(head)) continue;
+    for (const a of m[2].matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)) {
+      const n = strip(a[1]);
+      if (n.length > 2 && n.length < 40 && /^[\p{L}][\p{L} .'-]+$/u.test(n) && n.split(' ').length <= 4) out.push(n);
+    }
+    if (out.length >= 8) break;
+  }
+  for (const m of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const a = attrs(m[0]);
+    if (/^(?:video:actor|og:video:actor|actor)$/i.test(a.property || a.name || '') && a.content && !/^https?:/.test(a.content)) out.push(a.content);
+  }
+  return [...new Set(out)].slice(0, 10);
+}
+
+/** Breadcrumb trail names (Home › Music › …), a good hint of the site's own category. */
+function breadcrumbsOf(html: string): string[] {
+  const out: string[] = [];
+  for (const m of html.matchAll(/<script\b[^>]*ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const walk = (n: any) => { if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === 'object') { if ([].concat(n['@type'] || []).includes('BreadcrumbList' as never)) for (const it of n.itemListElement || []) { const nm = it?.name || it?.item?.name; if (typeof nm === 'string') out.push(nm); } Object.values(n).forEach(walk); } };
+      walk(JSON.parse(m[1]));
+    } catch { /* ignore */ }
+  }
+  return [...new Set(out.map((x) => decode(x)).filter((x) => x.length > 1 && x.length < 40 && !/^home$/i.test(x)))].slice(0, -1).slice(0, 4);
+}
+
+/** Opens each video's own page (on the same site) for its description, tags, people, captions and best picture. */
 async function openEach(list: ScrapedVideo[], max: number, deadline: number) {
-  const todo = list.filter((v) => !knownVideo(v.link) && !/\.(mp4|webm|m3u8|mov)(\?|$)/i.test(v.link) && (!v.description || !v.tags?.length)).slice(0, max);
-  await pool(todo, 4, async (v) => {
+  const todo = list.filter((v) => !knownVideo(v.link) && !/\.(mp4|webm|m3u8|mov)(\?|$)/i.test(v.link)).slice(0, max);
+  await pool(todo, 5, async (v) => {
     if (Date.now() > deadline) return;
     try {
       const page = await fetchPage(v.link, { browserLike: true });
-      const d = extractVideos(page.html, page.finalUrl).videos[0];
+      const found = extractVideos(page.html, page.finalUrl);
+      const d = found.videos[0];
       const { first, meta } = readMeta(page.html);
+      const looksLikeVideo = found.source === 'json-ld' || !!first('og:video', 'og:video:url', 'twitter:player') || /video/i.test(first('og:type')) || /<video\b|<iframe\b[^>]*(youtube|vimeo|dailymotion|player)/i.test(page.html);
       if (d) {
         if (!v.title || v.title.length < 4) v.title = d.title;
-        v.thumbnail ||= d.thumbnail;
+        // The video page's own preview picture is usually the full-size one; list pages use small copies.
+        if (d.thumbnail && (!v.thumbnail || Number(first('og:image:width')) >= 640 || /-\d{2,3}x\d{2,3}\.|[?&]w=\d{2,3}\b|small|thumb_?s|\/s\//i.test(v.thumbnail))) v.thumbnail = d.thumbnail;
         v.description ||= d.description;
         v.duration ||= d.duration;
         v.creator ||= d.creator;
         if (d.tags?.length) v.tags = [...new Set([...(v.tags || []), ...d.tags])].slice(0, 25);
-        v.maybe = false; // the page describes a video
+        if (d.people?.length) v.people = [...new Set([...(v.people || []), ...d.people])];
+        if (d.genres?.length) v.genres = [...new Set([...(v.genres || []), ...d.genres])];
+        if (d.title && (d.duration || looksLikeVideo)) v.maybe = false; // the page really describes a video
       }
       const kw = first('keywords');
       const extra = [...(meta.get('article:tag') || []), ...(meta.get('video:tag') || []), ...(kw ? kw.split(',') : [])].map((x) => x.trim()).filter(Boolean);
       if (extra.length) v.tags = [...new Set([...(v.tags || []), ...extra])].slice(0, 25);
-      // People named on the page ("Starring", "Cast", "Actor") help the categories.
-      if (!v.creator) {
-        const cast = /(?:starring|cast|actors?|performers?|models?|artists?)\s*:?\s*<\/?[^>]*>\s*(?:<[^>]+>\s*)*([A-Z][^<]{2,60})/i.exec(page.html)?.[1];
-        if (cast) v.creator = decode(cast).split(/,| and |&/)[0].trim().slice(0, 60);
-      }
+      const section = [...(meta.get('article:section') || []), ...(meta.get('category') || []), ...breadcrumbsOf(page.html)];
+      if (section.length) v.genres = [...new Set([...(v.genres || []), ...section])].slice(0, 6);
+      const cast = castOf(page.html);
+      if (cast.length) v.people = [...new Set([...(v.people || []), ...cast])].slice(0, 10);
+      if (!v.creator && v.people?.length) v.creator = v.people[0];
+      const said = await captionsOf(page.html, page.finalUrl);
+      v.text = (said || mainText(page.html)).slice(0, 4000) || undefined;
     } catch { /* keep what the list showed */ }
   });
 }
@@ -625,63 +902,112 @@ export type ScanResult = ScrapeResult & { pages?: string[]; via?: string[] };
 
 /**
  * Scan a page (and the pages after it) for every video; returns them as a list to choose from (nothing is saved).
- * Order of attempts: the page itself → following "Next" pages → the site's video sitemap → a real browser.
+ * It keeps trying different ways until it has real videos:
+ *   the page itself (several browser identities) → its "Next" pages → its RSS/Atom feeds → a real browser
+ *   (for pages built with JavaScript) → the site's video sitemap → the site's video/listing pages →
+ *   the site's own search, with words from the link → finally the page itself as one item.
+ * It only comes back empty when the site can't be reached at all.
  */
 export async function scanUrl(input: string, opts: ScanOptions = {}): Promise<ScanResult> {
   const url = input.trim();
   const maxPages = Math.max(1, Math.min(20, opts.pages ?? 1));
-  const deadline = Date.now() + 100_000;
+  const deadline = Date.now() + 110_000;
   const via = new Set<string>();
   try {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^https?:\/\//i.test(url)) throw new Error('Only http and https links can be fetched');
     const start = /^https?:\/\//i.test(url) ? url : `https://${url}`;
     new URL(start);
     const all = new Map<string, ScrapedVideo>();
-    const add = (list: ScrapedVideo[]) => { let n = 0; for (const v of list) { const k = noHash(v.link).replace(/\/$/, ''); if (!all.has(k)) { all.set(k, v); n++; } } return n; };
+    const add = (list: ScrapedVideo[], how: string) => {
+      let n = 0;
+      for (const v of list) {
+        if (!v.link) continue;
+        const k = noHash(v.link).replace(/\/$/, '');
+        const had = all.get(k);
+        if (!had) { all.set(k, v); n++; }
+        else if (had.maybe && !v.maybe) { all.set(k, { ...had, ...v, title: had.title || v.title }); }
+      }
+      if (n) via.add(how);
+      return n;
+    };
+    const real = () => [...all.values()].filter((v) => !v.maybe).length;
+    const enough = () => real() >= 3;
     const pages: string[] = [];
+    let first: { finalUrl: string; html: string } | null = null;
+    // 1. The page and its "Next" pages
     let next = start;
-    let firstHtml = '';
-    let firstError: any = null;
     while (next && pages.length < maxPages && Date.now() < deadline) {
       let page: { finalUrl: string; html: string };
-      try { page = await fetchPage(next, { browserLike: true }); } catch (e) { if (!pages.length) firstError = e; break; }
+      try { page = pages.length ? await fetchPage(next, { browserLike: true }) : await fetchPageAny(next); } catch (e) { if (!pages.length) throw e; break; }
       if (pages.includes(page.finalUrl)) break;
       pages.push(page.finalUrl);
-      if (!firstHtml) firstHtml = page.html;
-      const added = add(scanPage(page.html, page.finalUrl));
-      if (added) via.add('page');
-      if (pages.length > 1 && !added) break; // the "next" page showed nothing new
+      first ||= page;
+      const added = add(scanPage(page.html, page.finalUrl), 'page');
+      if (pages.length > 1 && !added) break;
       next = nextPageOf(page.html, page.finalUrl);
-      if (next && pages.length < maxPages) await new Promise((r) => setTimeout(r, 250)); // be polite
+      if (next && pages.length < maxPages) await new Promise((r) => setTimeout(r, 250));
     }
-    // Few or none: try a real browser (pages built with JavaScript), then the site's video sitemap.
-    const real = () => [...all.values()].filter((v) => !v.maybe).length;
-    if (firstError) throw firstError; // the link itself didn't open
-    if (real() < 2 && opts.browser !== false && Date.now() < deadline) {
-      const r = await renderInBrowser(pages[0] || start);
-      if (r && add(scanPage(r.html, r.finalUrl))) via.add('browser');
+    const base = first?.finalUrl || start;
+    const html = first?.html || '';
+    // 2. The page may be a single video
+    if (real() < 1) {
+      const single = extractVideos(html, base).videos.filter((v) => v.thumbnail || v.duration);
+      if (single.length && (readJsonLd(html).length || /video/i.test(readMeta(html).first('og:type', 'og:video', 'twitter:player')))) add(single, 'page');
     }
-    if (real() < 2 && Date.now() < deadline) {
-      if (add(await fromSitemaps(pages[0] || start).catch(() => []))) via.add('sitemap');
+    // 3. Feeds
+    if (!enough() && Date.now() < deadline) add(await fromFeeds(html, base).catch(() => []), 'feed');
+    // 4. A real browser, for pages built with JavaScript
+    if (!enough() && opts.browser !== false && Date.now() < deadline) {
+      const r = await renderInBrowser(base);
+      if (r) add(scanPage(r.html, r.finalUrl), 'browser');
     }
-    // The page itself may be a single video: use the normal reader.
-    if (all.size <= 1) {
+    // 5. The site's video sitemap
+    if (!enough() && Date.now() < deadline) add(await fromSitemaps(base).catch(() => []), 'sitemap');
+    // 6. The site's video and listing pages (Videos, Latest, a category…)
+    if (!enough() && Date.now() < deadline) {
+      for (const u of listingLinks(html, base, 6)) {
+        if (enough() || Date.now() > deadline - 30_000) break;
+        try { const pg = await fetchPage(u, { browserLike: true }); add(scanPage(pg.html, pg.finalUrl), 'site pages'); } catch { /* next */ }
+      }
+    }
+    // 7. The site's own search, with words from the link and title
+    if (!enough() && html && Date.now() < deadline) {
+      for (const u of siteSearchUrls(html, base, searchTerms(base, html))) {
+        if (enough() || Date.now() > deadline - 30_000) break;
+        try { const pg = await fetchPage(u, { browserLike: true }); add(scanPage(pg.html, pg.finalUrl), 'site search'); } catch { /* next */ }
+      }
+    }
+    // 8. Known video sites (YouTube, Vimeo…) answer oEmbed even when their page can't be read
+    if (!all.size) {
       const single = await scrapeUrl(start);
-      if (single.ok && add(single.videos)) via.add('page');
+      // A page that only has a title and picture may not be a video: let the person decide.
+      if (single.ok) add(single.videos.map((v) => ({ ...v, maybe: !knownVideo(v.link) && !v.duration && single.source !== 'json-ld' })), single.source === 'oembed' ? 'oembed' : 'page');
+    }
+    // 9. Last resort: the page itself, so a working link always gives something to check
+    if (!all.size && first) {
+      const v = extractVideos(html, base).videos[0] || { title: readMeta(html).title, link: base };
+      if (v.title) add([{ ...v, link: base, maybe: true }], 'page');
     }
     let videos = [...all.values()];
-    if (!videos.length) {
-      if (firstError) throw firstError;
-      return { url, ok: false, error: firstHtml ? "No videos found on that page. If the site needs a login or builds its pages with JavaScript, try a link to one video's page." : 'No videos found on that page' };
-    }
+    if (!videos.length) return { url, ok: false, error: 'The page opened, but it has no videos, links or title to read. If it needs a login, try a link to one video instead.' };
     videos = videos.slice(0, 500);
     if (opts.details !== false) await openEach(videos, 60, deadline - 10_000);
     videos = await enrich(videos);
-    for (const v of videos) if (!v.title) v.title = decodeURIComponent(v.link.split(/[?#]/)[0].split('/').filter(Boolean).pop() || 'Video').replace(/[-_]+/g, ' ').replace(/\.(mp4|webm|m3u8|mov)$/i, '').replace(/^\d+\s+/, '');
-    // Real videos first, "maybe" items after.
-    videos.sort((a, b) => Number(!!a.maybe) - Number(!!b.maybe));
+    await bestThumbs(videos);
+    for (const v of videos) {
+      if (!v.title) v.title = decodeURIComponent(v.link.split(/[?#]/)[0].split('/').filter(Boolean).pop() || 'Video').replace(/[-_]+/g, ' ').replace(/\.(mp4|webm|m3u8|mov|html?|php)$/i, '').replace(/^\d+\s+/, '');
+      v.title = v.title.replace(/\s+[-|–—]\s+[^-|–—]{2,40}$/, (m) => (v.title.length > 30 ? '' : m)).trim(); // drop " | Site name"
+    }
+    // Real videos first, then "maybe" items; within each, the ones with the most details first.
+    const richness = (v: ScrapedVideo) => Number(!!v.thumbnail) + Number(!!v.duration) + Number(!!v.description) + Number(!!v.tags?.length);
+    videos.sort((a, b) => Number(!!a.maybe) - Number(!!b.maybe) || richness(b) - richness(a));
     return { url, ok: true, source: 'html', videos, pages, via: [...via] };
   } catch (e: any) {
-    const msg = e?.name === 'TimeoutError' ? 'The website took too long to answer' : e?.code === 'ERR_INVALID_URL' ? "That isn't a valid web address" : e?.message || 'Could not fetch that page';
+    const dead = isDeadError(e);
+    const msg = e?.name === 'TimeoutError' ? 'The website took too long to answer (tried several ways)'
+      : e?.code === 'ERR_INVALID_URL' ? "That isn't a valid web address"
+      : dead ? `${e?.message || 'Could not reach that website'}. The link looks dead.`
+      : `${e?.message || 'Could not fetch that page'} (tried as a browser, a phone and without www)`;
     return { url, ok: false, error: msg };
   }
 }
@@ -698,7 +1024,7 @@ export async function scrapeUrl(input: string): Promise<ScrapeResult> {
     // so a failed page read is not the end: their oEmbed service may still answer.
     let page: { finalUrl: string; html: string } | null = null;
     let pageError: any = null;
-    try { page = await fetchPage(start); } catch (e) { pageError = e; }
+    try { page = await fetchPageAny(start); } catch (e) { pageError = e; }
     const found = page ? extractVideos(page.html, page.finalUrl) : { source: 'html' as const, videos: [] as ScrapedVideo[] };
     let source: 'json-ld' | 'opengraph' | 'html' | 'oembed' = found.source;
     let videos = found.videos;
@@ -718,7 +1044,9 @@ export async function scrapeUrl(input: string): Promise<ScrapeResult> {
       if (pageError) throw pageError;
       return { url, ok: false, error: 'No video details found on that page' };
     }
-    return { url, ok: true, source, videos: videos.slice(0, 200) };
+    videos = videos.slice(0, 200);
+    await bestThumbs(videos, 10);
+    return { url, ok: true, source, videos };
   } catch (e: any) {
     const msg =
       e?.name === 'TimeoutError' ? 'The website took too long to answer'

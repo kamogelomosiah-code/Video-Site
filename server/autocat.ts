@@ -99,26 +99,38 @@ async function getModel(): Promise<Model> {
   return model.m;
 }
 
+/** What we know about a video. people, genres and text come from its page when it was scraped. */
+export interface VideoText {
+  title?: string; tags?: string[]; description?: string; creatorName?: string;
+  /** Actors, performers or artists named on the video's page. */
+  people?: string[];
+  /** The source site's own category, genre, section or breadcrumb for the video. */
+  genres?: string[];
+  /** Captions / transcript, or the page's main text. */
+  text?: string;
+}
+
 export interface CategoryGuess { slug: string; name: string; confidence: number; reasons: string[] }
 export interface CategoryRanking { guess: CategoryGuess | null; candidates: Array<{ slug: string; name: string }> }
 
 /** The best category (or null when unsure) plus the likeliest few, so a person can choose quickly. */
-export async function rankCategories(v: { title?: string; tags?: string[]; description?: string; creatorName?: string }): Promise<CategoryRanking> {
+export async function rankCategories(v: VideoText): Promise<CategoryRanking> {
   const box: { scores?: Array<{ slug: string; name: string; score: number }> } = {};
   const guess = await guessCategory(v, box);
   return { guess, candidates: (box.scores || []).filter((c) => c.score > 0).slice(0, 3).map(({ slug, name }) => ({ slug, name })) };
 }
 
 /** The best category for a video, or null when no category clearly wins. */
-export async function guessCategory(v: { title?: string; tags?: string[]; description?: string; creatorName?: string }, box?: { scores?: Array<{ slug: string; name: string; score: number }> }): Promise<CategoryGuess | null> {
+export async function guessCategory(v: VideoText, box?: { scores?: Array<{ slug: string; name: string; score: number }> }): Promise<CategoryGuess | null> {
   const m = await getModel();
   if (!m.cats.length) return null;
   const title = foldText(String(v.title || ''));
   const tags = (v.tags || []).map((t) => foldText(String(t)));
-  const desc = foldText(String(v.description || '')).slice(0, 1500);
+  const desc = foldText(`${v.description || ''} ${String(v.text || '').slice(0, 3000)}`).slice(0, 4000);
+  const genres = (v.genres || []).map((g) => foldText(String(g))).filter(Boolean);
   const strong = `${title} ${tags.join(' ')}`;
   const ws = words(strong);
-  const ppl = peopleOf(v);
+  const ppl = [...new Set([...peopleOf(v), ...(v.people || []).map((x) => foldText(String(x)).replace(/\s+/g, ' ').trim()).filter((x) => x.length > 1)])];
   // Anyone the site already knows (from earlier videos) named anywhere in the title, tags or description.
   const toks = foldText(`${v.title || ''} | ${(v.tags || []).join(' | ')} | ${String(v.description || '').slice(0, 600)}`).split(/[^a-z0-9']+/).filter(Boolean);
   for (let n = 3; n >= 1; n--) for (let i = 0; i + n <= toks.length; i++) {
@@ -129,11 +141,19 @@ export async function guessCategory(v: { title?: string; tags?: string[]; descri
   const scores = m.cats.map((c) => {
     let score = 0;
     const reasons: string[] = [];
-    // 1. Keywords (title and tags count most; description a little).
+    // 0. The source site's own label: the strongest signal when it names this category.
+    const own = [foldText(c.name), c.slug.replace(/-/g, ' ')];
+    for (const g of genres) {
+      if (own.some((o) => g === o || phraseIn(g, o) || phraseIn(o, g))) { score += 8; reasons.unshift(`labelled “${g}” on its site`); break; }
+      if (c.keywords.some((k) => phraseIn(g, k))) { score += 4; reasons.push(`site label “${g}”`); break; }
+    }
+    // 1. Keywords (title and tags count most; captions, description and page text a little, capped).
+    let textHits = 0;
     for (const k of c.keywords) {
       if (phraseIn(strong, k)) { score += 3; if (reasons.length < 3) reasons.push(`“${k}”`); }
-      else if (desc && phraseIn(desc, k)) score += 0.75;
+      else if (desc && phraseIn(desc, k)) textHits++;
     }
+    if (textHits) { score += Math.min(4, textHits * 0.75); if (textHits >= 3) reasons.push('words in its description/captions'); }
     // 2. Learned words (how typical these words are for this category versus the others).
     const lw = m.learned.get(c.slug);
     const total = m.totals.get(c.slug) || 0;
@@ -145,6 +165,14 @@ export async function guessCategory(v: { title?: string; tags?: string[]; descri
         let elsewhere = 0, n = 0;
         for (const [slug, other] of m.learned) if (slug !== c.slug) { elsewhere += (other.get(w) || 0) / (m.totals.get(slug) || 1); n++; }
         s += Math.log((here + 1e-3) / ((n ? elsewhere / n : 0) + 1e-3));
+      }
+      if (desc) {
+        let d = 0;
+        for (const w of new Set(words(desc).slice(0, 400))) {
+          const here = (lw.get(w) || 0) / total;
+          if (here) d += Math.log((here + 1e-3) / 2e-3);
+        }
+        s += Math.min(3, d * 0.05);
       }
       if (s > 0) { score += Math.min(6, s * 0.6); if (s > 2) reasons.push('similar videos'); }
     }

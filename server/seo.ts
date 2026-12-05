@@ -101,7 +101,7 @@ async function homePage(req: Request, s: SiteSettings, origin: string): Promise<
     hot.length ? `– trending now: ${hot.join(' · ')}` : '',
   ].filter(Boolean).join(' ');
   const description = summary([s.metaDescription || s.heroSubtext, live && `${live}.`].filter(Boolean).join(' '));
-  const logo = `${origin}/peach-svgrepo-com.svg`;
+  const logo = `${origin}/site-icon`;
   return {
     status: 200,
     title,
@@ -216,7 +216,7 @@ async function videoPage(req: Request, id: string, s: SiteSettings, origin: stri
     embedUrl: embed,
     keywords: tags.length ? tags.join(', ') : undefined,
     genre: catName || undefined,
-    publisher: { '@type': 'Organization', name: s.siteName, url: `${origin}/`, logo: { '@type': 'ImageObject', url: `${origin}/peach-svgrepo-com.svg` } },
+    publisher: { '@type': 'Organization', name: s.siteName, url: `${origin}/`, logo: { '@type': 'ImageObject', url: `${origin}/site-icon` } },
     isFamilyFriendly: s.ageGateEnabled ? false : undefined,
     creator: m.creatorName ? { '@type': 'Person', name: m.creatorName } : undefined,
     interactionStatistic: [
@@ -275,7 +275,7 @@ async function pageFor(req: Request): Promise<Page> {
   if (p === '/me' || p.startsWith('/me/')) {
     // Kamo's projects: a proper title and a crawlable summary of who and what.
     const me = await getProfile();
-    const sub = p === '/me/drive' ? 'Files' : p === '/me/ask' ? 'Ask' : p.startsWith('/me/p/') ? decodeURIComponent(p.slice(6)).replace(/[-_]+/g, ' ') : '';
+    const sub = p === '/me/drive' ? 'Files' : p === '/me/api' ? 'API' : p === '/me/track' ? 'Tracker' : p.startsWith('/me/p/') ? decodeURIComponent(p.slice(6)).replace(/[-_]+/g, ' ') : '';
     const title = `${sub ? `${sub} – ` : ''}${me.name} · Projects`;
     const description = summary(`${me.name}, ${me.profession}. ${me.overview}`);
     return {
@@ -516,6 +516,6 @@ export async function manifestHandler(_req: Request, res: Response) {
   res.type('application/manifest+json').send(JSON.stringify({
     name: s.siteName, short_name: s.siteName, start_url: '/', display: 'standalone',
     background_color: '#09090b', theme_color: '#09090b', description: s.metaDescription || s.heroSubtext,
-    icons: [{ src: '/peach-svgrepo-com.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+    icons: [{ src: '/site-icon', sizes: 'any', purpose: 'any' }],
   }));
 }

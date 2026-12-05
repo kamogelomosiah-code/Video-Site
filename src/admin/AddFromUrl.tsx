@@ -1,17 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Globe, Plus } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ExternalLink, Globe, Loader2, Plus, Search, Sparkles, Tag, User as UserIcon } from 'lucide-react';
 import type { Category } from '../../shared/types';
 import { normalizeVideo } from '../../shared/video';
 import { api } from '../lib/api';
 import { usePageTitle } from '../lib/settings';
 import { useFetch } from '../lib/utils';
 import { Thumb } from '../components/Media';
-import { Alert, Button, Field, Input, Select, Textarea, useToast } from '../components/ui';
+import { Alert, Button, Input, Select, Textarea, Toggle, cx, useToast } from '../components/ui';
 
-interface Scraped { title: string; link: string; thumbnail?: string; description?: string; duration?: number | string; tags?: string[]; creator?: string; exists?: boolean; suggested?: Suggestion | null; candidates?: { slug: string; name: string }[]; maybe?: boolean }
+interface Scraped { title: string; link: string; thumbnail?: string; description?: string; duration?: number | string; tags?: string[]; creator?: string; exists?: boolean; suggested?: Suggestion | null; candidates?: { slug: string; name: string }[]; maybe?: boolean; people?: string[]; genres?: string[]; text?: string }
 type Suggestion = { slug: string; name: string; confidence: number; reasons: string[] };
-type Result = { url: string; ok: true; source: string; videos: Scraped[] } | { url: string; ok: false; error: string };
+type Result = { url: string; ok: true; source: string; videos: Scraped[]; via?: string[]; pages?: string[] } | { url: string; ok: false; error: string };
 type Row = Scraped & { key: string; selected: boolean; category: string; from: string };
 
 const host = (u: string) => {
@@ -42,6 +42,15 @@ export default function AddFromUrl() {
   const [onlyUnsorted, setOnlyUnsorted] = useState(false);
   const [filter, setFilter] = useState('');
   const [done, setDone] = useState<{ created: number; skipped: number; failed: number } | null>(null);
+  const [via, setVia] = useState<string[]>([]);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!busy) return;
+    const t0 = Date.now();
+    setElapsed(0);
+    const id = setInterval(() => setElapsed(Math.round((Date.now() - t0) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [busy]);
 
   const urls = useMemo(() => [...new Set(text.split(/[\s,]+/).map((u) => u.trim()).filter(Boolean))], [text]);
 
@@ -72,6 +81,7 @@ export default function AddFromUrl() {
       }
       setRows(found);
       setErrors(bad);
+      setVia([...new Set(results.flatMap((r) => (r.ok ? r.via || [] : [])))]);
       if (!found.length && !bad.length) setError('Nothing found.');
     } catch (x: any) {
       setError(x.message);
@@ -96,7 +106,11 @@ export default function AddFromUrl() {
     setSaving(true);
     setError('');
     try {
-      const items = checked.filter((r) => !problems.get(r.key)).map(({ key, selected, from, exists, suggested, candidates, maybe, ...v }) => v);
+      // People and the source site's own labels are kept as tags: they make search and later auto-categorising better.
+      const items = checked.filter((r) => !problems.get(r.key)).map(({ key, selected, from, exists, suggested, candidates, maybe, people, genres, text, ...v }) => ({
+        ...v,
+        tags: [...new Set([...(v.tags || []), ...(genres || []), ...(people || [])].map((t) => t.trim()).filter(Boolean))].slice(0, 30),
+      }));
       const r = await api.post<{ created: number; skipped: number; failedCount: number }>('/admin/videos/import', { items, mode: 'skip', createCategories: false, batchStart: Date.now() });
       setDone({ created: r.created, skipped: r.skipped, failed: r.failedCount });
       toast(`Added ${r.created} video${r.created === 1 ? '' : 's'}${r.skipped ? ` · ${r.skipped} already on the site` : ''}`);
@@ -108,38 +122,52 @@ export default function AddFromUrl() {
     }
   };
 
+  const stepNow = Math.min(7, Math.floor(elapsed / 6));
+  const STEPS = ['the page', 'its next pages', 'feeds', 'a real browser', 'the video sitemap', 'the site’s video pages', 'the site’s search', 'each video’s page'];
+  const catOptions = (categories || []).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>);
+
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-5xl space-y-5 pb-24">
       <Link to="/admin/videos" className="inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-white"><ArrowLeft className="h-4 w-4" /> Back to videos</Link>
       <div>
         <h1 className="text-2xl font-bold">Add from URL</h1>
-        <p className="text-sm text-zinc-400">
-          Paste links to video pages. We read the title, thumbnail, description and length that each page publishes for link previews,
-          so you can check them before adding. Pages that list several videos give you one row per video.
+        <p className="mt-1 max-w-3xl text-sm text-zinc-400">
+          Paste a link to one video, or to a page that lists many. We look through the page and the rest of the site in several ways until we find the videos,
+          read their details, pick a category, and let you check everything before anything is added.
         </p>
       </div>
 
-      <section className="space-y-3 rounded-xl border border-zinc-900 bg-zinc-950 p-5">
-        <Field label="Links (one per line, up to 25)">
-          <Textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder={'https://www.example.com/watch/123\nhttps://www.example.com/videos/page-2'} className="font-mono text-xs" spellCheck={false} />
-        </Field>
-        <label className="flex items-start gap-2 text-sm text-zinc-300">
-          <input type="checkbox" className="mt-1 accent-amber-500" checked={scan} onChange={(e) => setScan(e.target.checked)} data-testid="scan-mode" />
-          <span>Scan the whole page for every video on it <span className="block text-xs text-zinc-500">Finds embedded players (YouTube, Vimeo, Dailymotion…), links to videos, video files and video cards on the page, then lists them so you can pick.</span></span>
+      <section className="space-y-4 rounded-2xl border border-zinc-900 bg-zinc-950 p-4 sm:p-6">
+        <label className="block space-y-1.5">
+          <span className="block text-sm font-medium text-zinc-300">Links <span className="font-normal text-zinc-500">· one per line</span></span>
+          <Textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={'https://www.example.com/watch/123\nhttps://www.example.com/videos'} className="font-mono text-xs sm:text-sm" spellCheck={false} />
         </label>
+        <div className="grid gap-3 lg:grid-cols-2">
+          <span data-testid="scan-mode-wrap"><Toggle label="Find every video on the page" hint="For list pages: follows Next pages, feeds, sitemaps and the site’s own search. Off: read each link as one video." checked={scan} onChange={setScan} /></span>
+          {scan && <Toggle label="Open each video’s page" hint="Reads tags, people, captions and the full-size picture. Better categories; a little slower." checked={details} onChange={setDetails} />}
+        </div>
         {scan && (
-          <div className="flex flex-wrap items-center gap-4 pl-6 text-sm text-zinc-300">
-            <label className="flex items-center gap-2">Follow “Next” pages:
-              <Select value={String(pages)} onChange={(e) => setPages(Number(e.target.value))} className="w-24 py-1" data-testid="scan-pages">
-                {[1, 2, 3, 5, 10, 20].map((n) => <option key={n} value={n}>{n === 1 ? 'this page' : `${n} pages`}</option>)}
-              </Select>
-            </label>
-            <label className="flex items-center gap-2"><input type="checkbox" className="accent-amber-500" checked={details} onChange={(e) => setDetails(e.target.checked)} /> Open each video's page for tags, people and description (better categories, slower)</label>
+          <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-300">
+            <span className="text-zinc-400">“Next” pages to follow</span>
+            <div className="inline-flex flex-wrap rounded-full border border-zinc-800 bg-zinc-900/70 p-1" role="radiogroup" aria-label="Pages to follow" data-testid="scan-pages">
+              {[1, 3, 5, 10, 20].map((n) => (
+                <button key={n} type="button" role="radio" aria-checked={pages === n} onClick={() => setPages(n)} className={cx('h-8 rounded-full px-3 text-xs font-medium transition-colors', pages === n ? 'bg-brand-500 text-[var(--on-accent)]' : 'text-zinc-400 hover:text-white')}>
+                  {n === 1 ? 'Just this one' : n}
+                </button>
+              ))}
+            </div>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button onClick={fetchAll} loading={busy} disabled={!urls.length} data-testid="fetch-urls"><Globe className="h-4 w-4" /> {scan ? 'Find videos' : 'Fetch details'}{urls.length ? ` (${Math.min(urls.length, scan ? 10 : 25)})` : ''}</Button>
+        <div className="flex flex-col gap-3 border-t border-zinc-900 pt-4 sm:flex-row sm:items-center">
+          <Button onClick={fetchAll} loading={busy} disabled={!urls.length} data-testid="fetch-urls" className="w-full sm:w-auto">
+            {!busy && <Search className="h-4 w-4" />} {busy ? 'Searching…' : scan ? 'Find videos' : 'Read details'}{urls.length > 1 ? ` (${Math.min(urls.length, scan ? 10 : 25)} links)` : ''}
+          </Button>
           {urls.length > (scan ? 10 : 25) && <span className="text-xs text-amber-300">Only the first {scan ? 10 : 25} links are read.</span>}
+          {busy && scan && (
+            <span className="flex items-center gap-2 text-xs text-zinc-400" role="status" data-testid="scan-progress">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Checking {STEPS[stepNow]}… {elapsed}s <span className="hidden text-zinc-600 sm:inline">(big sites can take up to 2 minutes)</span>
+            </span>
+          )}
         </div>
         {error && <Alert>{error}</Alert>}
         {errors.length > 0 && (
@@ -153,66 +181,85 @@ export default function AddFromUrl() {
       </section>
 
       {rows.length > 0 && (
-        <section className="space-y-4 rounded-xl border border-zinc-900 bg-zinc-950 p-5">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="space-y-2">
-              <h2 className="font-semibold" data-testid="found-count">Found {rows.length} video{rows.length === 1 ? '' : 's'}</h2>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <button type="button" className="rounded border border-zinc-800 px-2 py-1 hover:bg-zinc-900" onClick={() => selectShown(true)} data-testid="select-all">Select all</button>
-                <button type="button" className="rounded border border-zinc-800 px-2 py-1 hover:bg-zinc-900" onClick={() => selectShown(false)} data-testid="select-none">Select none</button>
-                <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter…" className="w-44 py-1 text-xs" aria-label="Filter found videos" />
-                <label className="flex items-center gap-1.5 text-zinc-400"><input type="checkbox" className="accent-amber-500" checked={onlyUnsorted} onChange={(e) => setOnlyUnsorted(e.target.checked)} data-testid="only-unsorted" /> Needs a category ({rows.filter((r) => !r.category).length})</label>
-              </div>
+        <section className="overflow-hidden rounded-2xl border border-zinc-900 bg-zinc-950">
+          <div className="space-y-3 border-b border-zinc-900 p-4 sm:p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-lg font-semibold" data-testid="found-count">Found {rows.length} video{rows.length === 1 ? '' : 's'}</h2>
+              {via.length > 0 && <p className="text-xs text-zinc-500">Found using: {via.join(', ')}</p>}
             </div>
-            <Field label="Category for all selected" className="w-56">
-              <Select value="" onChange={(e) => setRows((rs) => rs.map((r) => (r.selected ? { ...r, category: e.target.value === '__none' ? '' : e.target.value } : r)))}>
-                <option value="">Choose…</option>
+            <div className="flex flex-col gap-2 md:flex-row md:items-center">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter found videos…" className="pl-9" aria-label="Filter found videos" />
+              </div>
+              <Select value="" onChange={(e) => setRows((rs) => rs.map((r) => (r.selected ? { ...r, category: e.target.value === '__none' ? '' : e.target.value } : r)))} className="md:w-56" aria-label="Category for all selected">
+                <option value="">Set category for selected…</option>
                 <option value="__none">No category</option>
-                {(categories || []).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+                {catOptions}
               </Select>
-            </Field>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button type="button" className="rounded-full border border-zinc-800 px-3 py-1.5 hover:bg-zinc-900" onClick={() => selectShown(true)} data-testid="select-all">Select all</button>
+              <button type="button" className="rounded-full border border-zinc-800 px-3 py-1.5 hover:bg-zinc-900" onClick={() => selectShown(false)} data-testid="select-none">Select none</button>
+              <label className="flex items-center gap-1.5 rounded-full border border-zinc-800 px-3 py-1.5 text-zinc-400"><input type="checkbox" className="accent-brand-500" checked={onlyUnsorted} onChange={(e) => setOnlyUnsorted(e.target.checked)} data-testid="only-unsorted" /> Needs a category ({rows.filter((r) => !r.category).length})</label>
+            </div>
           </div>
-          {!shown.length && <p className="text-sm text-zinc-500">No found videos match “{filter}”.</p>}
+          {!shown.length && <p className="p-5 text-sm text-zinc-500">No found videos match “{filter}”.</p>}
           <ul className="divide-y divide-zinc-900" data-testid="scraped-rows">
             {shown.map((r) => (
-              <li key={r.key} className="flex gap-3 py-3">
-                <input type="checkbox" className="mt-3 accent-amber-500" disabled={r.exists} checked={r.selected} onChange={(e) => update(r.key, { selected: e.target.checked })} aria-label={`Include ${r.title}`} />
-                <Thumb src={r.thumbnail} alt="" className="h-16 w-28 shrink-0 rounded-md" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <Input value={r.title} onChange={(e) => update(r.key, { title: e.target.value })} aria-label="Title" />
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-                    <a href={r.link} target="_blank" rel="noopener noreferrer" className="hover:text-zinc-300">{host(r.link)}</a>
-                    {r.duration ? <span>· {fmt(r.duration)}</span> : null}
-                    {r.creator && <span>· {r.creator}</span>}
-                    {r.maybe && <span className="rounded bg-zinc-800 px-1.5 text-zinc-400" title="Found in a grid of similar links; it may not be a video">maybe not a video</span>}
+              <li key={r.key} className={cx('grid grid-cols-[auto_1fr] gap-3 p-4 transition-colors sm:grid-cols-[auto_auto_1fr] sm:p-5', r.selected ? 'bg-brand-500/[.04]' : '')}>
+                <input type="checkbox" className="mt-2 h-4 w-4 accent-brand-500" disabled={r.exists} checked={r.selected} onChange={(e) => update(r.key, { selected: e.target.checked })} aria-label={`Include ${r.title}`} />
+                <a href={r.link} target="_blank" rel="noopener noreferrer" className="relative col-start-2 block sm:col-start-auto" title="Open the original">
+                  <Thumb src={r.thumbnail} alt="" className="aspect-video w-full rounded-xl sm:h-24 sm:w-40" />
+                  {r.duration ? <span className="on-media absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 text-[11px] font-medium">{fmt(r.duration)}</span> : null}
+                </a>
+                <div className="col-start-2 min-w-0 space-y-2 sm:col-start-auto">
+                  <Input value={r.title} onChange={(e) => update(r.key, { title: e.target.value })} aria-label="Title" className="font-medium" />
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500">
+                    <a href={r.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-zinc-300">{host(r.link)} <ExternalLink className="h-3 w-3" /></a>
+                    <span>· {(() => { try { return new URL(r.link).hostname.replace(/^(www|m|mobile)\./, ''); } catch { return ''; } })()}</span>
+                    {r.exists && <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-zinc-300">Already on the site</span>}
+                    {r.maybe && <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-zinc-400" title="Found in a grid of similar links; it may not be a video">Maybe not a video</span>}
+                  </div>
+                  {(r.people?.length || r.genres?.length) ? (
+                    <div className="flex flex-wrap gap-1.5 text-[11px]" data-testid="found-meta">
+                      {r.genres?.slice(0, 3).map((g) => <span key={g} className="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-2 py-0.5 text-zinc-300"><Tag className="h-3 w-3" />{g}</span>)}
+                      {r.people?.slice(0, 4).map((x) => <span key={x} className="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-2 py-0.5 text-zinc-300"><UserIcon className="h-3 w-3" />{x}</span>)}
+                    </div>
+                  ) : null}
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <Select value={r.category} onChange={(e) => update(r.key, { category: e.target.value })} className="py-2 text-sm sm:w-52" aria-label="Category">
+                      <option value="">No category</option>
+                      {catOptions}
+                    </Select>
+                    {r.suggested && r.category === r.suggested.slug && (
+                      <span className="inline-flex items-center gap-1 text-xs text-brand-300" title={r.suggested.reasons.join(', ')} data-testid="auto-cat"><Sparkles className="h-3.5 w-3.5" /> Picked automatically{r.suggested.reasons[0] ? `: ${r.suggested.reasons[0]}` : ''}</span>
+                    )}
                     {!r.category && !r.exists && (
-                      <span className="flex flex-wrap items-center gap-1 text-amber-300" data-testid="not-sure">
-                        Not sure of the category, choose one{r.candidates?.length ? ':' : ''}
-                        {r.candidates?.map((c) => <button key={c.slug} type="button" className="rounded border border-amber-500/40 px-1.5 hover:bg-amber-500/10" onClick={() => update(r.key, { category: c.slug })}>{c.name}</button>)}
+                      <span className="flex flex-wrap items-center gap-1.5 text-xs text-amber-300" data-testid="not-sure">
+                        {r.candidates?.length ? 'Not sure. Maybe:' : 'Not sure of the category'}
+                        {r.candidates?.map((c) => <button key={c.slug} type="button" className="rounded-full border border-amber-500/40 px-2 py-0.5 hover:bg-amber-500/10" onClick={() => update(r.key, { category: c.slug })}>{c.name}</button>)}
                       </span>
                     )}
-                    {r.exists && <span className="rounded bg-zinc-800 px-1.5 text-zinc-300">Already on the site</span>}
-                    {r.suggested && r.category === r.suggested.slug && <span className="text-amber-300/80" title={`Picked automatically: ${r.suggested.reasons.join(', ')}`} data-testid="auto-cat">· auto</span>}
-                    <Select value={r.category} onChange={(e) => update(r.key, { category: e.target.value })} className="ml-auto w-44 py-1 text-xs" aria-label="Category">
-                      <option value="">No category</option>
-                      {(categories || []).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
-                    </Select>
                   </div>
                   {problems.get(r.key) && <p className="text-xs text-red-300">{problems.get(r.key)}</p>}
                 </div>
               </li>
             ))}
           </ul>
-          <div className="flex flex-wrap items-center gap-3 border-t border-zinc-900 pt-4">
-            <Button onClick={add} loading={saving} disabled={!checked.length} data-testid="add-scraped"><Plus className="h-4 w-4" /> Add {checked.length} video{checked.length === 1 ? '' : 's'}</Button>
-            <span className="text-xs text-zinc-500">Videos whose link is already on the site are skipped.</span>
-          </div>
         </section>
+      )}
+
+      {rows.length > 0 && (
+        <div className="sticky bottom-[calc(80px+env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-2xl border border-zinc-800 bg-zinc-950/95 p-3 shadow-2xl shadow-black/40 backdrop-blur sm:flex-row sm:items-center sm:justify-between md:bottom-4">
+          <span className="text-sm text-zinc-400">{checked.length} selected · videos already on the site are skipped</span>
+          <Button onClick={add} loading={saving} disabled={!checked.length} data-testid="add-scraped" className="w-full sm:w-auto"><Plus className="h-4 w-4" /> Add {checked.length} video{checked.length === 1 ? '' : 's'}</Button>
+        </div>
       )}
 
       {done && (
         <Alert kind="success">
-          Added {done.created}. {done.skipped > 0 && `${done.skipped} were already on the site. `}
+          <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" /> Added {done.created}.</span> {done.skipped > 0 && `${done.skipped} were already on the site. `}
           {done.failed > 0 && `${done.failed} had problems. `}
           <Link to="/admin/videos" className="underline">View videos</Link>
         </Alert>
