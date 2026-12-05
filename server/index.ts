@@ -180,7 +180,7 @@ async function main() {
   // The ad network's web-push service worker, served from the site's root (e.g. /abc123.js) as the network requires.
   app.get(/^\/[A-Za-z0-9_-]{1,60}\.js$/, async (req, res, next) => {
     const s = await getSettings();
-    if (!s.adServiceWorkerName || !s.adServiceWorkerCode || req.path !== `/${s.adServiceWorkerName}`) return next();
+    if (!s.adServiceWorkerOn || !s.adServiceWorkerName || !s.adServiceWorkerCode || req.path !== `/${s.adServiceWorkerName}`) return next();
     res.setHeader('Cache-Control', 'public, max-age=300');
     res.setHeader('Service-Worker-Allowed', '/');
     res.type('application/javascript').send(s.adServiceWorkerCode);

@@ -389,7 +389,7 @@ export function htmlHandler(template: (url: string) => Promise<string>) {
           const tpl = await template(req.originalUrl);
           const html = tpl
             .replace(/<!--seo-->[\s\S]*?<!--\/seo-->/, headTags(page, s, originOf(req)))
-            .replace('</head>', () => (s.adsEnabled && s.adNetworkCode && !/^\/(admin|me)(\/|$)/.test(req.path) ? `    ${adCodeHtml(s.adNetworkCode)}\n  </head>` : '</head>'))
+            .replace('</head>', () => (s.adsEnabled && s.adNetworkEnabled && s.adNetworkCode && !/^\/(admin|me)(\/|$)/.test(req.path) ? `    ${adCodeHtml(s.adNetworkCode)}\n  </head>` : '</head>'))
             .replace('<!--app-->', page.body ? `${STYLE}<div class="ssr">${page.body}</div>` : '');
           hit = { at: Date.now(), status: page.status, html };
         }

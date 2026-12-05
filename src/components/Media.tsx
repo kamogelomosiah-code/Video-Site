@@ -222,7 +222,7 @@ export function AdSlot({ slot, className, variant = 'banner' }: { slot: AdSlotId
           className="absolute inset-0 h-full w-full border-0"
         />,
       );
-    } else if (ad.type === 'network' && ad.bannerId && settings.adNetworkCode) {
+    } else if (ad.type === 'network' && ad.bannerId && settings.adNetworkCode && settings.adNetworkEnabled) {
       // The network's banner: its AD Code plus the banner div, inside a sandboxed frame so it renders
       // the same wherever (and whenever) the space appears in the app.
       body = box(

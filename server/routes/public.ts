@@ -216,8 +216,11 @@ publicRouter.get('/ads/:slot', async (req, res) => {
   );
   if (!ads.length) {
     // The network's own banner spaces show its banner by default (needs the AD Code).
-    const d: any = AD_SLOTS.find((x) => x.id === String(req.params.slot));
-    if (d?.defaultBannerId && settings.adNetworkCode) return res.json({ id: `default-${d.id}`, name: d.label, slot: d.id, type: 'network', bannerId: d.defaultBannerId, enabled: true });
+    const slot = String(req.params.slot);
+    const on = slot === 'banner_300x250' ? settings.adBanner250On : slot === 'banner_300x100' ? settings.adBanner100On : false;
+    const id = slot === 'banner_300x250' ? settings.adBanner250Id : settings.adBanner100Id;
+    const d = AD_SLOTS.find((x) => x.id === slot);
+    if (d && on && /^\d{3,12}$/.test(id) && settings.adNetworkEnabled && settings.adNetworkCode) return res.json({ id: `default-${d.id}`, name: d.label, slot: d.id, type: 'network', bannerId: id, enabled: true });
     return res.json(null);
   }
   const total = ads.reduce((s: number, a: any) => s + Math.max(1, a.weight || 1), 0);

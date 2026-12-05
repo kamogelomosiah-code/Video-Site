@@ -3,7 +3,7 @@ import { AD_SIZE_LIMITS, AD_SLOTS, adSlotSize, parseAdSizes, type AdSize, type A
 import { api } from '../lib/api';
 import { usePageTitle, useSettings } from '../lib/settings';
 import { Loader2, Plug, Plus, Sparkles } from 'lucide-react';
-import { Badge, Button, Field, Input, Textarea, useToast } from '../components/ui';
+import { Badge, Button, Field, Input, Textarea, Toggle, useToast } from '../components/ui';
 import { parseAdCode } from '../../shared/adcode';
 import ResourceAdmin from './ResourceAdmin';
 
@@ -121,14 +121,17 @@ function AdNetworkPanel() {
   const [code, setCode] = useState(settings.adNetworkCode);
   const [swName, setSwName] = useState(settings.adServiceWorkerName);
   const [swCode, setSwCode] = useState(settings.adServiceWorkerCode);
+  const keys = ['adNetworkEnabled', 'adServiceWorkerOn', 'adBanner250On', 'adBanner250Id', 'adBanner100On', 'adBanner100Id'] as const;
+  const [sw, setSw] = useState(() => Object.fromEntries(keys.map((k) => [k, settings[k]])) as Record<(typeof keys)[number], any>);
   const [busy, setBusy] = useState(false);
+  useEffect(() => { setSw(Object.fromEntries(keys.map((k) => [k, settings[k]])) as any); }, [settings.adNetworkEnabled, settings.adServiceWorkerOn, settings.adBanner250On, settings.adBanner250Id, settings.adBanner100On, settings.adBanner100Id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setCode(settings.adNetworkCode); setSwName(settings.adServiceWorkerName); setSwCode(settings.adServiceWorkerCode); }, [settings.adNetworkCode, settings.adServiceWorkerName, settings.adServiceWorkerCode]);
   const { scripts, problem } = parseAdCode(code);
-  const dirty = code !== settings.adNetworkCode || swName !== settings.adServiceWorkerName || swCode !== settings.adServiceWorkerCode;
+  const dirty = keys.some((k) => sw[k] !== settings[k]) || code !== settings.adNetworkCode || swName !== settings.adServiceWorkerName || swCode !== settings.adServiceWorkerCode;
   const save = async () => {
     setBusy(true);
     try {
-      await api.put('/admin/settings', { adNetworkCode: code, adServiceWorkerName: swName, adServiceWorkerCode: swCode });
+      await api.put('/admin/settings', { ...sw, adNetworkCode: code, adServiceWorkerName: swName, adServiceWorkerCode: swCode });
       await refresh();
       toast('Ad network saved');
     } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(false); }
@@ -149,6 +152,7 @@ function AdNetworkPanel() {
         Visitors only see ads while “Show ads” is on in Site settings.
       </p>
       <div className="mt-4 space-y-4">
+        <Toggle label="Use the AD Code on the site" hint="Off removes the script from every page (this also stops web-push and in-page ads)." checked={sw.adNetworkEnabled} onChange={(v) => setSw({ ...sw, adNetworkEnabled: v })} />
         <Field label="AD Code" hint="Exactly as the network gives it, e.g. <script async src=&quot;https://…/scripts.js&quot; data-admpid=&quot;…&quot;></script>">
           <Textarea rows={3} value={code} onChange={(e) => setCode(e.target.value)} placeholder='<script async src="https://…" data-…></script>' spellCheck={false} />
         </Field>
@@ -166,6 +170,18 @@ function AdNetworkPanel() {
         <Field label="Service worker contents">
           <Textarea rows={5} value={swCode} onChange={(e) => setSwCode(e.target.value)} spellCheck={false} placeholder="importScripts('https://…');" />
         </Field>
+        <Toggle label="Serve the service worker (web-push)" checked={sw.adServiceWorkerOn} onChange={(v) => setSw({ ...sw, adServiceWorkerOn: v })} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2 rounded-xl border border-zinc-900 p-3">
+            <Toggle label="Banner 300×250 space" hint="Video pages (after “Up next”) and the home page." checked={sw.adBanner250On} onChange={(v) => setSw({ ...sw, adBanner250On: v })} />
+            <Field label="Format ID"><Input value={sw.adBanner250Id} onChange={(e) => setSw({ ...sw, adBanner250Id: e.target.value })} inputMode="numeric" placeholder="2033006" /></Field>
+          </div>
+          <div className="space-y-2 rounded-xl border border-zinc-900 p-3">
+            <Toggle label="Banner 300×100 space" hint="Video pages, under the tags." checked={sw.adBanner100On} onChange={(v) => setSw({ ...sw, adBanner100On: v })} />
+            <Field label="Format ID"><Input value={sw.adBanner100Id} onChange={(e) => setSw({ ...sw, adBanner100Id: e.target.value })} inputMode="numeric" placeholder="2033007" /></Field>
+          </div>
+        </div>
+        <p className="text-xs text-zinc-500">These two spaces show the banner above unless you add your own ad to the space below. Want a banner somewhere else? Add an ad of type “Ad network banner” and choose its space.</p>
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={save} loading={busy} disabled={!dirty || !!(code.trim() && problem)} data-testid="save-ad-network">Save ad network</Button>
           {swName && swCode && !dirty && <a href={`/${swName.replace(/^\/+/, '')}`} target="_blank" rel="noopener noreferrer" className="text-sm text-brand-300 underline">Check the service worker file</a>}

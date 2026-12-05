@@ -379,6 +379,9 @@ adminRouter.put('/settings', async (req, res) => {
     const { problem } = parseAdCode(patch.adNetworkCode);
     if (problem) return res.status(400).json({ error: problem });
   }
+  for (const k of ['adBanner250Id', 'adBanner100Id']) {
+    if (k in patch) { patch[k] = String(patch[k]).trim(); if (!/^\d{3,12}$/.test(patch[k])) return res.status(400).json({ error: 'Banner Format IDs are numbers only, e.g. 2033006' }); }
+  }
   if ('adServiceWorkerName' in patch) {
     patch.adServiceWorkerName = String(patch.adServiceWorkerName || '').trim().replace(/^\/+/, '');
     const n = patch.adServiceWorkerName;
