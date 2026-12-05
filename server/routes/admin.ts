@@ -3,6 +3,7 @@ import { db, newId, storageMode } from '../db';
 import { config } from '../config';
 import { requireAdmin, hashPassword, publicUser, logActivity, isEmail } from '../auth';
 import { checkPassword } from '../../shared/password';
+import { parseAdCode, SW_NAME, SW_RESERVED } from '../../shared/adcode';
 import { AD_SLOTS, DEFAULT_SETTINGS, parseAdSizes, type AdminStats } from '../../shared/types';
 import { slugify } from '../../shared/video';
 import { cleanFocus } from '../../shared/image';
@@ -118,16 +119,18 @@ const RESOURCES: Resource[] = [
     label: 'ad',
     schema: {
       name: 'string', slot: 'string', type: 'string', enabled: 'boolean', imageUrl: 'url', imageFocus: 'focus', targetUrl: 'url',
-      htmlSnippet: 'text', adsenseSlotId: 'string', weight: 'number', startsAt: 'string', endsAt: 'string',
+      htmlSnippet: 'text', bannerId: 'string', adsenseSlotId: 'string', weight: 'number', startsAt: 'string', endsAt: 'string',
       feedUrl: 'url', feedPath: 'string', feedKeyHeader: 'string', feedKey: 'string',
     },
     defaults: () => ({ enabled: true, type: 'image', weight: 10, impressions: 0, clicks: 0 }),
     beforeSave: (doc) => {
       if (!doc.name) throw new Error('Name is required');
       if (!AD_SLOTS.some((s) => s.id === doc.slot)) throw new Error('Choose one of the ad spaces');
-      if (!['image', 'html', 'adsense', 'feed'].includes(doc.type)) throw new Error('Choose an ad type');
+      if (!['image', 'html', 'adsense', 'feed', 'network'].includes(doc.type)) throw new Error('Choose an ad type');
       if (doc.type === 'feed' && !doc.feedUrl) throw new Error('Add the address of the partner feed (https://…)');
       if (doc.feedKeyHeader && !/^[A-Za-z0-9-]{1,60}$/.test(doc.feedKeyHeader)) throw new Error('The key header name can only use letters, numbers and dashes');
+      if (doc.type === 'network' && !/^\d{3,12}$/.test(String(doc.bannerId || '').trim())) throw new Error('Enter the banner Format ID (numbers only, e.g. 2033006)');
+      if (doc.type === 'network') doc.bannerId = String(doc.bannerId).trim();
       if (doc.type === 'image' && !doc.imageUrl) throw new Error('Image ads need an image');
       if (doc.type === 'html' && !String(doc.htmlSnippet || '').trim()) throw new Error('Paste the HTML snippet for this ad');
       if (doc.type === 'adsense' && !doc.adsenseSlotId) throw new Error('Enter the AdSense slot ID');
@@ -371,6 +374,20 @@ adminRouter.put('/settings', async (req, res) => {
     const links = String(patch.socialLinks || '').split(/[\s,]+/).map((x) => x.trim()).filter((x) => /^https:\/\/[^\s<>"']+\.[^\s<>"']+$/i.test(x));
     patch.socialLinks = [...new Set(links)].slice(0, 12).join('\n');
   }
+  if ('adNetworkCode' in patch) {
+    patch.adNetworkCode = String(patch.adNetworkCode || '').trim();
+    const { problem } = parseAdCode(patch.adNetworkCode);
+    if (problem) return res.status(400).json({ error: problem });
+  }
+  for (const k of ['adBanner250Id', 'adBanner100Id']) {
+    if (k in patch) { patch[k] = String(patch[k]).trim(); if (!/^\d{3,12}$/.test(patch[k])) return res.status(400).json({ error: 'Banner Format IDs are numbers only, e.g. 2033006' }); }
+  }
+  if ('adServiceWorkerName' in patch) {
+    patch.adServiceWorkerName = String(patch.adServiceWorkerName || '').trim().replace(/^\/+/, '');
+    const n = patch.adServiceWorkerName;
+    if (n && (!SW_NAME.test(n) || SW_RESERVED.test(n))) return res.status(400).json({ error: 'The service worker file name must be letters, numbers, - or _ and end in .js (e.g. abc123.js)' });
+  }
+  if ('adServiceWorkerCode' in patch && patch.adServiceWorkerCode.length > 200_000) return res.status(400).json({ error: 'That service worker file is too big.' });
   if ('adSizes' in patch) {
     // Keep only sensible sizes for known ad spaces; anything else is dropped (blank = defaults).
     const clean = parseAdSizes(patch.adSizes);
@@ -380,6 +397,7 @@ adminRouter.put('/settings', async (req, res) => {
     return res.status(400).json({ error: 'Announcement link must start with https:// or /' });
   }
   await db.setSettings(patch);
+  clearSeoCache(); // pages are rebuilt with the new AD Code
   await logActivity('settings', `Updated site settings: ${Object.keys(patch).join(', ')}`, (req as any).user.id);
   res.json(await getSettings());
 });
