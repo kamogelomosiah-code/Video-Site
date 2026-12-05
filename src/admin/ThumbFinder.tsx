@@ -113,6 +113,7 @@ export function ThumbFinder({ video, onClose, onSaved }: { video: ThumbInfo | nu
 export function HdAllBar({ onDone }: { onDone: () => void }) {
   const [s, setS] = useState<any>(null);
   const [redo, setRedo] = useState(false);
+  const [replaceAll, setReplaceAll] = useState(false);
   const load = () => api.get<any>('/admin/videos/thumbs/hd').then(setS).catch(() => {});
   useEffect(() => { load(); }, []);
   useEffect(() => {
@@ -121,7 +122,7 @@ export function HdAllBar({ onDone }: { onDone: () => void }) {
     return () => clearTimeout(t);
   }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!s) return null;
-  const start = async (onlyUnchecked: boolean) => { setS({ ...(await api.post<any>('/admin/videos/thumbs/hd', { onlyUnchecked, pornpics: true, replaceAll: true, redo })), counts: s.counts }); };
+  const start = async (onlyUnchecked: boolean) => { setS({ ...(await api.post<any>('/admin/videos/thumbs/hd', { onlyUnchecked, pornpics: true, replaceAll, redo })), counts: s.counts }); };
   const { hd, low, unchecked, pornpics, total } = s.counts || {};
   if (!s.running && !(hd || low || unchecked)) return null; // no videos yet
   return (
@@ -137,8 +138,9 @@ export function HdAllBar({ onDone }: { onDone: () => void }) {
           <span className="flex-1">
             <b>{pornpics || 0}</b> of {total || 0} pictures from pornpics.com · {hd || 0} HD · <b className="text-amber-300">{low || 0} not HD</b>{unchecked ? ` · ${unchecked} not checked yet` : ''}
             {s.finishedAt && <span className="text-zinc-500"> · last run: {s.replaced} replaced{s.noMatch ? `, ${s.noMatch} with no match` : ''}{s.upgraded ? `, ${s.upgraded} enlarged` : ''}</span>}
-            <span className="block text-xs text-zinc-500">Make all HD replaces every picture with the best HD match on pornpics.com, found from each video's title, names, tags and category (a wide photo from the matching gallery when it has one). Videos with no good match keep their picture, enlarged when possible. The old picture is kept: open a video's picture button to put it back.</span>
-            <label className="mt-1 inline-flex items-center gap-1.5 text-xs text-zinc-400"><input type="checkbox" className="accent-brand-500" checked={redo} onChange={(e) => setRedo(e.target.checked)} data-testid="hd-redo" /> Also redo videos that already have a pornpics.com picture</label>
+            <span className="block text-xs text-zinc-500">Make all HD enlarges every picture. Only pictures that can't be made HD are replaced with the best match on pornpics.com, found from each video's title, names, tags and category. The old picture is kept: open a video's picture button to put it back.</span>
+            <label className="mt-1 flex items-center gap-1.5 text-xs text-zinc-400"><input type="checkbox" className="accent-brand-500" checked={replaceAll} onChange={(e) => setReplaceAll(e.target.checked)} data-testid="hd-replace-all" /> Replace every picture with its pornpics.com match, even HD ones (loose matches: check the results)</label>
+            <label className="mt-1 flex items-center gap-1.5 text-xs text-zinc-400"><input type="checkbox" className="accent-brand-500" checked={redo} onChange={(e) => setRedo(e.target.checked)} data-testid="hd-redo" /> Also redo videos that already have a pornpics.com picture</label>
           </span>
           {!!unchecked && <Button variant="secondary" onClick={() => start(true)} data-testid="hd-unchecked">Check new ones</Button>}
           <Button onClick={() => start(false)} data-testid="hd-all">Make all HD</Button>

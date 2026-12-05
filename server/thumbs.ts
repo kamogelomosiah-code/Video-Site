@@ -172,8 +172,9 @@ export async function usedPictures(exceptId?: string): Promise<Set<string>> {
 }
 
 /**
- * Runs over every video in the background (or only ones never checked). The "Make all HD" button replaces every
- * picture with the best pornpics.com match (replaceAll). A request made while a run is going is queued.
+ * Runs over every video in the background (or only ones never checked). The "Make all HD" button enlarges pictures
+ * and replaces only those that can't be made HD; with replaceAll (ticked by hand) every picture is replaced with its
+ * best pornpics.com match. A request made while a run is going is queued.
  */
 export async function upgradeAll(opts: RunOpts = {}) {
   if (job.running) {

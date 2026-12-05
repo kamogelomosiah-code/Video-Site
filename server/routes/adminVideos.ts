@@ -104,8 +104,9 @@ adminVideos.post('/auto-categorise', async (req, res) => {
 // From the buttons: pictures that can't be enlarged are replaced with a matching HD picture from pornpics.com.
 adminVideos.post('/thumbs/hd', async (req, res) => {
   const b = req.body || {};
-  // "Make all HD": every picture is replaced with its best pornpics.com match (replaceAll), unless told otherwise.
-  res.json(await upgradeAll({ onlyUnchecked: !!b.onlyUnchecked, pornpics: b.pornpics !== false, replaceAll: b.replaceAll !== false, redo: !!b.redo }));
+  // "Make all HD": pictures are enlarged, and only ones that can't be made HD are replaced from pornpics.com.
+  // Replacing every picture (replaceAll) happens only when asked for explicitly.
+  res.json(await upgradeAll({ onlyUnchecked: !!b.onlyUnchecked, pornpics: b.pornpics !== false, replaceAll: b.replaceAll === true, redo: !!b.redo }));
 });
 adminVideos.get('/thumbs/hd', async (_req, res) => {
   const [hd, low, unchecked, pornpics, total] = await Promise.all([db.count('media', { thumbHd: true }), db.count('media', { thumbHd: false }), db.count('media', { thumbChecked: { $exists: false } }), db.count('media', { thumbSource: 'pornpics' }), db.count('media', {})]);
