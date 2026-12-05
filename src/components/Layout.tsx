@@ -118,6 +118,14 @@ function Announcement() {
   );
 }
 
+/** "https://x.com/mysite" → "X", "https://www.instagram.com/…" → "Instagram". */
+function socialName(u: string): string {
+  let host = '';
+  try { host = new URL(u).hostname.replace(/^(www|m)\./, ''); } catch { return u; }
+  const known: Record<string, string> = { 'x.com': 'X', 'twitter.com': 'X', 'instagram.com': 'Instagram', 'facebook.com': 'Facebook', 'tiktok.com': 'TikTok', 'youtube.com': 'YouTube', 'reddit.com': 'Reddit', 't.me': 'Telegram', 'pinterest.com': 'Pinterest', 'tumblr.com': 'Tumblr', 'bsky.app': 'Bluesky', 'onlyfans.com': 'OnlyFans', 'discord.gg': 'Discord', 'threads.net': 'Threads' };
+  return known[host] || host.split('.').slice(-2, -1)[0].replace(/^./, (c) => c.toUpperCase());
+}
+
 function Footer() {
   const { settings } = useSettings();
   const { data: cats } = useFetch(() => api.get<Category[]>('/categories'), []);
@@ -143,6 +151,10 @@ function Footer() {
           <Link to="/privacy" className="hover:text-zinc-300">Privacy</Link>
           <Link to="/terms" className="hover:text-zinc-300">Terms</Link>
           {settings.contactEmail && <a href={`mailto:${settings.contactEmail}`} className="hover:text-zinc-300">Contact</a>}
+          {/* The site's own social pages (Settings → Search engines): links both ways tell search engines they belong together. */}
+          {String(settings.socialLinks || '').split(/\s+/).filter((u) => /^https:\/\//i.test(u)).map((u) => (
+            <a key={u} href={u} target="_blank" rel="me noopener" className="hover:text-zinc-300" data-testid="social-link">{socialName(u)}</a>
+          ))}
         </nav>
       </div>
     </footer>

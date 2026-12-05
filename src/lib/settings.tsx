@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api } from './api';
 import { DEFAULT_SETTINGS, type SiteSettings } from '../../shared/types';
+import { pageTitle } from '../../shared/seo';
 import { applyTheme } from './theme';
 
 interface SettingsState {
@@ -65,6 +66,6 @@ export const useSettings = () => useContext(SettingsContext);
 export function usePageTitle(title?: string) {
   const { settings } = useSettings();
   useEffect(() => {
-    document.title = title ? `${title} · ${settings.siteName}` : settings.metaTitle || settings.siteName;
+    document.title = title ? pageTitle(settings.siteName, title) : settings.metaTitle || settings.siteName;
   }, [title, settings.siteName, settings.metaTitle]);
 }

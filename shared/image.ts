@@ -48,3 +48,18 @@ export function sharperThumb(url?: string): { src: string; fallback?: string } {
   if (vimeo && !/_1280x720/.test(src)) return { src: `${vimeo[1]}_1280x720${vimeo[2] || '.jpg'}`, fallback: src };
   return { src };
 }
+
+/**
+ * A lighter picture for small cards when the image host offers sizes: pornpics.com keeps every photo at
+ * /460/ and /1280/. The browser picks the 460px one for normal cards and the full one on sharp
+ * (retina) screens or big cards, so pages load faster (Google ranks fast pages higher) and still look HD.
+ */
+export function pictureSet(url?: string): { srcSet: string; small: string } | null {
+  const m = /^(https?:\/\/[^/]*pornpics[^/]*\/)(1280|460)(\/.+)$/i.exec(String(url || ''));
+  if (!m) return null;
+  const small = `${m[1]}460${m[3]}`, big = `${m[1]}1280${m[3]}`;
+  return { small, srcSet: `${small} 460w, ${big} 1280w` };
+}
+
+/** How wide a video card is on screen (2 columns on phones, up to 6 on wide screens), for `sizes`. */
+export const CARD_SIZES = '(max-width: 639px) 50vw, (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, 20vw';

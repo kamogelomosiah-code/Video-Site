@@ -576,7 +576,8 @@ export function scanPage(html: string, pageUrl: string): ScrapedVideo[] {
     const u = new URL(href);
     if (NOT_ITEMS.test(u.pathname) || u.pathname === '/' ) continue;
     const item = { title, link: href, thumbnail: img.src, duration: durationIn(text) };
-    if (VIDEO_PATH.test(u.pathname + u.search)) put(item);
+    // A video-like address, or a picture with a running time on it (12:30), is a video card.
+    if (VIDEO_PATH.test(u.pathname + u.search) || item.duration) put(item);
     else {
       const segs = u.pathname.split('/').filter(Boolean);
       cards.push({ ...item, shape: `${segs.length > 1 ? segs[0] : ''}/${segs.length}` });
@@ -843,6 +844,35 @@ function castOf(html: string): string[] {
   return [...new Set(out)].slice(0, 10);
 }
 
+/**
+ * The tags, categories and performers a video page links to (tube sites list them as links like /tags/…,
+ * /categories/…, /pornstars/…). Links inside menus, headers, footers and sidebars are skipped: those list every
+ * category on the site, not this video's.
+ */
+export function linkedLabelsOf(html: string, pageUrl: string): { tags: string[]; genres: string[]; people: string[] } {
+  const tags: string[] = [], genres: string[] = [], people: string[] = [];
+  let host = '';
+  try { host = new URL(pageUrl).hostname.replace(/^www\./, ''); } catch { /* relative only */ }
+  // Remove the site-wide parts of the page first.
+  const body = html
+    .replace(/<(nav|header|footer|aside)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<(div|ul|section)\b[^>]*(?:class|id)=["'][^"']*\b(?:nav|navbar|menu|header|footer|sidebar|dropdown|top-?bar|main-?menu|mega)\b[^"']*["'][^>]*>[\s\S]*?<\/\1>/gi, ' ');
+  for (const m of body.matchAll(/<a\b([^>]*)>([\s\S]{1,200}?)<\/a>/gi)) {
+    const href = /href=["']([^"']+)["']/i.exec(m[1])?.[1];
+    if (!href) continue;
+    let path = '';
+    try { const u = new URL(decode(href), pageUrl); if (host && u.hostname.replace(/^www\./, '') !== host) continue; path = u.pathname.toLowerCase(); } catch { continue; }
+    const text = strip(m[2]).replace(/\s+/g, ' ').replace(/^#/, '').trim();
+    if (text.length < 2 || text.length > 40 || /^(more|all|see all|view all|\+\d+|\d+)$/i.test(text)) continue;
+    if (/\/(pornstars?|models?|stars?|actors?|actress(?:es)?|performers?|celebrit(?:y|ies)|cast|girls?)\/[^/]+/.test(path)) people.push(text);
+    else if (/\/(categories|category|cat|genres?|niches?|channels?)\/[^/]+/.test(path)) genres.push(text);
+    else if (/\/(tags?|keywords?|topics?|search\/tags?)\/[^/]+/.test(path) || /[?&](tag|keyword)=/.test(path)) tags.push(text);
+  }
+  const uniq = (a: string[], n: number) => [...new Set(a.map((x) => decode(x)))].slice(0, n);
+  // Still dozens of category links: probably a list of all categories somewhere in the page; ignore them.
+  return { tags: uniq(tags, 25), genres: genres.length > 12 ? [] : uniq(genres, 8), people: people.length > 15 ? [] : uniq(people, 10) };
+}
+
 /** Breadcrumb trail names (Home › Music › …), a good hint of the site's own category. */
 function breadcrumbsOf(html: string): string[] {
   const out: string[] = [];
@@ -881,8 +911,12 @@ async function openEach(list: ScrapedVideo[], max: number, deadline: number) {
       const kw = first('keywords');
       const extra = [...(meta.get('article:tag') || []), ...(meta.get('video:tag') || []), ...(kw ? kw.split(',') : [])].map((x) => x.trim()).filter(Boolean);
       if (extra.length) v.tags = [...new Set([...(v.tags || []), ...extra])].slice(0, 25);
-      const section = [...(meta.get('article:section') || []), ...(meta.get('category') || []), ...breadcrumbsOf(page.html)];
-      if (section.length) v.genres = [...new Set([...(v.genres || []), ...section])].slice(0, 6);
+      // The tags, categories and performers the page links to.
+      const linked = linkedLabelsOf(page.html, page.finalUrl);
+      if (linked.tags.length) v.tags = [...new Set([...(v.tags || []), ...linked.tags])].slice(0, 30);
+      if (linked.people.length) v.people = [...new Set([...(v.people || []), ...linked.people])].slice(0, 10);
+      const section = [...(meta.get('article:section') || []), ...(meta.get('category') || []), ...breadcrumbsOf(page.html), ...linked.genres];
+      if (section.length) v.genres = [...new Set([...(v.genres || []), ...section])].slice(0, 10);
       const cast = castOf(page.html);
       if (cast.length) v.people = [...new Set([...(v.people || []), ...cast])].slice(0, 10);
       if (!v.creator && v.people?.length) v.creator = v.people[0];
@@ -1045,6 +1079,14 @@ export async function scrapeUrl(input: string): Promise<ScrapeResult> {
       return { url, ok: false, error: 'No video details found on that page' };
     }
     videos = videos.slice(0, 200);
+    // One video's page: add the tags, categories and performers it links to, and its breadcrumb trail.
+    if (page && videos.length === 1) {
+      const v = videos[0];
+      const linked = linkedLabelsOf(page.html, page.finalUrl);
+      v.tags = [...new Set([...(v.tags || []), ...linked.tags])].slice(0, 30);
+      v.people = [...new Set([...(v.people || []), ...linked.people, ...castOf(page.html)])].slice(0, 10);
+      v.genres = [...new Set([...(v.genres || []), ...breadcrumbsOf(page.html), ...linked.genres])].slice(0, 10);
+    }
     await bestThumbs(videos, 10);
     return { url, ok: true, source, videos };
   } catch (e: any) {

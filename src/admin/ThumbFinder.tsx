@@ -43,9 +43,9 @@ export function ThumbFinder({ video, onClose, onSaved }: { video: ThumbInfo | nu
       const r = await api.post<{ result: any; video: any }>(`/admin/videos/${video.id}/thumb/hd`, {});
       onSaved(r.video);
       if (r.result?.hd) {
-        toast(!r.result.changed ? 'This picture is already HD' : r.result.source === 'pornpics' ? `Replaced with an HD picture from pornpics.com (${r.result.w} × ${r.result.h})` : `Found an HD version (${r.result.w} × ${r.result.h})`);
+        toast(r.result.source === 'pornpics' ? (r.result.changed ? `Replaced with the best match from pornpics.com (${r.result.w} × ${r.result.h})` : 'This is already the best match') : `No match on pornpics.com; ${r.result.changed ? `enlarged to ${r.result.w} × ${r.result.h}` : 'kept the HD picture'}`);
         onClose();
-      } else setError(`No HD version and no good match on pornpics.com${r.result ? ` (the biggest version is ${r.result.w} × ${r.result.h})` : ''}. Try other words below.`);
+      } else setError(`No good match on pornpics.com and no HD version${r.result ? ` (the biggest version is ${r.result.w} × ${r.result.h})` : ''}. Try other words below.`);
     } catch (e: any) { setError(e.message); }
     finally { setBusy(''); }
   };
@@ -84,7 +84,7 @@ export function ThumbFinder({ video, onClose, onSaved }: { video: ThumbInfo | nu
               {video.thumbSource === 'pornpics' && <p className="line-clamp-1 text-xs text-zinc-500" data-testid="thumb-match">From pornpics.com{video.thumbMatch ? `: “${video.thumbMatch}”` : ''}</p>}
             </div>
             {video.thumbOriginal && <Button variant="ghost" onClick={restore} loading={busy === 'restore'} data-testid="restore-thumb"><RotateCcw className="h-4 w-4" /> Put back original</Button>}
-            <Button variant="secondary" onClick={autoHd} loading={busy === 'hd'} data-testid="auto-hd" title="Enlarges the picture, or replaces it with the best match from pornpics.com"><Wand2 className="h-4 w-4" /> Make HD automatically</Button>
+            <Button variant="secondary" onClick={autoHd} loading={busy === 'hd'} data-testid="auto-hd" title="Finds this video's best match on pornpics.com (from its title, names, tags and category) and uses its best HD photo"><Wand2 className="h-4 w-4" /> Best match automatically</Button>
           </div>
           {error && <Alert>{error}</Alert>}
           <form onSubmit={(e) => { e.preventDefault(); search(q); }} className="flex gap-2">
@@ -112,6 +112,7 @@ export function ThumbFinder({ video, onClose, onSaved }: { video: ThumbInfo | nu
 /** Banner + button to make every thumbnail HD, with live progress. */
 export function HdAllBar({ onDone }: { onDone: () => void }) {
   const [s, setS] = useState<any>(null);
+  const [redo, setRedo] = useState(false);
   const load = () => api.get<any>('/admin/videos/thumbs/hd').then(setS).catch(() => {});
   useEffect(() => { load(); }, []);
   useEffect(() => {
@@ -120,23 +121,24 @@ export function HdAllBar({ onDone }: { onDone: () => void }) {
     return () => clearTimeout(t);
   }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!s) return null;
-  const start = async (onlyUnchecked: boolean) => { setS({ ...(await api.post<any>('/admin/videos/thumbs/hd', { onlyUnchecked, pornpics: true })), counts: s.counts }); };
-  const { hd, low, unchecked } = s.counts || {};
+  const start = async (onlyUnchecked: boolean) => { setS({ ...(await api.post<any>('/admin/videos/thumbs/hd', { onlyUnchecked, pornpics: true, replaceAll: true, redo })), counts: s.counts }); };
+  const { hd, low, unchecked, pornpics, total } = s.counts || {};
   if (!s.running && !(hd || low || unchecked)) return null; // no videos yet
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 px-4 py-3 text-sm" data-testid="hd-bar">
       <ImageUp className="h-5 w-5 text-brand-400" />
       {s.running ? (
         <>
-          <span className="flex-1">Making thumbnails HD… {s.done} of {s.total} · {s.upgraded} enlarged{s.pornpics ? ` · ${s.replaced} replaced from pornpics.com` : ''}{s.queued ? ' · another run is queued' : ''}</span>
+          <span className="flex-1">{s.replaceAll ? 'Replacing pictures from pornpics.com' : 'Making thumbnails HD'}… {s.done} of {s.total} · {s.replaced} replaced{s.kept ? ` · ${s.kept} already done` : ''}{s.noMatch ? ` · ${s.noMatch} no match` : ''}{s.upgraded ? ` · ${s.upgraded} enlarged` : ''}{s.queued ? ' · another run is queued' : ''}</span>
           <span className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800 sm:w-48"><span className="block h-full bg-brand-500 transition-all" style={{ width: `${s.total ? (s.done / s.total) * 100 : 0}%` }} /></span>
         </>
       ) : (
         <>
           <span className="flex-1">
-            {hd || 0} HD · <b className="text-amber-300">{low || 0} not HD</b>{unchecked ? ` · ${unchecked} not checked yet` : ''}
-            {s.finishedAt && <span className="text-zinc-500"> · last run: {s.upgraded} enlarged{s.pornpics ? `, ${s.replaced} replaced from pornpics.com` : ''}</span>}
-            <span className="block text-xs text-zinc-500">Make all HD enlarges every picture. Pictures that can't be enlarged are replaced with the best match on pornpics.com, found from each video's title, names, tags and category.</span>
+            <b>{pornpics || 0}</b> of {total || 0} pictures from pornpics.com · {hd || 0} HD · <b className="text-amber-300">{low || 0} not HD</b>{unchecked ? ` · ${unchecked} not checked yet` : ''}
+            {s.finishedAt && <span className="text-zinc-500"> · last run: {s.replaced} replaced{s.noMatch ? `, ${s.noMatch} with no match` : ''}{s.upgraded ? `, ${s.upgraded} enlarged` : ''}</span>}
+            <span className="block text-xs text-zinc-500">Make all HD replaces every picture with the best HD match on pornpics.com, found from each video's title, names, tags and category (a wide photo from the matching gallery when it has one). Videos with no good match keep their picture, enlarged when possible. The old picture is kept: open a video's picture button to put it back.</span>
+            <label className="mt-1 inline-flex items-center gap-1.5 text-xs text-zinc-400"><input type="checkbox" className="accent-brand-500" checked={redo} onChange={(e) => setRedo(e.target.checked)} data-testid="hd-redo" /> Also redo videos that already have a pornpics.com picture</label>
           </span>
           {!!unchecked && <Button variant="secondary" onClick={() => start(true)} data-testid="hd-unchecked">Check new ones</Button>}
           <Button onClick={() => start(false)} data-testid="hd-all">Make all HD</Button>

@@ -5,7 +5,7 @@ import type { Category, PublicVideo } from '../../shared/types';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { useSeo } from '../lib/seo';
-import { categoryPath, tagPath, videoPath } from '../../shared/seo';
+import { categoryPath, tagLabel, tagPath, videoPath } from '../../shared/seo';
 import { useDebounced, useFetch } from '../lib/utils';
 import { AdSlot, GridSkeleton, Thumb, VideoGrid, VideoRow } from '../components/Media';
 import SiteSearch from '../components/SiteSearch';
@@ -369,12 +369,12 @@ export default function Home() {
     return () => io.disconnect();
   }, [loading, page, meta.pages]);
   const listing = category !== 'all' || !!tag; // a category or tag landing page
-  const heading = tag ? `#${tag} videos` : cat ? `${cat.name} videos` : '';
+  const heading = tag ? `${tagLabel(tag)} videos` : cat ? `${cat.name} videos` : '';
   useSeo(
     q
       ? { title: `${q} – search`, noindex: true }
       : tag
-        ? { title: `#${tag} videos`, description: `${meta.total} videos tagged #${tag} on ${settings.siteName}. Browse and watch the best #${tag} videos.`, path: tagPath(tag), noindex: !loading && meta.total < 2 }
+        ? { title: `${tagLabel(tag)} videos`, description: `${meta.total} ${tagLabel(tag)} videos on ${settings.siteName}. Browse and watch the best ${tag} videos.`, path: tagPath(tag), noindex: !loading && meta.total < 2 }
         : cat
           ? { title: `${cat.name} videos`, description: `Watch ${meta.total} ${cat.name} videos on ${settings.siteName}. New ${cat.name.toLowerCase()} videos added regularly – free to browse.`, path: categoryPath(cat.slug) }
           : { path: '/' },
@@ -388,7 +388,7 @@ export default function Home() {
       {listing ? (
         <header className="mb-6" data-testid="listing-header">
           <nav className="mb-2 text-xs text-zinc-500" aria-label="Breadcrumb">
-            <Link to="/" className="hover:text-zinc-300">Home</Link> <span aria-hidden>›</span> <span className="text-zinc-400">{tag ? `#${tag}` : cat?.name || category}</span>
+            <Link to="/" className="hover:text-zinc-300">Home</Link> <span aria-hidden>›</span> <span className="text-zinc-400">{tag ? tagLabel(tag) : cat?.name || category}</span>
           </nav>
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{heading || `${category} videos`}</h1>
           {!loading && <p className="mt-1 text-sm text-zinc-400">{meta.total.toLocaleString()} video{meta.total === 1 ? '' : 's'}</p>}

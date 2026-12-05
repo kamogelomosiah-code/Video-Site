@@ -8,7 +8,7 @@ import { formatViews } from '../lib/utils';
 import { hasAdConsent } from './ConsentBar';
 import { cx } from './ui';
 import { videoPath } from '../../shared/seo';
-import { focusStyle, sharperThumb } from '../../shared/image';
+import { CARD_SIZES, focusStyle, pictureSet, sharperThumb } from '../../shared/image';
 import type { Focus } from '../../shared/image';
 
 /**
@@ -16,13 +16,15 @@ import type { Focus } from '../../shared/image';
  * with a touch of contrast and colour so it stands out. `priority` loads it first (the big picture at the top
  * of a page); everything else waits until it scrolls near.
  */
-export function Thumb({ src, alt, className, focus, priority }: { src?: string; alt: string; className?: string; focus?: Focus | null; priority?: boolean }) {
+export function Thumb({ src, alt, className, focus, priority, sizes }: { src?: string; alt: string; className?: string; focus?: Focus | null; priority?: boolean; sizes?: string }) {
   const best = sharperThumb(src);
   const [cur, setCur] = useState(best.src);
   const [failed, setFailed] = useState(false);
+  const [plain, setPlain] = useState(false); // the lighter size didn't load: use the one we were given
   useEffect(() => {
     setCur(sharperThumb(src).src);
     setFailed(false);
+    setPlain(false);
   }, [src]);
   if (!src || failed) {
     return (
@@ -32,9 +34,13 @@ export function Thumb({ src, alt, className, focus, priority }: { src?: string; 
     );
   }
   const fallBack = () => (best.fallback && cur !== best.fallback ? setCur(best.fallback) : setFailed(true));
+  // Small cards load the lighter size when the image host has one; sharp screens still get the HD picture.
+  const set = sizes && !plain && cur === best.src ? pictureSet(cur) : null;
   return (
     <img
-      src={cur}
+      src={set ? set.small : cur}
+      srcSet={set?.srcSet}
+      sizes={set ? sizes : undefined}
       alt={alt}
       // Pictures come from other sites; not sending our address avoids image hosts that block "hotlinking".
       referrerPolicy="no-referrer"
@@ -43,7 +49,7 @@ export function Thumb({ src, alt, className, focus, priority }: { src?: string; 
       fetchPriority={priority ? 'high' : 'auto'}
       // YouTube answers a missing HD picture with a tiny 120px placeholder instead of an error.
       onLoad={(e) => e.currentTarget.naturalWidth <= 121 && best.fallback && cur !== best.fallback && setCur(best.fallback)}
-      onError={fallBack}
+      onError={() => (set ? setPlain(true) : fallBack())}
       className={cx('object-cover contrast-[1.05] saturate-[1.12] [backface-visibility:hidden]', className)}
       style={focusStyle(focus)}
     />
@@ -56,7 +62,7 @@ export function VideoCard({ item, className, style }: { item: PublicVideo; class
     <Link style={style} to={videoPath(item)} className={cx('group block rounded-2xl outline-offset-4', className)} data-testid="video-card">
       {/* Material card: lifts on hover, presses in on tap, ripple from the finger */}
       <div className="ripple relative aspect-video overflow-hidden rounded-2xl bg-zinc-900 shadow-md shadow-black/30 transition-[transform,box-shadow] duration-300 ease-emphasized group-hover:-translate-y-1 group-hover:shadow-xl group-hover:shadow-black/50 group-active:scale-[.97]">
-        <Thumb src={item.thumbnailUrl} focus={item.thumbFocus} alt={item.title} className="h-full w-full transition-[filter] duration-300 group-hover:brightness-110" />
+        <Thumb src={item.thumbnailUrl} focus={item.thumbFocus} alt={item.title} sizes={CARD_SIZES} className="h-full w-full transition-[filter] duration-300 group-hover:brightness-110" />
         <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition duration-300 ease-emphasized group-hover:bg-black/25 group-hover:opacity-100">
           <span className="flex h-12 w-12 scale-75 items-center justify-center rounded-full bg-brand-500 text-[var(--on-accent)] shadow-lg transition-transform duration-300 ease-emphasized group-hover:scale-100">
             <Play className="h-6 w-6 fill-current" />
