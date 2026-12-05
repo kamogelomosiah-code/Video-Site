@@ -36,6 +36,8 @@ export function Thumb({ src, alt, className, focus, priority }: { src?: string; 
     <img
       src={cur}
       alt={alt}
+      // Pictures come from other sites; not sending our address avoids image hosts that block "hotlinking".
+      referrerPolicy="no-referrer"
       loading={priority ? 'eager' : 'lazy'}
       decoding="async"
       fetchPriority={priority ? 'high' : 'auto'}

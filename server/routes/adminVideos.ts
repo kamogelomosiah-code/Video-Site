@@ -101,7 +101,8 @@ adminVideos.post('/auto-categorise', async (req, res) => {
 
 // --- HD thumbnails ---
 /** Start making every thumbnail HD (or only ones never checked), in the background. */
-adminVideos.post('/thumbs/hd', async (req, res) => { res.json(await upgradeAll({ onlyUnchecked: !!req.body?.onlyUnchecked })); });
+// From the buttons: pictures that can't be enlarged are replaced with a matching HD picture from pornpics.com.
+adminVideos.post('/thumbs/hd', async (req, res) => { res.json(await upgradeAll({ onlyUnchecked: !!req.body?.onlyUnchecked, pornpics: req.body?.pornpics !== false })); });
 adminVideos.get('/thumbs/hd', async (_req, res) => {
   const [hd, low, unchecked] = await Promise.all([db.count('media', { thumbHd: true }), db.count('media', { thumbHd: false }), db.count('media', { thumbChecked: { $exists: false } })]);
   res.json({ ...hdJob, counts: { hd, low, unchecked }, hdWidth: HD_WIDTH });
@@ -110,8 +111,21 @@ adminVideos.get('/thumbs/hd', async (_req, res) => {
 adminVideos.post('/:id/thumb/hd', async (req, res) => {
   const doc: any = await db.get('media', String(req.params.id));
   if (!doc) return res.status(404).json({ error: 'That video no longer exists' });
-  const r = await makeHd(doc);
-  res.json({ result: r, video: toAdmin((await db.get('media', doc.id)) || doc) });
+  const used = new Set<string>((await db.find<any>('media', { filter: { thumbSource: 'pornpics' }, limit: 500_000 })).filter((d) => d.id !== doc.id).map((d) => d.thumbnailUrl));
+  const r = await makeHd(doc, { pornpics: req.body?.pornpics !== false, used });
+  const after: any = (await db.get('media', doc.id)) || doc;
+  res.json({ result: r && { ...r, source: after.thumbSource || '', match: after.thumbMatch || '' }, video: toAdmin(after) });
+});
+/** Put back the picture a video had before it was replaced from pornpics.com. */
+adminVideos.post('/:id/thumb/restore', async (req, res) => {
+  const doc: any = await db.get('media', String(req.params.id));
+  if (!doc) return res.status(404).json({ error: 'That video no longer exists' });
+  if (!doc.thumbOriginal) return res.status(400).json({ error: 'There is no earlier picture to put back' });
+  const s = await measure(doc.thumbOriginal);
+  const next = { ...doc, thumbnailUrl: doc.thumbOriginal, thumbOriginal: '', thumbSource: '', thumbFrom: '', thumbMatch: '', thumbFocus: null, thumbW: s?.w || 0, thumbH: s?.h || 0, thumbHd: s ? s.w >= HD_WIDTH || s.h >= 700 : false, updatedAt: new Date().toISOString() };
+  await db.put('media', next);
+  clearTrendingCache();
+  res.json(toAdmin(next));
 });
 /** Pictures from pornpics.com to replace a video's thumbnail. ?q= changes the search words. */
 adminVideos.get('/:id/thumb/search', async (req, res) => {
@@ -129,7 +143,8 @@ adminVideos.put('/:id/thumb', async (req, res) => {
   if (!/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'Send the picture link' });
   const s = await measure(url);
   if (!s) return res.status(400).json({ error: "That picture didn't load. Try another one." });
-  const next = { ...doc, thumbnailUrl: url, thumbFocus: null, thumbW: s.w, thumbH: s.h, thumbHd: s.w >= HD_WIDTH || s.h >= 700, thumbChecked: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  const fromPp = /pornpics/i.test(new URL(url).hostname);
+  const next = { ...doc, thumbnailUrl: url, thumbFocus: null, ...(fromPp ? { thumbSource: 'pornpics', thumbOriginal: doc.thumbOriginal || doc.thumbnailUrl || '', thumbFrom: String(req.body?.from || ''), thumbMatch: String(req.body?.title || '').slice(0, 200) } : { thumbSource: '' }), thumbW: s.w, thumbH: s.h, thumbHd: s.w >= HD_WIDTH || s.h >= 700, thumbChecked: new Date().toISOString(), updatedAt: new Date().toISOString() };
   await db.put('media', next);
   clearTrendingCache();
   res.json(toAdmin(next));

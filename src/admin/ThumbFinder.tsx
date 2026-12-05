@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ImageUp, Loader2, Search, Wand2 } from 'lucide-react';
+import { ImageUp, Loader2, RotateCcw, Search, Wand2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { Alert, Button, Input, Modal, cx, useToast } from '../components/ui';
 
-export type ThumbInfo = { id: string; title: string; thumbnailUrl: string; thumbW?: number; thumbH?: number; thumbHd?: boolean | null };
+export type ThumbInfo = { id: string; title: string; thumbnailUrl: string; thumbW?: number; thumbH?: number; thumbHd?: boolean | null; thumbSource?: string; thumbOriginal?: string; thumbMatch?: string; thumbFrom?: string };
 type Found = { url: string; preview: string; title: string; source: string };
 
 /** "HD" / "SD" label for a thumbnail. Nothing while it hasn't been checked yet. */
@@ -42,8 +42,10 @@ export function ThumbFinder({ video, onClose, onSaved }: { video: ThumbInfo | nu
     try {
       const r = await api.post<{ result: any; video: any }>(`/admin/videos/${video.id}/thumb/hd`, {});
       onSaved(r.video);
-      if (r.result?.hd) { toast(r.result.changed ? `Found an HD version (${r.result.w} × ${r.result.h})` : 'This picture is already HD'); onClose(); }
-      else setError(r.result ? `The biggest version found is ${r.result.w} × ${r.result.h}, which isn't HD. Pick a picture below.` : "The current picture doesn't load. Pick one below.");
+      if (r.result?.hd) {
+        toast(!r.result.changed ? 'This picture is already HD' : r.result.source === 'pornpics' ? `Replaced with an HD picture from pornpics.com (${r.result.w} × ${r.result.h})` : `Found an HD version (${r.result.w} × ${r.result.h})`);
+        onClose();
+      } else setError(`No HD version and no good match on pornpics.com${r.result ? ` (the biggest version is ${r.result.w} × ${r.result.h})` : ''}. Try other words below.`);
     } catch (e: any) { setError(e.message); }
     finally { setBusy(''); }
   };
@@ -53,12 +55,20 @@ export function ThumbFinder({ video, onClose, onSaved }: { video: ThumbInfo | nu
     try {
       // Try the full-size picture first, then the preview size.
       let saved: any;
-      try { saved = await api.put(`/admin/videos/${video.id}/thumb`, { url: img.url }); }
-      catch { saved = await api.put(`/admin/videos/${video.id}/thumb`, { url: img.preview }); }
+      try { saved = await api.put(`/admin/videos/${video.id}/thumb`, { url: img.url, from: img.source, title: img.title }); }
+      catch { saved = await api.put(`/admin/videos/${video.id}/thumb`, { url: img.preview, from: img.source, title: img.title }); }
       onSaved(saved);
       toast(`Thumbnail changed (${saved.thumbW} × ${saved.thumbH}${saved.thumbHd ? ', HD' : ''})`);
       onClose();
     } catch (e: any) { setError(e.message); }
+    finally { setBusy(''); }
+  };
+
+  const restore = async () => {
+    if (!video) return;
+    setBusy('restore'); setError('');
+    try { onSaved(await api.post(`/admin/videos/${video.id}/thumb/restore`, {})); toast('Original picture put back'); onClose(); }
+    catch (e: any) { setError(e.message); }
     finally { setBusy(''); }
   };
 
@@ -71,8 +81,10 @@ export function ThumbFinder({ video, onClose, onSaved }: { video: ThumbInfo | nu
             <div className="min-w-0 flex-1">
               <p className="line-clamp-1 font-medium">{video.title}</p>
               <p className="text-xs text-zinc-500">{video.thumbHd == null ? 'Not checked yet' : `Now ${video.thumbW} × ${video.thumbH}${video.thumbHd ? ' (HD)' : ' (not HD)'}`}</p>
+              {video.thumbSource === 'pornpics' && <p className="line-clamp-1 text-xs text-zinc-500" data-testid="thumb-match">From pornpics.com{video.thumbMatch ? `: “${video.thumbMatch}”` : ''}</p>}
             </div>
-            <Button variant="secondary" onClick={autoHd} loading={busy === 'hd'} data-testid="auto-hd"><Wand2 className="h-4 w-4" /> Make HD automatically</Button>
+            {video.thumbOriginal && <Button variant="ghost" onClick={restore} loading={busy === 'restore'} data-testid="restore-thumb"><RotateCcw className="h-4 w-4" /> Put back original</Button>}
+            <Button variant="secondary" onClick={autoHd} loading={busy === 'hd'} data-testid="auto-hd" title="Enlarges the picture, or replaces it with the best match from pornpics.com"><Wand2 className="h-4 w-4" /> Make HD automatically</Button>
           </div>
           {error && <Alert>{error}</Alert>}
           <form onSubmit={(e) => { e.preventDefault(); search(q); }} className="flex gap-2">
@@ -108,20 +120,24 @@ export function HdAllBar({ onDone }: { onDone: () => void }) {
     return () => clearTimeout(t);
   }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!s) return null;
-  const start = async (onlyUnchecked: boolean) => { setS(await api.post('/admin/videos/thumbs/hd', { onlyUnchecked })); };
+  const start = async (onlyUnchecked: boolean) => { setS({ ...(await api.post<any>('/admin/videos/thumbs/hd', { onlyUnchecked, pornpics: true })), counts: s.counts }); };
   const { hd, low, unchecked } = s.counts || {};
-  if (!s.running && !low && !unchecked) return null;
+  if (!s.running && !(hd || low || unchecked)) return null; // no videos yet
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 px-4 py-3 text-sm" data-testid="hd-bar">
       <ImageUp className="h-5 w-5 text-brand-400" />
       {s.running ? (
         <>
-          <span className="flex-1">Making thumbnails HD… {s.done} of {s.total} ({s.upgraded} enlarged)</span>
+          <span className="flex-1">Making thumbnails HD… {s.done} of {s.total} · {s.upgraded} enlarged{s.pornpics ? ` · ${s.replaced} replaced from pornpics.com` : ''}{s.queued ? ' · another run is queued' : ''}</span>
           <span className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800 sm:w-48"><span className="block h-full bg-brand-500 transition-all" style={{ width: `${s.total ? (s.done / s.total) * 100 : 0}%` }} /></span>
         </>
       ) : (
         <>
-          <span className="flex-1">{hd || 0} HD · <b className="text-amber-300">{low || 0} not HD</b>{unchecked ? ` · ${unchecked} not checked yet` : ''}{s.finishedAt ? ` · last run enlarged ${s.upgraded}` : ''}</span>
+          <span className="flex-1">
+            {hd || 0} HD · <b className="text-amber-300">{low || 0} not HD</b>{unchecked ? ` · ${unchecked} not checked yet` : ''}
+            {s.finishedAt && <span className="text-zinc-500"> · last run: {s.upgraded} enlarged{s.pornpics ? `, ${s.replaced} replaced from pornpics.com` : ''}</span>}
+            <span className="block text-xs text-zinc-500">Make all HD enlarges every picture. Pictures that can't be enlarged are replaced with the best match on pornpics.com, found from each video's title, names, tags and category.</span>
+          </span>
           {!!unchecked && <Button variant="secondary" onClick={() => start(true)} data-testid="hd-unchecked">Check new ones</Button>}
           <Button onClick={() => start(false)} data-testid="hd-all">Make all HD</Button>
         </>

@@ -5,6 +5,7 @@ import { useSettings, usePageTitle } from '../lib/settings';
 import { useFetch } from '../lib/utils';
 import { Check, Monitor, Moon, Sun } from 'lucide-react';
 import { Alert, Button, Field, Input, Spinner, Textarea, Toggle, cx, useToast } from '../components/ui';
+import { SitemapPanel } from './SitemapPanel';
 import { ACCENT_PRESETS, applyTheme, textOn, type ThemeMode } from '../lib/theme';
 
 /** Light / dark / device, and the accent colour, with a live preview while you choose. */
@@ -187,9 +188,10 @@ export default function SettingsAdmin() {
         {area('metaDescription', 'Home page description', 'The two lines under the link in Google (about 150 characters).', 2)}
         {text('googleSiteVerification', 'Google Search Console code', 'In Search Console choose “HTML tag” and paste the tag or just its code.')}
         {text('bingSiteVerification', 'Bing Webmaster code', 'In Bing Webmaster Tools choose “Meta tag” and paste the tag or just its code.')}
-        <p className="text-xs text-zinc-500">
-          Your sitemap is at <code className="text-zinc-300">/sitemap.xml</code>. Submit it in Google Search Console and Bing Webmaster Tools. New videos are announced to Bing and other IndexNow search engines automatically.
-        </p>
+      </Section>
+
+      <Section title="Sitemap" description="The list of every page on your site that search engines read to find your videos. It builds itself; send its address to Google and Bing once.">
+        <SitemapPanel />
       </Section>
 
       <Section title="Ads">

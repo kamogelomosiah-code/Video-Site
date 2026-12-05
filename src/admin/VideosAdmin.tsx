@@ -13,7 +13,7 @@ import { Alert, Badge, Button, Empty, Field, FocusPicker, ImageInput, Input, Mod
 
 type Row = {
   id: string; title: string; externalUrl: string; thumbnailUrl: string; thumbFocus?: Focus | null; description: string; category: string;
-  tags: string[]; duration: string; creatorName: string; thumbW?: number; thumbH?: number; thumbHd?: boolean | null; views: number; published: boolean; featured: boolean; createdAt?: string;
+  tags: string[]; duration: string; creatorName: string; thumbW?: number; thumbH?: number; thumbHd?: boolean | null; thumbSource?: string; thumbOriginal?: string; thumbMatch?: string; thumbFrom?: string; views: number; published: boolean; featured: boolean; createdAt?: string;
 };
 type Page = { items: Row[]; total: number; page: number; pages: number };
 
