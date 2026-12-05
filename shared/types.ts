@@ -197,6 +197,9 @@ export const AD_SLOTS = [
   { id: 'home_top', label: 'Top banner', where: 'Home page, under the search box', size: '970 × 90', width: 970, ratio: 970 / 90, w: 970, h: 90, mw: 320, mh: 100 },
   { id: 'home_infeed', label: 'In-feed card', where: 'Home page, inside the video grid (looks like a video)', size: '1280 × 720', width: 1280, ratio: 16 / 9, w: 1280, h: 720, mw: 1280, mh: 720 },
   { id: 'home_mid', label: 'Mid banner', where: 'Home page and video pages, between rows of videos', size: '970 × 250', width: 970, ratio: 970 / 250, w: 970, h: 250, mw: 300, mh: 250 },
+  // The ad network's own banner shapes. They show the network's banner automatically (Format IDs below) until you add your own ad to the space.
+  { id: 'banner_300x250', label: 'Banner 300×250', where: 'Video pages (after “Up next”) and further down the home page', size: '300 × 250', width: 300, ratio: 300 / 250, w: 300, h: 250, mw: 300, mh: 250, defaultBannerId: '2033006' },
+  { id: 'banner_300x100', label: 'Banner 300×100', where: 'Video pages, under the tags', size: '300 × 100', width: 300, ratio: 3, w: 300, h: 100, mw: 300, mh: 100, defaultBannerId: '2033007' },
   { id: 'footer', label: 'Footer banner', where: 'Every page, above the footer', size: '728 × 90', width: 728, ratio: 728 / 90, w: 728, h: 90, mw: 320, mh: 100 },
 ] as const;
 

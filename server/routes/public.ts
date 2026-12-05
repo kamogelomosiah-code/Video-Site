@@ -3,7 +3,7 @@ import multer from 'multer';
 import { db, saveFile, openFile } from '../db';
 import { isDriveFile } from '../me';
 import { requireAdmin, hit, clientIp, tooMany } from '../auth';
-import { DEFAULT_SETTINGS, type SiteSettings } from '../../shared/types';
+import { AD_SLOTS, DEFAULT_SETTINGS, type SiteSettings } from '../../shared/types';
 import { linkOf, recordClick, similarTo, toPublic, trending, videoFilter, videoSort } from '../videos';
 import type { VideoDetail } from '../../shared/types';
 import { searchVideos, suggest } from '../search';
@@ -214,7 +214,12 @@ publicRouter.get('/ads/:slot', async (req, res) => {
   const ads = (await db.list('ads')).filter(
     (a: any) => a.enabled && a.slot === String(req.params.slot) && (!a.startsAt || a.startsAt <= today) && (!a.endsAt || a.endsAt >= today),
   );
-  if (!ads.length) return res.json(null);
+  if (!ads.length) {
+    // The network's own banner spaces show its banner by default (needs the AD Code).
+    const d: any = AD_SLOTS.find((x) => x.id === String(req.params.slot));
+    if (d?.defaultBannerId && settings.adNetworkCode) return res.json({ id: `default-${d.id}`, name: d.label, slot: d.id, type: 'network', bannerId: d.defaultBannerId, enabled: true });
+    return res.json(null);
+  }
   const total = ads.reduce((s: number, a: any) => s + Math.max(1, a.weight || 1), 0);
   let r = Math.random() * total;
   const pick: any = ads.find((a: any) => (r -= Math.max(1, a.weight || 1)) <= 0) || ads[0];
@@ -235,6 +240,7 @@ publicRouter.get('/ads/:slot', async (req, res) => {
 
 publicRouter.post('/ads/:id/click', async (req, res) => {
   const id = String(req.params.id);
+  if (id.startsWith('default-')) return res.json({ ok: true });
   if (!hit(`adclick:${clientIp(req)}:${id}`, 1, 60 * 1000)) await db.inc('ads', id, { clicks: 1 });
   res.json({ ok: true });
 });

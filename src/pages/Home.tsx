@@ -479,7 +479,7 @@ export default function Home() {
               <Fragment key={i}>
                 <VideoGrid items={block} insert={i === 0 && block.length > 5 ? { at: 5, node: <AdSlot key="infeed" slot="home_infeed" variant="card" /> } : undefined} />
                 {(i < chunk(items, 12).length - 1 || page >= meta.pages) && (
-                  i % 2 === 0 && extra ? <GroupRow key={`row-${extra.kind}-${extra.key}-${i}`} group={extra} /> : i % 2 === 1 ? <AdSlot slot="home_mid" className="my-10" /> : <div className="h-8" />
+                  i % 2 === 0 && extra ? <GroupRow key={`row-${extra.kind}-${extra.key}-${i}`} group={extra} /> : i % 2 === 1 ? <AdSlot slot={i % 4 === 1 ? 'home_mid' : 'banner_300x250'} className="my-10" /> : <div className="h-8" />
                 )}
               </Fragment>
             );
