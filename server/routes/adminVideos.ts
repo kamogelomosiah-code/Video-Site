@@ -274,6 +274,7 @@ adminVideos.post('/import', async (req, res) => {
       const g = await guessCategory(video, undefined, { allowNew: true });
       if (g) {
         slug = await ensureCategory(g);
+        if (g.isNew && !newCategories.includes(g.name)) newCategories.push(g.name);
         autoPlaced++;
         if (!present.includes('category')) present.push('category');
         if (g.also?.length) { video.tags = withAlso(video.tags, g); if (!present.includes('tags')) present.push('tags'); }
@@ -320,7 +321,9 @@ adminVideos.post('/import', async (req, res) => {
   if (created || updated) clearTrendingCache();
   if (created || updated) clearAutoCategoryModel();
   res.json({ created, updated, skipped, failed: failed.slice(0, 200), failedCount: failed.length, warnings, newCategories, autoPlaced });
-  if (created && !hdJob.running) upgradeAll({ onlyUnchecked: true }).catch(() => {}); // HD pictures for the new videos, in the background
+  // The best picture for each new video, in the background: enlarged when possible, and replaced with the best
+  // pornpics.com match (from its title, names, tags and category) when it can't be made HD. Queued if a run is going.
+  if (created) upgradeAll({ onlyUnchecked: true, pornpics: true }).catch(() => {});
 });
 
 // --- Bulk actions ---

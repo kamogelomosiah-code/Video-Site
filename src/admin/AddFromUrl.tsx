@@ -276,6 +276,7 @@ export default function AddFromUrl() {
         <Alert kind="success">
           <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" /> Added {done.created}.</span> {done.skipped > 0 && `${done.skipped} were already on the site. `}
           {done.failed > 0 && `${done.failed} had problems. `}
+          {done.created > 0 && 'Their pictures are being made HD in the background (replaced with the best pornpics.com match when they can\'t be). '}
           <Link to="/admin/videos" className="underline">View videos</Link>
         </Alert>
       )}
