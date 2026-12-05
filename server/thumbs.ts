@@ -8,6 +8,8 @@
  */
 import { db } from './db';
 import { assertPublic, BROWSER_UA, upgradeThumb, fetchPageAny } from './scrape';
+import { peopleOf } from './autocat';
+import { foldText } from '../shared/video';
 
 export const HD_WIDTH = 1200; // at least this wide (or 700 tall) counts as HD
 const isHd = (w: number, h: number) => w >= HD_WIDTH || h >= 700;
@@ -108,39 +110,161 @@ export async function bestVersion(thumb: string, link?: string, opts: { page?: b
   return { thumbnailUrl: b.url, w: b.w, h: b.h, hd: isHd(b.w, b.h), changed: b.url !== thumb };
 }
 
-/** Upgrades one stored video and saves it. */
-export async function makeHd(doc: any): Promise<ThumbResult | null> {
-  const r = await bestVersion(doc.thumbnailUrl || '', doc.externalUrl || doc.videoUrl);
+/** Upgrades one stored video and saves it. With `pornpics`, a picture that still isn't HD is replaced by the
+ *  best-matching HD picture from pornpics.com (found from the video's title, names, tags and category). */
+export async function makeHd(doc: any, opts: { pornpics?: boolean; used?: Set<string> } = {}): Promise<ThumbResult | null> {
+  let r = await bestVersion(doc.thumbnailUrl || '', doc.externalUrl || doc.videoUrl);
+  let found: Match | null = null;
+  if (opts.pornpics && !r?.hd) {
+    found = await findOnPornpics(doc, opts.used).catch(() => null);
+    if (found) r = { thumbnailUrl: found.url, w: found.w, h: found.h, hd: true, changed: true };
+  }
   // Re-read before saving so edits made meanwhile are kept; skip if the picture was changed meanwhile.
   const latest: any = await db.get('media', doc.id);
   if (!latest || (latest.thumbnailUrl || '') !== (doc.thumbnailUrl || '')) return r;
   const next = { ...latest, thumbChecked: new Date().toISOString() };
   if (r) Object.assign(next, { thumbnailUrl: r.thumbnailUrl, thumbW: r.w, thumbH: r.h, thumbHd: r.hd, ...(r.changed ? { thumbFocus: null } : {}) });
   else next.thumbHd = false;
+  if (found) {
+    // Keep the old picture so it can be put back, and remember where the new one came from.
+    Object.assign(next, { thumbOriginal: latest.thumbOriginal || latest.thumbnailUrl || '', thumbSource: 'pornpics', thumbFrom: found.page, thumbMatch: found.title });
+    // Portrait pictures in a wide card: show the upper part (faces), not the middle.
+    if (found.h > found.w * 1.05) next.thumbFocus = { x: 50, y: 22, zoom: 1 };
+    opts.used?.add(found.url);
+  } else if (r?.changed) { next.thumbSource = ''; }
   await db.put('media', next);
   return r;
 }
 
 // --- Upgrading every video, in the background ---
-export const job = { running: false, total: 0, done: 0, upgraded: 0, hd: 0, notHd: 0, startedAt: '', finishedAt: '' };
+export const job = { running: false, pornpics: false, total: 0, done: 0, upgraded: 0, replaced: 0, hd: 0, notHd: 0, startedAt: '', finishedAt: '', queued: false };
+type RunOpts = { onlyUnchecked?: boolean; pornpics?: boolean };
+let pendingRun: RunOpts | null = null;
 
-export async function upgradeAll(opts: { onlyUnchecked?: boolean } = {}) {
-  if (job.running) return job;
+/**
+ * Makes every thumbnail HD in the background (or only ones never checked). With `pornpics` (the "Make all HD"
+ * button), pictures that can't be enlarged are replaced from pornpics.com. A request made while a run is going
+ * is queued and starts when it ends.
+ */
+export async function upgradeAll(opts: RunOpts = {}) {
+  if (job.running) { pendingRun = { onlyUnchecked: !!(pendingRun?.onlyUnchecked ?? true) && !!opts.onlyUnchecked, pornpics: !!(pendingRun?.pornpics || opts.pornpics) }; job.queued = true; return job; }
   const docs: any[] = await db.find('media', { filter: opts.onlyUnchecked ? { thumbChecked: { $exists: false } } : {}, limit: 500_000 });
-  Object.assign(job, { running: true, total: docs.length, done: 0, upgraded: 0, hd: 0, notHd: 0, startedAt: new Date().toISOString(), finishedAt: '' });
+  // Pictures already in use, so two videos don't get the same pornpics picture.
+  const used = new Set<string>((await db.find<any>('media', { filter: { thumbSource: 'pornpics' }, limit: 500_000 })).map((d) => d.thumbnailUrl));
+  Object.assign(job, { running: true, pornpics: !!opts.pornpics, total: docs.length, done: 0, upgraded: 0, replaced: 0, hd: 0, notHd: 0, startedAt: new Date().toISOString(), finishedAt: '', queued: false });
   (async () => {
     let i = 0;
     const worker = async () => {
       while (i < docs.length) {
         const d = docs[i++];
-        try { const r = await makeHd(d); if (r?.changed) job.upgraded++; if (r?.hd) job.hd++; else job.notHd++; } catch { job.notHd++; }
+        try {
+          const r = await makeHd(d, { pornpics: opts.pornpics, used });
+          const latest: any = r?.changed ? await db.get('media', d.id) : null;
+          if (latest?.thumbSource === 'pornpics' && latest.thumbnailUrl !== d.thumbnailUrl) job.replaced++;
+          else if (r?.changed) job.upgraded++;
+          if (r?.hd) job.hd++; else job.notHd++;
+        } catch { job.notHd++; }
         job.done++;
       }
     };
     await Promise.all(Array.from({ length: 6 }, worker));
     job.running = false; job.finishedAt = new Date().toISOString();
+    if (pendingRun) { const n = pendingRun; pendingRun = null; upgradeAll(n).catch(() => {}); }
   })();
   return job;
+}
+
+// --- Finding a matching picture on pornpics.com ---
+/** Words that say little about which video it is (they match almost anything on pornpics). */
+const WEAK = new Set('the a an and or with in on of to for is at by from her his she he it its this that my your their our gets get got getting has have having be being into out up off over under after before while hot sexy sex porn porno xxx hd video videos full free new best amateur girl girls woman women guy man babe babes chick fuck fucks fucked fucking hard big small little young old teen teens pussy cock dick ass tits boobs naked nude solo pics pic picture pictures gallery photos photo scene part vol clip clips movie 1080p 720p 4k'.split(' '));
+const tokens = (s: string) => foldText(String(s || '')).split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !/^\d+$/.test(w));
+
+interface Match { url: string; w: number; h: number; title: string; page: string; score: number }
+
+/** What we know about a video, as weighted words: names count most, then title and tags, then the rest. */
+function profileOf(v: any) {
+  const host = foldText(String(v.creatorName || ''));
+  const names = new Set<string>();
+  for (const n of peopleOf({ title: v.title })) if (n !== host) names.add(n);
+  // Tags of two or three words that look like a person's name ("Jane Doe")
+  for (const t of v.tags || []) if (/^[A-Z][a-z'.]+(?:\s+[A-Z][a-z'.]+){1,2}$/.test(String(t).trim())) names.add(foldText(t));
+  const weight = new Map<string, number>();
+  const add = (w: string, n: number) => { if (!WEAK.has(w)) weight.set(w, Math.max(weight.get(w) || 0, n)); };
+  for (const n of names) for (const w of tokens(n)) add(w, 3);
+  for (const w of tokens(v.title)) add(w, 1.5);
+  for (const t of v.tags || []) for (const w of tokens(t)) add(w, 1);
+  for (const w of tokens(String(v.category || '').replace(/[-_]/g, ' '))) add(w, 0.8);
+  for (const w of tokens(String(v.description || '').slice(0, 300))) add(w, 0.4);
+  return { names: [...names], weight };
+}
+
+/** The searches to try for a video, most specific first. */
+export function queriesFor(v: any): string[] {
+  const { names, weight } = profileOf(v);
+  const title = searchWordsFor(v);
+  const strong = tokens(title).filter((w) => !WEAK.has(w));
+  const tags = (v.tags || []).map((t: string) => String(t).trim()).filter((t: string) => t && !WEAK.has(foldText(t)));
+  const q = new Set<string>();
+  if (names.length) q.add(names.slice(0, 2).join(' '));
+  if (names.length && strong.length) q.add(`${names[0]} ${strong.filter((w) => !tokens(names[0]).includes(w)).slice(0, 3).join(' ')}`.trim());
+  if (strong.length) q.add(strong.slice(0, 6).join(' '));
+  if (tags.length) q.add(tags.slice(0, 3).join(' '));
+  const cat = String(v.category || '').replace(/[-_]+/g, ' ').trim();
+  if (cat && tags.length) q.add(`${cat} ${tags[0]}`);
+  if (!q.size) { const top = [...weight].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([w]) => w); if (top.length) q.add(top.join(' ')); }
+  return [...q].filter((x) => x.length >= 2).slice(0, 4);
+}
+
+/** How well a pornpics gallery matches the video: the weights of the video's words found in its description. */
+function scoreFor(desc: string, weight: Map<string, number>, names: string[]): number {
+  const have = new Set(tokens(desc));
+  let s = 0;
+  for (const [w, n] of weight) if (have.has(w)) s += n;
+  const d = ` ${foldText(desc)} `;
+  for (const n of names) if (d.includes(` ${n} `)) s += 4; // the whole name, not just one part of it
+  return s;
+}
+
+// Be polite to pornpics.com: at most ~2 searches a second, and the same search is only made once per run.
+let lastCall = 0;
+const searchCache = new Map<string, Promise<FoundImage[]>>();
+async function politeSearch(q: string) {
+  const key = q.toLowerCase();
+  if (!searchCache.has(key)) {
+    const wait = Math.max(0, lastCall + 500 - Date.now());
+    lastCall = Date.now() + wait;
+    searchCache.set(key, new Promise((r) => setTimeout(r, wait)).then(() => searchPornpics(q, 30)).catch(() => []));
+    if (searchCache.size > 500) searchCache.delete(searchCache.keys().next().value as string);
+  }
+  return searchCache.get(key)!;
+}
+
+/**
+ * Searches pornpics.com with the video's names, title, tags and category, scores every result against the video
+ * and returns the best one that is really HD (checked by loading it). Null when nothing matches well enough.
+ */
+export async function findOnPornpics(v: any, used = new Set<string>()): Promise<Match | null> {
+  const { names, weight } = profileOf(v);
+  if (!weight.size) return null;
+  const seen = new Map<string, Match & { preview: string; landscape?: boolean }>();
+  for (const q of queriesFor(v)) {
+    for (const img of await politeSearch(q)) {
+      if (seen.has(img.url) || used.has(img.url)) continue;
+      const score = scoreFor(img.title, weight, names);
+      seen.set(img.url, { url: img.url, preview: img.preview, w: img.w || 0, h: img.h || 0, title: img.title, page: img.source, score, landscape: img.w && img.h ? img.w > img.h : undefined });
+    }
+    // A strong match (a name, or several words) is good enough: stop searching.
+    if ([...seen.values()].some((m) => m.score >= 4)) break;
+  }
+  // Needs at least one meaningful word in common; ties go to wide pictures (they fit the video cards).
+  const ranked = [...seen.values()].filter((m) => m.score >= 1).sort((a, b) => b.score - a.score || Number(!!b.landscape) - Number(!!a.landscape));
+  for (const m of ranked.slice(0, 5)) {
+    for (const url of [m.url, m.preview]) {
+      const size = await measure(url);
+      if (size && isHd(size.w, size.h) && !used.has(url)) { used.add(url); return { ...m, url, w: size.w, h: size.h }; }
+    }
+  }
+  return null;
 }
 
 // --- pornpics.com search ---
@@ -154,17 +278,17 @@ export async function searchPornpics(q: string, limit = 24): Promise<FoundImage[
   if (!words) return [];
   const headers = { 'User-Agent': BROWSER_UA, Accept: 'application/json,text/html;q=0.9,*/*;q=0.8', Referer: `${PP}/`, 'X-Requested-With': 'XMLHttpRequest' };
   const out: FoundImage[] = [];
-  const push = (preview: string, title: string, page: string) => {
+  const push = (preview: string, title: string, page: string, w?: number, h?: number) => {
     if (!preview || out.some((x) => x.preview === preview)) return;
     const p = preview.startsWith('//') ? 'https:' + preview : preview;
-    out.push({ url: big(p), preview: p, title: title || words, source: page || PP });
+    out.push({ url: big(p), preview: p, title: title || words, source: page || PP, ...(w && h ? { w: Number(w), h: Number(h) } : {}) });
   };
   // 1. Their search API (JSON list of galleries)
   try {
     const r = await fetch(`${PP}/search/srch.php?q=${encodeURIComponent(words)}&lang=en&limit=${limit}&offset=0`, { headers, signal: AbortSignal.timeout(10000) });
     if (r.ok) {
       const data: any = await r.json().catch(() => null);
-      for (const g of Array.isArray(data) ? data : data?.items || []) push(g.t_url_460 || g.t_url || g.thumb || '', g.desc || g.title || '', g.g_url ? new URL(g.g_url, PP).toString() : '');
+      for (const g of Array.isArray(data) ? data : data?.items || []) push(g.t_url_460 || g.t_url || g.thumb || '', g.desc || g.title || '', g.g_url ? new URL(g.g_url, PP).toString() : '', g.w, g.h);
     }
   } catch { /* fall back to the page */ }
   // 2. The search page itself
