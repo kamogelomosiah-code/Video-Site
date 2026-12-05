@@ -114,13 +114,29 @@ function jsonCol(name: string): any[] {
   return (json[name] ||= []);
 }
 
+let saving = false;
+let saveAgain = false;
+/**
+ * Writes data.json shortly after a change. One write at a time: a big file takes longer than the 50 ms
+ * wait, and two writes sharing the temporary file used to collide (and stop the server). Changes made
+ * during a write are saved straight after it.
+ */
 function scheduleSave() {
   if (saveTimer) return;
+  if (saving) { saveAgain = true; return; }
   saveTimer = setTimeout(async () => {
     saveTimer = null;
-    const tmp = config.dataFile + '.tmp';
-    await fs.writeFile(tmp, JSON.stringify(json));
-    await fs.rename(tmp, config.dataFile);
+    saving = true;
+    try {
+      const tmp = config.dataFile + '.tmp';
+      await fs.writeFile(tmp, JSON.stringify(json));
+      await fs.rename(tmp, config.dataFile);
+    } catch (e: any) {
+      console.error('[db] could not save data.json (saved again with the next change):', e.message);
+    } finally {
+      saving = false;
+      if (saveAgain) { saveAgain = false; scheduleSave(); }
+    }
   }, 50);
 }
 

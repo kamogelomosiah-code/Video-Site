@@ -16,8 +16,8 @@ import { getSettings, heroSlides } from './routes/public';
 import { linkOf, similarTo, toPublic, trending, videoFilter } from './videos';
 import { clearSearchCaches, searchVideos } from './search';
 import { categoriesWithCounts, clearDiscoverCache } from './discover';
-import { getProfile } from './me';
-import { categoryPath, embedUrlFor, isoDuration, summary, tagPath, videoPath } from '../shared/seo';
+import { categoryPath, embedUrlFor, isMediaFile, isoDuration, pageTitle, summary, tagLabel, tagPath, videoPath } from '../shared/seo';
+import { CARD_SIZES, pictureSet } from '../shared/image';
 import type { SiteSettings } from '../shared/types';
 
 export const originOf = (req: Request) => (config.publicUrl || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
@@ -38,16 +38,32 @@ interface Page {
   jsonld: object[];
   body: string;
   preloadImage?: string;
+  /** Set when the preloaded picture is shown as a card (so the lighter size is preloaded). */
+  preloadSizes?: string;
 }
 
 // ---------- Small HTML building blocks for the crawlable content ----------
 
 const STYLE = `<style>.ssr{max-width:1200px;margin:0 auto;padding:24px 16px;font-family:Poppins,system-ui,sans-serif;color:#e4e4e7;background:#09090b}.ssr a{color:#fbbf24;text-decoration:none}.ssr h1{font-size:1.6rem;margin:0 0 8px}.ssr h2{font-size:1.15rem;margin:28px 0 12px}.ssr p{color:#a1a1aa;line-height:1.6}.ssr ul{list-style:none;padding:0;margin:0}.ssr .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}.ssr .g img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:#18181b}.ssr .g span{display:block;margin-top:6px;color:#f4f4f5;font-size:.9rem}.ssr .chips{display:flex;flex-wrap:wrap;gap:8px}.ssr .chips a{border:1px solid #3f3f46;border-radius:8px;padding:4px 10px;color:#d4d4d8}.ssr .hero{width:100%;max-width:768px;aspect-ratio:16/9;object-fit:cover;border-radius:20px}</style>`;
 
+/** A picture tag: lighter sizes where the image host has them, and no referrer (image hosts that block hotlinking). */
+function picture(origin: string, url: string, alt: string, attrs: string, sizes?: string): string {
+  const set = sizes ? pictureSet(url) : null;
+  return `<img src="${esc(set ? set.small : abs(origin, url))}"${set ? ` srcset="${esc(set.srcSet)}" sizes="${esc(sizes!)}"` : ''} alt="${esc(alt)}" ${attrs} referrerpolicy="no-referrer">`;
+}
 function videoList(origin: string, items: any[], eager = 0): string {
   return `<ul class="g">${items
-    .map((v, i) => `<li><a href="${esc(videoPath(v))}"><img src="${esc(abs(origin, v.thumbnailUrl))}" alt="${esc(v.title)}" width="320" height="180"${i < eager ? '' : ' loading="lazy"'} decoding="async"><span>${esc(v.title)}</span></a></li>`)
+    .map((v, i) => `<li><a href="${esc(videoPath(v))}">${picture(origin, v.thumbnailUrl, v.title, `width="320" height="180"${i < eager ? '' : ' loading="lazy"'} decoding="async"`, CARD_SIZES)}<span>${esc(v.title)}</span></a></li>`)
     .join('')}</ul>`;
+}
+/** The site's own social pages, from Settings. */
+const socialLinksOf = (s: SiteSettings) => String(s.socialLinks || '').split(/\s+/).filter((x) => /^https:\/\//i.test(x));
+/** The most used tags among some videos (links to related topics help search engines and people). */
+function topTags(items: any[], n = 12, skip: string[] = []): string[] {
+  const count = new Map<string, number>();
+  const not = new Set(skip.map((x) => x.toLowerCase()));
+  for (const v of items) for (const t of new Set<string>((v.tags || []).map((x: string) => String(x).toLowerCase()))) if (!not.has(t) && t.length > 1) count.set(t, (count.get(t) || 0) + 1);
+  return [...count].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, n).map(([t]) => t);
 }
 const chips = (links: Array<[string, string]>) => `<nav class="chips">${links.map(([href, label]) => `<a href="${esc(href)}">${esc(label)}</a>`).join('')}</nav>`;
 const breadcrumbs = (origin: string, list: Array<[string, string]>) => ({
@@ -81,7 +97,7 @@ async function homePage(req: Request, s: SiteSettings, origin: string): Promise<
     const items = (await searchVideos(q, { limit: 24 })).items;
     return {
       status: 200,
-      title: `${q} – search – ${s.siteName}`,
+      title: pageTitle(s.siteName, `${q} – search`),
       description: summary(`Videos matching “${q}” on ${s.siteName}.`),
       robots: 'noindex,follow', // search results are not landing pages
       jsonld: [],
@@ -120,14 +136,14 @@ async function homePage(req: Request, s: SiteSettings, origin: string): Promise<
         // Lets Google show a search box for the site in its results.
         potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: `${origin}/?q={search_term_string}` }, 'query-input': 'required name=search_term_string' },
       },
-      { '@context': 'https://schema.org', '@type': 'Organization', name: s.siteName, url: `${origin}/`, logo },
+      { '@context': 'https://schema.org', '@type': 'Organization', name: s.siteName, url: `${origin}/`, logo, ...(socialLinksOf(s).length ? { sameAs: socialLinksOf(s) } : {}) },
       itemList(origin, items),
     ],
     body:
       `<h1>${esc(s.heroHeadline)}</h1><p>${esc(s.heroSubtext)}</p>${catLinks}` +
       (trend.items.length ? `<h2>Trending</h2>${videoList(origin, trend.items, 2)}` : '') +
       `<h2>Latest videos</h2>${videoList(origin, items)}` +
-      (trend.tags.length ? `<h2>Popular tags</h2>${chips(trend.tags.map((t) => [tagPath(t), `#${t}`]))}` : ''),
+      (trend.tags.length ? `<h2>Popular topics</h2>${chips(trend.tags.map((t) => [tagPath(t), tagLabel(t)]))}` : ''),
     preloadImage: abs(origin, firstPicture),
   };
 }
@@ -140,10 +156,11 @@ async function categoryPage(slug: string, s: SiteSettings, origin: string): Prom
   const [items, total] = await Promise.all([latest(filter, 48), db.count('media', filter)]);
   const path = categoryPath(slug);
   const newest = items[0]?.title ? ` Newest: ${items[0].title}.` : '';
+  const related = topTags(items, 12, [cat.name, slug.replace(/-/g, ' ')]);
   const description = summary((cat.description ? `${cat.description} ` : '') + `Watch ${total.toLocaleString('en')} ${cat.name} videos on ${s.siteName}.${newest} Free to browse, updated daily.`);
   return {
     status: 200,
-    title: `${cat.name} videos – ${s.siteName}`,
+    title: pageTitle(s.siteName, `${cat.name} videos`),
     description,
     canonical: origin + path,
     robots: total ? 'index,follow,max-image-preview:large' : 'noindex,follow',
@@ -154,8 +171,12 @@ async function categoryPage(slug: string, s: SiteSettings, origin: string): Prom
       breadcrumbs(origin, [['Home', '/'], [cat.name, path]]),
       itemList(origin, items),
     ],
-    body: `<h1>${esc(cat.name)} videos</h1><p>${esc(description)}</p>${videoList(origin, items, 2)}<h2>More categories</h2>${chips(cats.filter((c) => c.slug !== slug).map((c) => [categoryPath(c.slug), c.name]))}`,
+    body:
+      `<nav aria-label="Breadcrumb"><a href="/">Home</a> › ${esc(cat.name)}</nav><h1>${esc(cat.name)} videos</h1><p>${esc(description)}</p>${videoList(origin, items, 2)}` +
+      (related.length ? `<h2>Popular in ${esc(cat.name)}</h2>${chips(related.map((t) => [tagPath(t), tagLabel(t)]))}` : '') +
+      `<h2>More categories</h2>${chips(cats.filter((c) => c.slug !== slug).map((c) => [categoryPath(c.slug), c.name]))}`,
     preloadImage: abs(origin, items[0]?.thumbnailUrl),
+    preloadSizes: CARD_SIZES,
   };
 }
 
@@ -165,19 +186,28 @@ async function tagPage(tag: string, s: SiteSettings, origin: string): Promise<Pa
   const [items, total] = await Promise.all([latest(filter, 48), db.count('media', filter)]);
   if (!total) return null;
   const path = tagPath(t);
-  const description = summary(`${total.toLocaleString('en')} videos tagged #${t} on ${s.siteName}. Browse and watch the best #${t} videos.`);
+  const label = tagLabel(t);
+  const description = summary(`${total.toLocaleString('en')} ${label} videos on ${s.siteName}. Browse and watch the best ${t} videos${items[0]?.title ? `, like ${items[0].title}` : ''}.`);
+  const related = topTags(items, 12, [t]);
   return {
     status: 200,
-    title: `#${t} videos – ${s.siteName}`,
+    title: pageTitle(s.siteName, `${label} videos`),
     description,
     canonical: origin + path,
     // A tag with a single video is thin; let it be crawled but not listed.
     robots: total >= 2 ? 'index,follow,max-image-preview:large' : 'noindex,follow',
     image: abs(origin, items[0]?.thumbnailUrl),
     type: 'website',
-    jsonld: [breadcrumbs(origin, [['Home', '/'], [`#${t}`, path]]), itemList(origin, items)],
-    body: `<h1>#${esc(t)} videos</h1><p>${esc(description)}</p>${videoList(origin, items, 2)}`,
+    jsonld: [
+      { '@context': 'https://schema.org', '@type': 'CollectionPage', name: `${label} videos`, url: origin + path, description },
+      breadcrumbs(origin, [['Home', '/'], [label, path]]),
+      itemList(origin, items),
+    ],
+    body:
+      `<nav aria-label="Breadcrumb"><a href="/">Home</a> › ${esc(label)}</nav><h1>${esc(label)} videos</h1><p>${esc(description)}</p>${videoList(origin, items, 2)}` +
+      (related.length ? `<h2>Related topics</h2>${chips(related.map((x) => [tagPath(x), tagLabel(x)]))}` : ''),
     preloadImage: abs(origin, items[0]?.thumbnailUrl),
+    preloadSizes: CARD_SIZES,
   };
 }
 
@@ -187,7 +217,9 @@ async function videoPage(req: Request, id: string, s: SiteSettings, origin: stri
   const path = videoPath(m);
   // One address per video: old or mistyped slugs move permanently to the right one.
   if (decodeURIComponent(req.path) !== decodeURIComponent(path)) return { status: 301, redirect: path, title: '', description: '', robots: '', jsonld: [], body: '' };
-  const [similar, cat] = await Promise.all([similarTo(m, 12), m.category ? db.findOne('categories', { slug: m.category }) : null]);
+  const [similar, saved] = await Promise.all([similarTo(m, 12), m.category ? db.findOne('categories', { slug: m.category }) : null]);
+  // Categories made from the videos themselves aren't saved anywhere: find their name in the visible list.
+  const cat: any = saved || (m.category ? (await activeCategories()).find((c) => c.slug === m.category) || null : null);
   const link = linkOf(m);
   const site = hostOf(link);
   const image = abs(origin, m.thumbnailUrl);
@@ -196,10 +228,10 @@ async function videoPage(req: Request, id: string, s: SiteSettings, origin: stri
   // Without a written description, say what the video is in a full sentence (with its category and tags).
   const description = summary(
     m.description ||
-      `Watch ${m.title}${m.creatorName ? ` by ${m.creatorName}` : ''}${m.duration ? ` (${m.duration})` : ''}${catName ? `, a ${catName.toLowerCase()} video` : ''}${tags.length ? ` about ${tags.slice(0, 3).join(', ')}` : ''}. Free to browse on ${s.siteName}, then watch on ${site || 'the original site'}.`,
+      `Watch ${m.title}${m.duration ? ` (${m.duration})` : ''}${catName ? `, a ${catName.toLowerCase()} video` : ''}${tags.length ? ` about ${tags.slice(0, 3).join(', ')}` : ''}. Free to browse on ${s.siteName}, then watch on ${site || 'the original site'}.`,
   );
   // Short titles get their category added, which matches more searches (kept under ~65 characters).
-  const pageTitle = catName && m.title.length + catName.length + s.siteName.length < 52 ? `${m.title} – ${catName} video – ${s.siteName}` : `${m.title} – ${s.siteName}`;
+  const title = pageTitle(s.siteName, m.title, catName);
   const crumbs: Array<[string, string]> = [['Home', '/']];
   if (cat) crumbs.push([(cat as any).name, categoryPath((cat as any).slug)]);
   crumbs.push([m.title, path]);
@@ -214,20 +246,24 @@ async function videoPage(req: Request, id: string, s: SiteSettings, origin: stri
     duration: isoDuration(m.duration),
     url: origin + path,
     embedUrl: embed,
+    // A link straight to the video file lets search engines read the video itself.
+    contentUrl: isMediaFile(link) ? link : undefined,
+    isAccessibleForFree: true,
     keywords: tags.length ? tags.join(', ') : undefined,
     genre: catName || undefined,
     publisher: { '@type': 'Organization', name: s.siteName, url: `${origin}/`, logo: { '@type': 'ImageObject', url: `${origin}/site-icon` } },
     isFamilyFriendly: s.ageGateEnabled ? false : undefined,
-    creator: m.creatorName ? { '@type': 'Person', name: m.creatorName } : undefined,
+    // Where the video is from: the site that hosts it (not a person).
+    provider: site ? { '@type': 'Organization', name: site, url: (() => { try { return new URL(link).origin; } catch { return undefined; } })() } : undefined,
     interactionStatistic: [
       { '@type': 'InteractionCounter', interactionType: { '@type': 'WatchAction' }, userInteractionCount: m.views || 0 },
       { '@type': 'InteractionCounter', interactionType: { '@type': 'LikeAction' }, userInteractionCount: Math.max(0, m.likes || 0) },
     ],
   };
-  const tagLinks: Array<[string, string]> = [...(cat ? [[categoryPath((cat as any).slug), (cat as any).name] as [string, string]] : []), ...tags.slice(0, 15).map((t): [string, string] => [tagPath(t), `#${t}`])];
+  const tagLinks: Array<[string, string]> = [...(cat ? [[categoryPath((cat as any).slug), (cat as any).name] as [string, string]] : []), ...tags.slice(0, 15).map((t): [string, string] => [tagPath(t), tagLabel(t)])];
   return {
     status: 200,
-    title: pageTitle,
+    title,
     description,
     canonical: origin + path,
     // Sample content (Admin → Load sample content) is for previewing the site, not for search engines.
@@ -236,25 +272,27 @@ async function videoPage(req: Request, id: string, s: SiteSettings, origin: stri
     type: 'video.other',
     jsonld: [video, breadcrumbs(origin, crumbs)],
     body:
-      `<article><img class="hero" src="${esc(image)}" alt="${esc(m.title)}" width="768" height="432" fetchpriority="high"><h1>${esc(m.title)}</h1>` +
-      `<p>${[m.creatorName, m.duration, `${(m.views || 0).toLocaleString('en')} views`].filter(Boolean).map(esc).join(' · ')}</p>` +
+      `<nav aria-label="Breadcrumb">${crumbs.slice(0, -1).map(([n, h]) => `<a href="${esc(h)}">${esc(n)}</a> › `).join('')}${esc(m.title)}</nav>` +
+      `<article>${picture(origin, image, m.title, 'class="hero" width="768" height="432" fetchpriority="high"')}<h1>${esc(m.title)}</h1>` +
+      `<p>${[site ? `From ${site}` : '', m.duration, `${(m.views || 0).toLocaleString('en')} views`].filter(Boolean).map(esc).join(' · ')}</p>` +
       (m.description ? `<p>${esc(m.description)}</p>` : '') +
       `<p><a href="/go/${esc(encodeURIComponent(m.id))}" rel="nofollow noopener" target="_blank">Watch on ${esc(site || 'the original site')}</a></p>` +
       (tagLinks.length ? chips(tagLinks) : '') +
       `</article>` +
-      (similar.length ? `<h2>More like this</h2>${videoList(origin, similar)}` : ''),
+      (similar.length ? `<h2>More like this</h2>${videoList(origin, similar)}` : '') +
+      (cat ? `<p><a href="${esc(categoryPath(cat.slug))}">More ${esc(cat.name)} videos</a></p>` : ''),
     preloadImage: image,
   };
 }
 
 const STATIC: Record<string, { title: (s: SiteSettings) => string; description: string; index: boolean }> = {
-  '/privacy': { title: (s) => `Privacy policy – ${s.siteName}`, description: 'How we handle your information.', index: true },
-  '/terms': { title: (s) => `Terms of service – ${s.siteName}`, description: 'The rules for using this site.', index: true },
-  '/advertise': { title: (s) => `Advertise with ${s.siteName}`, description: 'Reach our visitors with banner and in-feed ads. Tell us what you would like to promote.', index: true },
-  '/login': { title: (s) => `Sign in – ${s.siteName}`, description: '', index: false },
-  '/register': { title: (s) => `Join – ${s.siteName}`, description: '', index: false },
-  '/forgot-password': { title: (s) => `Reset password – ${s.siteName}`, description: '', index: false },
-  '/account': { title: (s) => `My account – ${s.siteName}`, description: '', index: false },
+  '/privacy': { title: (s) => pageTitle(s.siteName, 'Privacy policy'), description: 'How we handle your information.', index: true },
+  '/terms': { title: (s) => pageTitle(s.siteName, 'Terms of service'), description: 'The rules for using this site.', index: true },
+  '/advertise': { title: (s) => pageTitle(s.siteName, `Advertise with ${s.siteName}`), description: 'Reach our visitors with banner and in-feed ads. Tell us what you would like to promote.', index: true },
+  '/login': { title: (s) => pageTitle(s.siteName, 'Sign in'), description: '', index: false },
+  '/register': { title: (s) => pageTitle(s.siteName, 'Join'), description: '', index: false },
+  '/forgot-password': { title: (s) => pageTitle(s.siteName, 'Reset password'), description: '', index: false },
+  '/account': { title: (s) => pageTitle(s.siteName, 'My account'), description: '', index: false },
 };
 
 /** Works out what a public address should show to search engines. */
@@ -262,10 +300,10 @@ async function pageFor(req: Request): Promise<Page> {
   const s = await getSettings();
   const origin = originOf(req);
   const p = req.path.replace(/\/+$/, '') || '/';
-  const notFound = (): Page => ({ status: 404, title: `Page not found – ${s.siteName}`, description: '', robots: 'noindex,follow', jsonld: [], body: `<h1>Page not found</h1><p><a href="/">Browse all videos</a></p>` });
+  const notFound = (): Page => ({ status: 404, title: pageTitle(s.siteName, 'Page not found'), description: '', robots: 'noindex,follow', jsonld: [], body: `<h1>Page not found</h1><p><a href="/">Browse all videos</a></p>` });
   if (p === '/') return homePage(req, s, origin);
   let m: RegExpExecArray | null;
-  if ((m = /^\/v\/([^/]+)(?:\/[^/]*)?$/.exec(p))) return (await videoPage(req, decodeURIComponent(m[1]), s, origin)) || { ...notFound(), title: `Video not available – ${s.siteName}`, body: `<h1>This video is no longer available</h1><p><a href="/">Browse all videos</a></p>` };
+  if ((m = /^\/v\/([^/]+)(?:\/[^/]*)?$/.exec(p))) return (await videoPage(req, decodeURIComponent(m[1]), s, origin)) || { ...notFound(), title: pageTitle(s.siteName, 'Video not available'), body: `<h1>This video is no longer available</h1><p><a href="/">Browse all videos</a></p>` };
   if ((m = /^\/c\/([^/]+)$/.exec(p))) return (await categoryPage(decodeURIComponent(m[1]), s, origin)) || notFound();
   if ((m = /^\/tag\/([^/]+)$/.exec(p))) {
     const raw = decodeURIComponent(m[1]);
@@ -273,21 +311,12 @@ async function pageFor(req: Request): Promise<Page> {
     return (await tagPage(raw, s, origin)) || notFound();
   }
   if (p === '/me' || p.startsWith('/me/')) {
-    // Kamo's projects: a proper title and a crawlable summary of who and what.
-    const me = await getProfile();
-    const sub = p === '/me/drive' ? 'Files' : p === '/me/api' ? 'API' : p === '/me/track' ? 'Tracker' : p.startsWith('/me/p/') ? decodeURIComponent(p.slice(6)).replace(/[-_]+/g, ' ') : '';
-    const title = `${sub ? `${sub} – ` : ''}${me.name} · Projects`;
-    const description = summary(`${me.name}, ${me.profession}. ${me.overview}`);
-    return {
-      status: 200, title, description, canonical: origin + p,
-      robots: p === '/me' || p.startsWith('/me/p/') ? 'index,follow' : 'noindex,follow',
-      jsonld: p === '/me' ? [{ '@context': 'https://schema.org', '@type': 'ProfilePage', mainEntity: { '@type': 'Person', name: me.name, jobTitle: me.profession, email: me.email, sameAs: (me.links || []).map((l: any) => l.url) } }] : [],
-      body: `<h1>${esc(me.name)}</h1><p>${esc(me.profession)} · ${esc(me.location || '')}</p><p>${esc(me.overview)}</p>`,
-    };
+    // Kamo's projects are behind a password: nothing about them in the page, and never in search results.
+    return { status: 200, title: 'Projects · Locked', description: '', robots: 'noindex,nofollow', jsonld: [], body: '<h1>This section is locked</h1>' };
   }
-  if (p.startsWith('/admin')) return { status: 200, title: `Admin – ${s.siteName}`, description: '', robots: 'noindex,nofollow', jsonld: [], body: '' };
+  if (p.startsWith('/admin')) return { status: 200, title: pageTitle(s.siteName, 'Admin'), description: '', robots: 'noindex,nofollow', jsonld: [], body: '' };
   const st = STATIC[p];
-  if (st) return { status: 200, title: st.title(s), description: st.description, canonical: st.index ? origin + p : undefined, robots: st.index ? 'index,follow' : 'noindex,follow', jsonld: [], body: `<h1>${esc(st.title(s).split(' – ')[0])}</h1>` };
+  if (st) return { status: 200, title: st.title(s), description: st.description, canonical: st.index ? origin + p : undefined, robots: st.index ? 'index,follow' : 'noindex,follow', jsonld: [], body: `<h1>${esc(st.title(s).split(' | ')[0])}</h1>` };
   return notFound();
 }
 
@@ -302,7 +331,16 @@ function headTags(page: Page, s: SiteSettings, origin: string): string {
   t.push(`<meta name="twitter:card" content="${page.image ? 'summary_large_image' : 'summary'}" />`, `<meta name="twitter:title" content="${esc(page.title)}" />`);
   if (page.description) t.push(`<meta name="twitter:description" content="${esc(page.description)}" />`);
   if (page.image) t.push(`<meta property="og:image" content="${esc(page.image)}" />`, `<meta name="twitter:image" content="${esc(page.image)}" />`);
-  if (page.preloadImage) t.push(`<link rel="preload" as="image" href="${esc(page.preloadImage)}" fetchpriority="high" />`);
+  // Open the connection to the picture host early (pictures are most of a page's weight).
+  for (const h of new Set([page.preloadImage, page.image].map((u) => { try { return new URL(u || '').origin; } catch { return ''; } }).filter((o) => o && o !== origin))) {
+    t.push(`<link rel="preconnect" href="${esc(h)}" />`, `<link rel="dns-prefetch" href="${esc(h)}" />`);
+  }
+  if (page.preloadImage) {
+    const set = page.preloadSizes ? pictureSet(page.preloadImage) : null;
+    t.push(set
+      ? `<link rel="preload" as="image" href="${esc(set.small)}" imagesrcset="${esc(set.srcSet)}" imagesizes="${esc(page.preloadSizes!)}" fetchpriority="high" referrerpolicy="no-referrer" />`
+      : `<link rel="preload" as="image" href="${esc(page.preloadImage)}" fetchpriority="high" referrerpolicy="no-referrer" />`);
+  }
   t.push(`<link rel="alternate" type="application/rss+xml" title="${esc(s.siteName)} – new videos" href="${esc(origin)}/feed.xml" />`);
   if (s.googleSiteVerification) t.push(`<meta name="google-site-verification" content="${esc(s.googleSiteVerification)}" />`);
   if (s.bingSiteVerification) t.push(`<meta name="msvalidate.01" content="${esc(s.bingSiteVerification)}" />`);
@@ -366,6 +404,8 @@ export function htmlHandler(template: (url: string) => Promise<string>) {
         res.append('Set-Cookie', `ac_v=2; Path=/; Max-Age=31536000; SameSite=Lax${req.secure ? '; Secure' : ''}`);
       }
       res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+      // The admin area is never listed in search results (it is protected by sign-in on the server too).
+      if (req.path.startsWith('/admin') || req.path === '/me' || req.path.startsWith('/me/')) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       sendCompressed(req, res, hit.html, 'text/html; charset=utf-8');
     } catch (e) {
       console.error('[seo] page failed', e);
@@ -569,4 +609,63 @@ export async function manifestHandler(_req: Request, res: Response) {
     background_color: '#09090b', theme_color: '#09090b', description: s.metaDescription || s.heroSubtext,
     icons: [{ src: '/site-icon', sizes: 'any', purpose: 'any' }],
   }));
+}
+
+// ---------- SEO checklist (Admin → Settings → Search engines) ----------
+
+export interface SeoCheck { id: string; ok: boolean | null; title: string; detail: string; fix?: string; link?: string }
+
+/** Free hosting addresses: fine for testing, but search engines rank a site's own domain far better. */
+const SHARED_HOSTS = /(^|\.)(localhost|onrender\.com|vercel\.app|netlify\.app|herokuapp\.com|railway\.app|fly\.dev|github\.io|pages\.dev|glitch\.me|replit\.app|repl\.co|ngrok(-free)?\.(app|io|dev)|trycloudflare\.com|web\.app|firebaseapp\.com|azurewebsites\.net|appspot\.com)$/i;
+
+/** Checks the things that decide how well the site can rank, with what to do about each. */
+export async function seoCheck(origin: string): Promise<{ checks: SeoCheck[]; score: number; tests: Array<{ label: string; url: string }>; samplePage: string }> {
+  const s = await getSettings();
+  const host = hostOf(origin);
+  const videos: any[] = (await db.find('media', { filter: { published: { $ne: false } }, sort: { createdAt: -1 }, limit: 50_000 })).filter((v: any) => !v.sample);
+  const n = videos.length;
+  const noPicture = videos.filter((v) => !v.thumbnailUrl).length;
+  const shortTitle = videos.filter((v) => String(v.title || '').trim().length < 15).length;
+  const noCategory = videos.filter((v) => !v.category).length;
+  const titles = new Map<string, number>();
+  for (const v of videos) { const k = String(v.title || '').trim().toLowerCase(); if (k) titles.set(k, (titles.get(k) || 0) + 1); }
+  const dupes = [...titles.values()].filter((c) => c > 1).reduce((a, c) => a + c, 0);
+  const lowPictures = videos.filter((v) => v.thumbChecked && v.thumbHd === false).length;
+  const social = socialLinksOf(s);
+  const homeTitle = s.metaTitle || `${s.siteName} – ${s.heroHeadline}`;
+  const homeDesc = s.metaDescription || s.heroSubtext || '';
+  const pct = (x: number) => (n ? Math.round((x / n) * 100) : 0);
+  const checks: SeoCheck[] = [
+    {
+      id: 'domain', ok: !!host && !SHARED_HOSTS.test(host) && !/^\d+\.\d+\.\d+\.\d+$/.test(host),
+      title: 'Your own domain',
+      detail: `The site is at ${host || 'an unknown address'}.`,
+      fix: 'Buy a short domain (e.g. yoursite.com), point it at your host and set PUBLIC_URL to it. A free hosting address ranks far worse and can change.',
+    },
+    { id: 'https', ok: origin.startsWith('https://'), title: 'Secure address (https)', detail: origin.startsWith('https://') ? 'Pages are served over https.' : 'Pages are served over plain http.', fix: 'Turn on HTTPS at your host (free with most hosts). Google prefers secure pages.' },
+    { id: 'publicUrl', ok: !!config.publicUrl, title: 'Fixed site address (PUBLIC_URL)', detail: config.publicUrl ? `Every page names ${config.publicUrl} as its main address.` : 'Each page names the address it was opened on as its main address.', fix: 'Set PUBLIC_URL to your domain (with https://) so search engines always see one address per page.' },
+    { id: 'google', ok: !!s.googleSiteVerification, title: 'Google Search Console connected', detail: s.googleSiteVerification ? 'The verification code is on every page.' : 'No Google verification code yet.', fix: 'Add the site in Search Console, choose “HTML tag”, paste it in the field above, save, then press Verify there. Then submit sitemap.xml.', link: 'https://search.google.com/search-console/welcome' },
+    { id: 'bing', ok: !!s.bingSiteVerification, title: 'Bing Webmaster Tools connected', detail: s.bingSiteVerification ? 'The verification code is on every page.' : 'No Bing verification code yet (Bing also powers DuckDuckGo and Yahoo).', fix: 'Add the site in Bing Webmaster Tools (it can import from Google Search Console), paste the meta tag code above and submit sitemap.xml.', link: 'https://www.bing.com/webmasters' },
+    { id: 'homeTitle', ok: homeTitle.length >= 20 && homeTitle.length <= 65, title: 'Home page title', detail: `“${homeTitle}” (${homeTitle.length} characters).`, fix: 'Aim for 30–60 characters with your main words in it, e.g. “Free HD videos – SiteName”.' },
+    { id: 'homeDesc', ok: homeDesc.length >= 70 && homeDesc.length <= 170, title: 'Home page description', detail: `${homeDesc.length} characters.`, fix: 'Write 120–160 characters that say what visitors find here; it is the text under your link in Google.' },
+    { id: 'social', ok: social.length > 0, title: 'Social pages linked', detail: social.length ? `${social.length} linked in the footer and told to search engines.` : 'No social pages yet.', fix: 'Create pages for the site (X, Reddit, Telegram…), link them to the site, and add them under “Social pages” above.' },
+    { id: 'videos', ok: n >= 50 ? true : n ? null : false, title: 'Enough videos', detail: `${n.toLocaleString('en')} public video${n === 1 ? '' : 's'}.`, fix: 'Sites with many good pages rank better. Keep adding videos regularly; each one gets its own page in the sitemap.' },
+    { id: 'titles', ok: n ? pct(shortTitle) <= 5 : null, title: 'Descriptive video titles', detail: `${shortTitle} video${shortTitle === 1 ? ' has' : 's have'} a title under 15 characters.`, fix: 'Titles are what people search for. Rename short ones (Videos → edit) to say what is in the video.' },
+    { id: 'dupes', ok: n ? pct(dupes) <= 2 : null, title: 'No duplicate titles', detail: `${dupes} video${dupes === 1 ? ' shares' : 's share'} a title with another.`, fix: 'Google shows only one of several pages with the same title. Make each title different.' },
+    { id: 'pictures', ok: n ? noPicture === 0 : null, title: 'Every video has a picture', detail: `${noPicture} without a picture${lowPictures ? `, ${lowPictures} with a small one` : ''}.`, fix: 'Use Videos → “Make all HD” to find sharp pictures. Pictures appear in Google Images and video results.' },
+    { id: 'categories', ok: n ? pct(noCategory) <= 10 : null, title: 'Videos are in categories', detail: `${noCategory} video${noCategory === 1 ? ' is' : 's are'} not in a category.`, fix: 'Use Videos → “Auto-categorise”. Category pages rank for broad searches and link to every video.' },
+    { id: 'built-in', ok: true, title: 'Built in: page tags, structured data, sitemap, robots.txt', detail: 'Every page has its own title (“Video | Site”), description, main address and preview picture; video pages describe the video for Google (VideoObject); sitemap.xml updates when videos change; robots.txt keeps /admin out; the admin area needs a sign-in on the server.' },
+  ];
+  const sample = videos.find((v) => !v.sample);
+  const samplePage = sample ? origin + videoPath(sample) : `${origin}/`;
+  const tests = [
+    { label: 'Rich Results Test (a video page)', url: `https://search.google.com/test/rich-results?url=${encodeURIComponent(samplePage)}` },
+    { label: 'PageSpeed Insights (home page)', url: `https://pagespeed.web.dev/analysis?url=${encodeURIComponent(`${origin}/`)}` },
+    { label: 'PageSpeed Insights (a video page)', url: `https://pagespeed.web.dev/analysis?url=${encodeURIComponent(samplePage)}` },
+    { label: 'Schema validator (a video page)', url: `https://validator.schema.org/#url=${encodeURIComponent(samplePage)}` },
+    { label: 'Google: pages of this site already listed', url: `https://www.google.com/search?q=${encodeURIComponent(`site:${host}`)}` },
+  ];
+  const scored = checks.filter((c) => c.ok !== null);
+  const score = scored.length ? Math.round((scored.filter((c) => c.ok).length / scored.length) * 100) : 0;
+  return { checks, score, tests, samplePage };
 }

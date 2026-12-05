@@ -42,3 +42,20 @@ export function summary(text: string, max = 155): string {
   const cut = t.slice(0, max - 1);
   return cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 30)).replace(/[\s,.;:–-]+$/, '') + '…';
 }
+
+/**
+ * A page's title as Google shows it: "Video title | Site name". Short video titles get their category
+ * added ("Title – Massage video | Site") unless the title already says it, kept under about 65 characters.
+ */
+export function pageTitle(siteName: string, title?: string, category?: string): string {
+  if (!title) return siteName;
+  const has = category && title.toLowerCase().includes(category.toLowerCase().replace(/s$/, ''));
+  if (category && !has && title.length + category.length + siteName.length < 50) return `${title} – ${category} video | ${siteName}`;
+  return `${title} | ${siteName}`;
+}
+
+/** "big boobs" → "Big Boobs": how a tag is written in titles and headings. */
+export const tagLabel = (tag: string) => String(tag || '').replace(/(^|[\s-])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase());
+
+/** True for a link straight to a video file (search engines can then read the video itself). */
+export const isMediaFile = (link: string) => /\.(?:mp4|webm|m3u8|mov|m4v)(?:[?#]|$)/i.test(String(link || ''));

@@ -2,9 +2,9 @@ import { Router } from 'express';
 import { db, newId } from '../db';
 import { logActivity } from '../auth';
 import { scrapeMany, scanUrl } from '../scrape';
-import { rankCategories, guessCategory, autoCategoriseAll, clearAutoCategoryModel } from '../autocat';
+import { rankCategories, guessCategory, autoCategoriseAll, clearAutoCategoryModel, ensureCategory, withAlso } from '../autocat';
 import { notifySearchEngines } from '../seo';
-import { makeHd, upgradeAll, job as hdJob, searchPornpics, searchWordsFor, measure, HD_WIDTH } from '../thumbs';
+import { makeHd, upgradeAll, usedPictures, job as hdJob, searchPornpics, searchWordsFor, measure, HD_WIDTH } from '../thumbs';
 import { videoPath } from '../../shared/seo';
 import { linkKey, normalizeVideo, slugify } from '../../shared/video';
 import {
@@ -102,17 +102,23 @@ adminVideos.post('/auto-categorise', async (req, res) => {
 // --- HD thumbnails ---
 /** Start making every thumbnail HD (or only ones never checked), in the background. */
 // From the buttons: pictures that can't be enlarged are replaced with a matching HD picture from pornpics.com.
-adminVideos.post('/thumbs/hd', async (req, res) => { res.json(await upgradeAll({ onlyUnchecked: !!req.body?.onlyUnchecked, pornpics: req.body?.pornpics !== false })); });
+adminVideos.post('/thumbs/hd', async (req, res) => {
+  const b = req.body || {};
+  // "Make all HD": pictures are enlarged, and only ones that can't be made HD are replaced from pornpics.com.
+  // Replacing every picture (replaceAll) happens only when asked for explicitly.
+  res.json(await upgradeAll({ onlyUnchecked: !!b.onlyUnchecked, pornpics: b.pornpics !== false, replaceAll: b.replaceAll === true, redo: !!b.redo }));
+});
 adminVideos.get('/thumbs/hd', async (_req, res) => {
-  const [hd, low, unchecked] = await Promise.all([db.count('media', { thumbHd: true }), db.count('media', { thumbHd: false }), db.count('media', { thumbChecked: { $exists: false } })]);
-  res.json({ ...hdJob, counts: { hd, low, unchecked }, hdWidth: HD_WIDTH });
+  const [hd, low, unchecked, pornpics, total] = await Promise.all([db.count('media', { thumbHd: true }), db.count('media', { thumbHd: false }), db.count('media', { thumbChecked: { $exists: false } }), db.count('media', { thumbSource: 'pornpics' }), db.count('media', {})]);
+  res.json({ ...hdJob, counts: { hd, low, unchecked, pornpics, total }, hdWidth: HD_WIDTH });
 });
 /** Make one video's thumbnail HD now. */
 adminVideos.post('/:id/thumb/hd', async (req, res) => {
   const doc: any = await db.get('media', String(req.params.id));
   if (!doc) return res.status(404).json({ error: 'That video no longer exists' });
-  const used = new Set<string>((await db.find<any>('media', { filter: { thumbSource: 'pornpics' }, limit: 500_000 })).filter((d) => d.id !== doc.id).map((d) => d.thumbnailUrl));
-  const r = await makeHd(doc, { pornpics: req.body?.pornpics !== false, used });
+  const used = await usedPictures(doc.id);
+  // One video, on request: always look for its best pornpics.com match (even if it already has one).
+  const r = await makeHd(doc, { pornpics: req.body?.pornpics !== false, replaceAll: true, redo: true, used });
   const after: any = (await db.get('media', doc.id)) || doc;
   res.json({ result: r && { ...r, source: after.thumbSource || '', match: after.thumbMatch || '' }, video: toAdmin(after) });
 });
@@ -157,8 +163,8 @@ adminVideos.post('/', async (req, res) => {
   const { map } = await resolveCategories([n.video.category], { create: false });
   const now = new Date().toISOString();
   let slug = map.get(n.video.category) || (n.video.category ? slugify(n.video.category) : '');
-  const guess = slug ? null : await guessCategory(n.video);
-  if (guess) slug = guess.slug;
+  const guess = slug ? null : await guessCategory(n.video, undefined, { allowNew: true });
+  if (guess) { slug = await ensureCategory(guess); n.video.tags = withAlso(n.video.tags, guess); }
   const doc = prepareVideo(
     applyClean({ id: newId(), views: 0, createdAt: now, updatedAt: now, uploadedBy: user.id, userId: user.id, ...(guess ? { autoCategory: true } : {}) }, n.video, slug),
   );
@@ -265,8 +271,14 @@ adminVideos.post('/import', async (req, res) => {
     let slug = catMap.get(video.category) || (video.category ? slugify(video.category) : '');
     // No category given: place it automatically from its title, tags, description and the person in it.
     if (!slug && !(existing && mode !== 'add' && existing.categoryKey && !present.includes('category'))) {
-      const g = await guessCategory(video);
-      if (g) { slug = g.slug; autoPlaced++; if (!present.includes('category')) present.push('category'); }
+      const g = await guessCategory(video, undefined, { allowNew: true });
+      if (g) {
+        slug = await ensureCategory(g);
+        if (g.isNew && !newCategories.includes(g.name)) newCategories.push(g.name);
+        autoPlaced++;
+        if (!present.includes('category')) present.push('category');
+        if (g.also?.length) { video.tags = withAlso(video.tags, g); if (!present.includes('tags')) present.push('tags'); }
+      }
     }
 
     if (existing && mode === 'skip') {
@@ -309,7 +321,9 @@ adminVideos.post('/import', async (req, res) => {
   if (created || updated) clearTrendingCache();
   if (created || updated) clearAutoCategoryModel();
   res.json({ created, updated, skipped, failed: failed.slice(0, 200), failedCount: failed.length, warnings, newCategories, autoPlaced });
-  if (created && !hdJob.running) upgradeAll({ onlyUnchecked: true }).catch(() => {}); // HD pictures for the new videos, in the background
+  // The best picture for each new video, in the background: enlarged when possible, and replaced with the best
+  // pornpics.com match (from its title, names, tags and category) when it can't be made HD. Queued if a run is going.
+  if (created) upgradeAll({ onlyUnchecked: true, pornpics: true }).catch(() => {});
 });
 
 // --- Bulk actions ---

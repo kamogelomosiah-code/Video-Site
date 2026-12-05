@@ -118,6 +118,8 @@ export interface SiteSettings {
   googleSiteVerification: string;
   /** The code from Bing Webmaster Tools. */
   bingSiteVerification: string;
+  /** The site's own social pages (one link per line). Linked in the footer and told to search engines as the same brand. */
+  socialLinks: string;
   footerText: string;
   contactEmail: string;
   privacyPolicy: string;
@@ -159,6 +161,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   metaDescription: 'Search and discover videos.',
   googleSiteVerification: '',
   bingSiteVerification: '',
+  socialLinks: '',
   footerText: '',
   contactEmail: '',
   privacyPolicy: '',

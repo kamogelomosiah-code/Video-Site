@@ -87,7 +87,7 @@ async function pagePicture(link: string): Promise<string | undefined> {
   } catch { return undefined; }
 }
 
-export interface ThumbResult { thumbnailUrl: string; w: number; h: number; hd: boolean; changed: boolean }
+export interface ThumbResult { thumbnailUrl: string; w: number; h: number; hd: boolean; changed: boolean; source?: 'pornpics' | ''; noMatch?: boolean; kept?: boolean }
 
 /** Finds the largest working version of a video's thumbnail. Doesn't save. */
 export async function bestVersion(thumb: string, link?: string, opts: { page?: boolean } = {}): Promise<ThumbResult | null> {
@@ -110,15 +110,36 @@ export async function bestVersion(thumb: string, link?: string, opts: { page?: b
   return { thumbnailUrl: b.url, w: b.w, h: b.h, hd: isHd(b.w, b.h), changed: b.url !== thumb };
 }
 
-/** Upgrades one stored video and saves it. With `pornpics`, a picture that still isn't HD is replaced by the
- *  best-matching HD picture from pornpics.com (found from the video's title, names, tags and category). */
-export async function makeHd(doc: any, opts: { pornpics?: boolean; used?: Set<string> } = {}): Promise<ThumbResult | null> {
-  let r = await bestVersion(doc.thumbnailUrl || '', doc.externalUrl || doc.videoUrl);
+export interface HdOptions {
+  /** Look on pornpics.com at all. */
+  pornpics?: boolean;
+  /** Replace every picture with a pornpics match, even HD ones (otherwise only pictures that can't be made HD). */
+  replaceAll?: boolean;
+  /** Also redo videos whose picture already came from pornpics.com. */
+  redo?: boolean;
+  /** Pictures and galleries already given to other videos. */
+  used?: Set<string>;
+}
+
+/**
+ * Gives one stored video the best picture and saves it.
+ *  - replaceAll: the best-matching HD picture from pornpics.com replaces whatever is there; with no good match
+ *    the current picture is kept (enlarged when possible).
+ *  - otherwise: the picture is enlarged, and only replaced from pornpics.com when it can't be made HD.
+ */
+export async function makeHd(doc: any, opts: HdOptions = {}): Promise<ThumbResult | null> {
+  const fromPp = doc.thumbSource === 'pornpics' && doc.thumbHd !== false;
+  const want = !!opts.pornpics && (!fromPp || !!opts.redo);
+  if (opts.pornpics && fromPp && !opts.redo) return { thumbnailUrl: doc.thumbnailUrl, w: doc.thumbW || 0, h: doc.thumbH || 0, hd: true, changed: false, source: 'pornpics', kept: true };
+  const used = opts.used || new Set<string>();
+  // Redoing: this video's own current picture and gallery don't count as "used by another video".
+  if (fromPp) { used.delete(doc.thumbnailUrl); used.delete(`g:${doc.thumbFrom}`); }
   let found: Match | null = null;
-  if (opts.pornpics && !r?.hd) {
-    found = await findOnPornpics(doc, opts.used).catch(() => null);
-    if (found) r = { thumbnailUrl: found.url, w: found.w, h: found.h, hd: true, changed: true };
-  }
+  if (want && opts.replaceAll) found = await findOnPornpics(doc, used, { loose: true }).catch(() => null);
+  let r: ThumbResult | null = found ? null : await bestVersion(doc.thumbnailUrl || '', doc.externalUrl || doc.videoUrl);
+  if (!found && want && !opts.replaceAll && !r?.hd) found = await findOnPornpics(doc, used).catch(() => null);
+  if (found) r = { thumbnailUrl: found.url, w: found.w, h: found.h, hd: true, changed: found.url !== doc.thumbnailUrl, source: 'pornpics' };
+  else if (r) r.noMatch = want;
   // Re-read before saving so edits made meanwhile are kept; skip if the picture was changed meanwhile.
   const latest: any = await db.get('media', doc.id);
   if (!latest || (latest.thumbnailUrl || '') !== (doc.thumbnailUrl || '')) return r;
@@ -126,49 +147,65 @@ export async function makeHd(doc: any, opts: { pornpics?: boolean; used?: Set<st
   if (r) Object.assign(next, { thumbnailUrl: r.thumbnailUrl, thumbW: r.w, thumbH: r.h, thumbHd: r.hd, ...(r.changed ? { thumbFocus: null } : {}) });
   else next.thumbHd = false;
   if (found) {
-    // Keep the old picture so it can be put back, and remember where the new one came from.
-    Object.assign(next, { thumbOriginal: latest.thumbOriginal || latest.thumbnailUrl || '', thumbSource: 'pornpics', thumbFrom: found.page, thumbMatch: found.title });
-    // Portrait pictures in a wide card: show the upper part (faces), not the middle.
-    if (found.h > found.w * 1.05) next.thumbFocus = { x: 50, y: 22, zoom: 1 };
-    opts.used?.add(found.url);
+    // Keep the very first picture so it can be put back, and remember where the new one came from.
+    Object.assign(next, { thumbOriginal: latest.thumbOriginal || latest.thumbnailUrl || '', thumbSource: 'pornpics', thumbFrom: found.page, thumbMatch: found.title, thumbScore: Math.round(found.score * 10) / 10 });
+    // Tall pictures in a wide card: show the upper part (faces), not the middle. Wide ones fill the card as they are.
+    next.thumbFocus = found.h > found.w * 1.05 ? { x: 50, y: 22, zoom: 1 } : null;
+    used.add(found.url);
+    if (found.page) used.add(`g:${found.page}`);
   } else if (r?.changed) { next.thumbSource = ''; }
   await db.put('media', next);
   return r;
 }
 
 // --- Upgrading every video, in the background ---
-export const job = { running: false, pornpics: false, total: 0, done: 0, upgraded: 0, replaced: 0, hd: 0, notHd: 0, startedAt: '', finishedAt: '', queued: false };
-type RunOpts = { onlyUnchecked?: boolean; pornpics?: boolean };
+export const job = { running: false, pornpics: false, replaceAll: false, total: 0, done: 0, upgraded: 0, replaced: 0, kept: 0, noMatch: 0, hd: 0, notHd: 0, startedAt: '', finishedAt: '', queued: false };
+type RunOpts = { onlyUnchecked?: boolean; pornpics?: boolean; replaceAll?: boolean; redo?: boolean };
 let pendingRun: RunOpts | null = null;
 
+/** Pictures and galleries already in use, so no two videos get the same one. */
+export async function usedPictures(exceptId?: string): Promise<Set<string>> {
+  const docs = await db.find<any>('media', { filter: { thumbSource: 'pornpics' }, limit: 500_000 });
+  const used = new Set<string>();
+  for (const d of docs) if (d.id !== exceptId) { used.add(d.thumbnailUrl); if (d.thumbFrom) used.add(`g:${d.thumbFrom}`); }
+  return used;
+}
+
 /**
- * Makes every thumbnail HD in the background (or only ones never checked). With `pornpics` (the "Make all HD"
- * button), pictures that can't be enlarged are replaced from pornpics.com. A request made while a run is going
- * is queued and starts when it ends.
+ * Runs over every video in the background (or only ones never checked). The "Make all HD" button enlarges pictures
+ * and replaces only those that can't be made HD; with replaceAll (ticked by hand) every picture is replaced with its
+ * best pornpics.com match. A request made while a run is going is queued.
  */
 export async function upgradeAll(opts: RunOpts = {}) {
-  if (job.running) { pendingRun = { onlyUnchecked: !!(pendingRun?.onlyUnchecked ?? true) && !!opts.onlyUnchecked, pornpics: !!(pendingRun?.pornpics || opts.pornpics) }; job.queued = true; return job; }
-  const docs: any[] = await db.find('media', { filter: opts.onlyUnchecked ? { thumbChecked: { $exists: false } } : {}, limit: 500_000 });
-  // Pictures already in use, so two videos don't get the same pornpics picture.
-  const used = new Set<string>((await db.find<any>('media', { filter: { thumbSource: 'pornpics' }, limit: 500_000 })).map((d) => d.thumbnailUrl));
-  Object.assign(job, { running: true, pornpics: !!opts.pornpics, total: docs.length, done: 0, upgraded: 0, replaced: 0, hd: 0, notHd: 0, startedAt: new Date().toISOString(), finishedAt: '', queued: false });
+  if (job.running) {
+    const p = pendingRun;
+    pendingRun = { onlyUnchecked: !!(p?.onlyUnchecked ?? true) && !!opts.onlyUnchecked, pornpics: !!(p?.pornpics || opts.pornpics), replaceAll: !!(p?.replaceAll || opts.replaceAll), redo: !!(p?.redo || opts.redo) };
+    job.queued = true;
+    return job;
+  }
+  const docs: any[] = await db.find('media', { filter: opts.onlyUnchecked ? { thumbChecked: { $exists: false } } : {}, sort: { createdAt: -1 }, limit: 500_000 });
+  const used = await usedPictures();
+  Object.assign(job, { running: true, pornpics: !!opts.pornpics, replaceAll: !!opts.replaceAll, total: docs.length, done: 0, upgraded: 0, replaced: 0, kept: 0, noMatch: 0, hd: 0, notHd: 0, startedAt: new Date().toISOString(), finishedAt: '', queued: false });
   (async () => {
     let i = 0;
     const worker = async () => {
       while (i < docs.length) {
         const d = docs[i++];
         try {
-          const r = await makeHd(d, { pornpics: opts.pornpics, used });
-          const latest: any = r?.changed ? await db.get('media', d.id) : null;
-          if (latest?.thumbSource === 'pornpics' && latest.thumbnailUrl !== d.thumbnailUrl) job.replaced++;
+          const r = await makeHd(d, { pornpics: opts.pornpics, replaceAll: opts.replaceAll, redo: opts.redo, used });
+          if (r?.kept) job.kept++;
+          else if (r?.source === 'pornpics') job.replaced++;
           else if (r?.changed) job.upgraded++;
+          if (r?.noMatch) job.noMatch++;
           if (r?.hd) job.hd++; else job.notHd++;
         } catch { job.notHd++; }
         job.done++;
       }
     };
-    await Promise.all(Array.from({ length: 6 }, worker));
+    await Promise.all(Array.from({ length: 4 }, worker));
     job.running = false; job.finishedAt = new Date().toISOString();
+    // New pictures: rebuild the pages and the sitemap (its image entries) with them.
+    if (job.upgraded || job.replaced) import('./seo').then((m) => m.notifySearchEngines([])).catch(() => {});
     if (pendingRun) { const n = pendingRun; pendingRun = null; upgradeAll(n).catch(() => {}); }
   })();
   return job;
@@ -239,29 +276,82 @@ async function politeSearch(q: string) {
   return searchCache.get(key)!;
 }
 
+/** Every photo in a pornpics gallery, at full size (the cover first). */
+export async function galleryImages(page: string, cover?: string): Promise<string[]> {
+  if (!page) return cover ? [cover] : [];
+  const html = await politeFetch(page);
+  const out: string[] = [];
+  const add = (u: string) => {
+    const full = big(u.startsWith('//') ? `https:${u}` : u);
+    if (!out.includes(full)) out.push(full);
+  };
+  if (cover) add(cover);
+  // Links to the full-size photos, then any photo address on the page (smaller copies are turned into full size).
+  for (const m of html.matchAll(/href=["']((?:https?:)?\/\/[^"'\s]*pornpics[^"'\s/]*\/1280\/[^"'\s]+\.(?:jpe?g|png|webp))["']/gi)) add(m[1]);
+  for (const m of html.matchAll(/((?:https?:)?\/\/[^"'\s]*pornpics[^"'\s/]*\/\d{3,4}\/[^"'\s]+\.(?:jpe?g|png|webp))/gi)) add(m[1]);
+  return out.slice(0, 60);
+}
+
+async function politeFetch(url: string): Promise<string> {
+  const wait = Math.max(0, lastCall + 500 - Date.now());
+  lastCall = Date.now() + wait;
+  await new Promise((r) => setTimeout(r, wait));
+  try {
+    const r = await fetch(url, { headers: { 'User-Agent': BROWSER_UA, Accept: 'text/html', Referer: `${PP}/` }, signal: AbortSignal.timeout(12000) });
+    return r.ok ? await r.text() : '';
+  } catch { return ''; }
+}
+
 /**
- * Searches pornpics.com with the video's names, title, tags and category, scores every result against the video
- * and returns the best one that is really HD (checked by loading it). Null when nothing matches well enough.
+ * The best photo for a video card from a gallery: a wide HD photo if the gallery has one (it fills the card
+ * without cropping), else the HD cover. Checks a few photos' real sizes, a few at a time.
  */
-export async function findOnPornpics(v: any, used = new Set<string>()): Promise<Match | null> {
+async function bestFromGallery(m: { url: string; preview: string; page: string }, used: Set<string>): Promise<{ url: string; w: number; h: number } | null> {
+  const photos = (await galleryImages(m.page, m.url)).filter((u) => !used.has(u));
+  let tall: { url: string; w: number; h: number } | null = null;
+  for (let i = 0; i < Math.min(photos.length, 12); i += 4) {
+    const sizes = await Promise.all(photos.slice(i, i + 4).map(async (url) => ({ url, size: await measure(url) })));
+    for (const { url, size } of sizes) {
+      if (!size || !isHd(size.w, size.h)) continue;
+      if (size.w > size.h * 1.15) return { url, ...size };
+      tall ||= { url, ...size };
+    }
+    if (tall && i >= 4) break; // a good tall photo and no wide one in the first few: good enough
+  }
+  if (tall) return tall;
+  // No gallery page: the result's own picture (full size, then the smaller copy)
+  for (const url of [m.url, m.preview]) { if (used.has(url)) continue; const size = await measure(url); if (size && isHd(size.w, size.h)) return { url, ...size }; }
+  return null;
+}
+
+/**
+ * Searches pornpics.com with the video's names, title, tags and category, scores every result against the video,
+ * and returns the best photo from the best-matching gallery (HD, checked by loading it). Null when nothing
+ * matches well enough. `loose` also accepts galleries that only share the category or a tag.
+ */
+export async function findOnPornpics(v: any, used = new Set<string>(), opts: { loose?: boolean } = {}): Promise<Match | null> {
   const { names, weight } = profileOf(v);
   if (!weight.size) return null;
   const seen = new Map<string, Match & { preview: string; landscape?: boolean }>();
   for (const q of queriesFor(v)) {
     for (const img of await politeSearch(q)) {
-      if (seen.has(img.url) || used.has(img.url)) continue;
+      if (seen.has(img.url) || used.has(img.url) || (img.source && used.has(`g:${img.source}`))) continue;
       const score = scoreFor(img.title, weight, names);
       seen.set(img.url, { url: img.url, preview: img.preview, w: img.w || 0, h: img.h || 0, title: img.title, page: img.source, score, landscape: img.w && img.h ? img.w > img.h : undefined });
     }
     // A strong match (a name, or several words) is good enough: stop searching.
     if ([...seen.values()].some((m) => m.score >= 4)) break;
   }
-  // Needs at least one meaningful word in common; ties go to wide pictures (they fit the video cards).
-  const ranked = [...seen.values()].filter((m) => m.score >= 1).sort((a, b) => b.score - a.score || Number(!!b.landscape) - Number(!!a.landscape));
-  for (const m of ranked.slice(0, 5)) {
-    for (const url of [m.url, m.preview]) {
-      const size = await measure(url);
-      if (size && isHd(size.w, size.h) && !used.has(url)) { used.add(url); return { ...m, url, w: size.w, h: size.h }; }
+  // Needs at least one meaningful word in common (or, loosely, the category or a tag); ties go to wide pictures.
+  const min = opts.loose ? 0.8 : 1;
+  const ranked = [...seen.values()].filter((m) => m.score >= min).sort((a, b) => b.score - a.score || Number(!!b.landscape) - Number(!!a.landscape));
+  for (const m of ranked.slice(0, 4)) {
+    const pick = await bestFromGallery(m, used);
+    // Checked again after the wait: another video may have taken this photo or gallery meanwhile.
+    if (pick && !used.has(pick.url) && !(m.page && used.has(`g:${m.page}`))) {
+      used.add(pick.url);
+      if (m.page) used.add(`g:${m.page}`);
+      return { ...m, ...pick };
     }
   }
   return null;

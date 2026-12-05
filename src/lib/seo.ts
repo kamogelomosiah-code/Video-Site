@@ -3,6 +3,7 @@
 // (Google renders JavaScript too, and the browser tab title should always match the page).
 import { useEffect } from 'react';
 import { useSettings } from './settings';
+import { pageTitle } from '../../shared/seo';
 
 function setMeta(attr: 'name' | 'property', key: string, value?: string) {
   let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
@@ -19,11 +20,7 @@ export function useSeo(o: { title?: string; description?: string; path?: string;
   const { settings: s } = useSettings();
   useEffect(() => {
     // Same rule as the server (server/seo.ts): short video titles get their category added.
-    const title = o.title
-      ? o.category && o.title.length + o.category.length + s.siteName.length < 52
-        ? `${o.title} – ${o.category} video – ${s.siteName}`
-        : `${o.title} – ${s.siteName}`
-      : s.metaTitle || `${s.siteName} – ${s.heroHeadline}`;
+    const title = o.title ? pageTitle(s.siteName, o.title, o.category) : s.metaTitle || `${s.siteName} – ${s.heroHeadline}`;
     const description = o.description ?? s.metaDescription;
     document.title = title;
     setMeta('name', 'description', description);

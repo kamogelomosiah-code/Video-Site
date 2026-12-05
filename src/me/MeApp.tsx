@@ -1,7 +1,9 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
-import { Activity, Braces, FolderGit2, HardDrive, LogIn, ShieldCheck } from 'lucide-react';
+import { Activity, Braces, FolderGit2, HardDrive, Lock, LogIn, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { api } from '../lib/api';
+import { Alert, Button, Input } from '../components/ui';
 import Overview from './Overview';
 
 const ProjectPage = lazy(() => import('./ProjectPage'));
@@ -16,8 +18,64 @@ const ALL_TABS = [
   { to: '/me/api', label: 'API', icon: Braces, end: false, owner: true },
 ];
 
-/** Kamo's projects: its own simple shell, separate from the video site. */
+/** The /me section is behind a password: the owner is let in, anyone else types the password first. */
 export default function MeApp() {
+  const { isAdmin, loading } = useAuth();
+  const [lock, setLock] = useState<{ unlocked: boolean; passwordSet: boolean } | null>(null);
+  useEffect(() => {
+    if (loading) return;
+    api.get<{ unlocked: boolean; passwordSet: boolean }>('/me/lock').then(setLock).catch(() => setLock({ unlocked: false, passwordSet: true }));
+  }, [loading, isAdmin]);
+  if (loading || !lock) return <div className="min-h-[100svh] bg-zinc-950" />;
+  if (!lock.unlocked && !isAdmin) return <LockScreen passwordSet={lock.passwordSet} onOpen={() => setLock({ ...lock, unlocked: true })} />;
+  return <MeShell />;
+}
+
+function LockScreen({ passwordSet, onOpen }: { passwordSet: boolean; onOpen: () => void }) {
+  const loc = useLocation();
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api.post('/me/unlock', { password });
+      onOpen();
+    } catch (x: any) {
+      setError(x.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex min-h-[100svh] items-center justify-center bg-zinc-950 px-4 text-zinc-100">
+      <div className="w-full max-w-sm space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6" data-testid="me-lock">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-500/15 text-brand-300"><Lock className="h-5 w-5" /></span>
+          <div>
+            <h1 className="text-lg font-semibold">This section is locked</h1>
+            <p className="text-sm text-zinc-400">{passwordSet ? 'Enter the password to open it.' : 'Only the owner can open it.'}</p>
+          </div>
+        </div>
+        {passwordSet && (
+          <form onSubmit={submit} className="space-y-3">
+            <Input type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" aria-label="Password" data-testid="me-password" />
+            {error && <Alert>{error}</Alert>}
+            <Button type="submit" loading={busy} disabled={!password} className="w-full" data-testid="me-unlock">Open</Button>
+          </form>
+        )}
+        <Link to="/login" state={{ from: loc.pathname }} className="flex items-center justify-center gap-1.5 text-xs text-zinc-400 hover:text-white">
+          <LogIn className="h-4 w-4" /> Owner sign-in
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/** Kamo's projects: its own simple shell, separate from the video site. */
+function MeShell() {
   const { isAdmin } = useAuth();
   const loc = useLocation();
   const TABS = ALL_TABS.filter((t) => isAdmin || !t.owner);

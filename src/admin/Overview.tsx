@@ -35,8 +35,8 @@ export default function Overview() {
           <p className="text-sm text-zinc-400">Everything you manage, in one place.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link to="/admin/videos/import" className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm hover:bg-zinc-700">
-            Import videos
+          <Link to="/admin/videos/scrape" className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm hover:bg-zinc-700">
+            Add from URL
           </Link>
           <Link to="/admin/videos?new=1" className="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] hover:bg-brand-400">
             <Plus className="h-4 w-4" /> Add video

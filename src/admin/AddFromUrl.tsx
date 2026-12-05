@@ -9,8 +9,8 @@ import { useFetch } from '../lib/utils';
 import { Thumb } from '../components/Media';
 import { Alert, Button, Input, Select, Textarea, Toggle, cx, useToast } from '../components/ui';
 
-interface Scraped { title: string; link: string; thumbnail?: string; description?: string; duration?: number | string; tags?: string[]; creator?: string; exists?: boolean; suggested?: Suggestion | null; candidates?: { slug: string; name: string }[]; maybe?: boolean; people?: string[]; genres?: string[]; text?: string }
-type Suggestion = { slug: string; name: string; confidence: number; reasons: string[] };
+interface Scraped { title: string; link: string; thumbnail?: string; description?: string; duration?: number | string; tags?: string[]; creator?: string; exists?: boolean; suggested?: Suggestion | null; candidates?: { slug: string; name: string; isNew?: boolean }[]; maybe?: boolean; people?: string[]; genres?: string[]; text?: string }
+type Suggestion = { slug: string; name: string; confidence: number; reasons: string[]; isNew?: boolean; also?: string[] };
 type Result = { url: string; ok: true; source: string; videos: Scraped[]; via?: string[]; pages?: string[] } | { url: string; ok: false; error: string };
 type Row = Scraped & { key: string; selected: boolean; category: string; from: string };
 
@@ -107,11 +107,15 @@ export default function AddFromUrl() {
     setError('');
     try {
       // People and the source site's own labels are kept as tags: they make search and later auto-categorising better.
+      // A new category is sent by its name (e.g. "MILF") so it is created with the right spelling.
       const items = checked.filter((r) => !problems.get(r.key)).map(({ key, selected, from, exists, suggested, candidates, maybe, people, genres, text, ...v }) => ({
         ...v,
-        tags: [...new Set([...(v.tags || []), ...(genres || []), ...(people || [])].map((t) => t.trim()).filter(Boolean))].slice(0, 30),
+        category: newCats.has(v.category) ? newCats.get(v.category)! : v.category,
+        // The other categories it clearly fits go in as tags, so it is listed on those pages too.
+        tags: [...new Set([...(v.tags || []), ...(genres || []), ...(people || []), ...(suggested && suggested.slug === v.category ? (suggested.also || []).map((a) => a.toLowerCase()) : [])].map((t) => t.trim()).filter(Boolean))].slice(0, 40),
       }));
-      const r = await api.post<{ created: number; skipped: number; failedCount: number }>('/admin/videos/import', { items, mode: 'skip', createCategories: false, batchStart: Date.now() });
+      const usesNew = items.some((it) => [...newCats.values()].includes(it.category));
+      const r = await api.post<{ created: number; skipped: number; failedCount: number }>('/admin/videos/import', { items, mode: 'skip', createCategories: usesNew, batchStart: Date.now() });
       setDone({ created: r.created, skipped: r.skipped, failed: r.failedCount });
       toast(`Added ${r.created} video${r.created === 1 ? '' : 's'}${r.skipped ? ` · ${r.skipped} already on the site` : ''}`);
       setRows((rs) => rs.filter((x) => !x.selected));
@@ -124,7 +128,18 @@ export default function AddFromUrl() {
 
   const stepNow = Math.min(7, Math.floor(elapsed / 6));
   const STEPS = ['the page', 'its next pages', 'feeds', 'a real browser', 'the video sitemap', 'the site’s video pages', 'the site’s search', 'each video’s page'];
-  const catOptions = (categories || []).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>);
+  // Well-known genres the site has no category for yet, suggested for some videos: offered as "(new)" and
+  // created when those videos are added.
+  const newCats = new Map<string, string>();
+  for (const r of rows) {
+    if (r.suggested?.isNew) newCats.set(r.suggested.slug, r.suggested.name);
+    for (const c of r.candidates || []) if (c.isNew) newCats.set(c.slug, c.name);
+  }
+  for (const c of categories || []) newCats.delete(c.slug);
+  const catOptions = [
+    ...(categories || []).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>),
+    ...[...newCats].map(([slug, name]) => <option key={`new-${slug}`} value={slug}>{name} (new)</option>),
+  ];
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 pb-24">
@@ -233,12 +248,12 @@ export default function AddFromUrl() {
                       {catOptions}
                     </Select>
                     {r.suggested && r.category === r.suggested.slug && (
-                      <span className="inline-flex items-center gap-1 text-xs text-brand-300" title={r.suggested.reasons.join(', ')} data-testid="auto-cat"><Sparkles className="h-3.5 w-3.5" /> Picked automatically{r.suggested.reasons[0] ? `: ${r.suggested.reasons[0]}` : ''}</span>
+                      <span className="inline-flex items-center gap-1 text-xs text-brand-300" title={r.suggested.reasons.join(', ')} data-testid="auto-cat"><Sparkles className="h-3.5 w-3.5" /> Picked automatically{r.suggested.reasons[0] ? `: ${r.suggested.reasons[0]}` : ''}{r.suggested.isNew ? ' · new category' : ''}{r.suggested.also?.length ? ` · also ${r.suggested.also.join(', ')}` : ''}</span>
                     )}
                     {!r.category && !r.exists && (
                       <span className="flex flex-wrap items-center gap-1.5 text-xs text-amber-300" data-testid="not-sure">
                         {r.candidates?.length ? 'Not sure. Maybe:' : 'Not sure of the category'}
-                        {r.candidates?.map((c) => <button key={c.slug} type="button" className="rounded-full border border-amber-500/40 px-2 py-0.5 hover:bg-amber-500/10" onClick={() => update(r.key, { category: c.slug })}>{c.name}</button>)}
+                        {r.candidates?.map((c) => <button key={c.slug} type="button" className="rounded-full border border-amber-500/40 px-2 py-0.5 hover:bg-amber-500/10" onClick={() => update(r.key, { category: c.slug })}>{c.name}{c.isNew ? ' (new)' : ''}</button>)}
                       </span>
                     )}
                   </div>
@@ -261,6 +276,7 @@ export default function AddFromUrl() {
         <Alert kind="success">
           <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" /> Added {done.created}.</span> {done.skipped > 0 && `${done.skipped} were already on the site. `}
           {done.failed > 0 && `${done.failed} had problems. `}
+          {done.created > 0 && 'Their pictures are being made HD in the background (replaced with the best pornpics.com match when they can\'t be). '}
           <Link to="/admin/videos" className="underline">View videos</Link>
         </Alert>
       )}

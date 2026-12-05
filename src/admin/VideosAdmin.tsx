@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Check, CheckSquare, ImageUp, ChevronDown, Eye, EyeOff, Download, ExternalLink, FileUp, Globe, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Sparkles, Star, Trash2 } from 'lucide-react';
+import { Check, CheckSquare, ImageUp, ChevronDown, Eye, EyeOff, Download, ExternalLink, Globe, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Sparkles, Star, Trash2 } from 'lucide-react';
 import type { Category } from '../../shared/types';
 import type { Focus } from '../../shared/image';
 import { api, tokenStore } from '../lib/api';
@@ -363,7 +363,6 @@ export default function VideosAdmin() {
             </summary>
             <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl shadow-black/50 animate-fade-in">
               <Link to="/admin/videos/scrape" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-zinc-900 md:hidden"><Globe className="h-4 w-4 text-zinc-400" /> Add from URL</Link>
-              <Link to="/admin/videos/import" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-zinc-900"><FileUp className="h-4 w-4 text-zinc-400" /><span>Import a file<span className="block text-xs text-zinc-500">JSON or JSON lines, any size</span></span></Link>
               <button type="button" onClick={(e) => { closeMenu(e); autoSort(); }} disabled={sorting} data-testid="auto-categorise" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-zinc-900 disabled:opacity-50"><Sparkles className="h-4 w-4 text-zinc-400" /><span>Auto-categorise<span className="block text-xs text-zinc-500">Sort videos that have no category</span></span></button>
               <button type="button" onClick={(e) => { closeMenu(e); exportAll(); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-zinc-900"><Download className="h-4 w-4 text-zinc-400" /><span>Export all<span className="block text-xs text-zinc-500">Download every video as JSON</span></span></button>
             </div>
@@ -512,7 +511,7 @@ export default function VideosAdmin() {
         <Empty title={filtersActive ? 'No videos match these filters' : 'No videos yet'}>
           {!filtersActive && (
             <div className="mt-4 flex justify-center gap-2">
-              <Link to="/admin/videos/import" className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-[var(--on-accent)]">Import a file</Link>
+              <Link to="/admin/videos/scrape" className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-[var(--on-accent)]">Add from URL</Link>
               <Button variant="secondary" onClick={() => setEditing({ ...EMPTY })}>Add one video</Button>
             </div>
           )}

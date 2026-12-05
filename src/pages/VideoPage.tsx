@@ -56,7 +56,7 @@ export default function VideoPage() {
           category: dv.categoryName,
           description: summary(
             dv.description ||
-              `Watch ${dv.title}${dv.creatorName ? ` from ${dv.creatorName}` : ''}${dv.duration ? ` (${dv.duration})` : ''}${dv.categoryName ? `, a ${dv.categoryName.toLowerCase()} video` : ''}${dv.tags?.length ? ` about ${dv.tags.slice(0, 3).join(', ')}` : ''}. Free to browse on ${settings.siteName}, then watch on ${dv.source || 'the original site'}.`,
+              `Watch ${dv.title}${dv.duration ? ` (${dv.duration})` : ''}${dv.categoryName ? `, a ${dv.categoryName.toLowerCase()} video` : ''}${dv.tags?.length ? ` about ${dv.tags.slice(0, 3).join(', ')}` : ''}. Free to browse on ${settings.siteName}, then watch on ${dv.source || 'the original site'}.`,
           ),
           path: videoPath(dv),
           image: dv.thumbnailUrl,

@@ -8,7 +8,7 @@ import { slugify } from '../../shared/video';
 import { cleanFocus } from '../../shared/image';
 import { analyticsReport } from '../analytics';
 import { readFeed } from '../adFeed';
-import { announceAll, clearSeoCache, clearSitemapCache, notifySearchEngines, originOf, sitemapInfo } from '../seo';
+import { announceAll, clearSeoCache, clearSitemapCache, notifySearchEngines, originOf, seoCheck, sitemapInfo } from '../seo';
 import { addSampleContent, removeSampleContent, sampleStatus } from '../sample';
 import { getSettings } from './public';
 import { adminVideos } from './adminVideos';
@@ -334,6 +334,7 @@ adminRouter.get('/analytics', async (req, res) => {
 adminRouter.get('/sitemap', async (req, res) => { res.json(await sitemapInfo(originOf(req))); });
 adminRouter.post('/sitemap/rebuild', async (req, res) => { clearSitemapCache(); res.json(await sitemapInfo(originOf(req))); });
 adminRouter.post('/sitemap/announce', async (req, res) => { res.json(await announceAll(originOf(req))); });
+adminRouter.get('/seo/check', async (req, res) => { res.json(await seoCheck(originOf(req))); });
 
 // --- Settings ---
 
@@ -364,6 +365,11 @@ adminRouter.put('/settings', async (req, res) => {
   for (const k of ['googleSiteVerification', 'bingSiteVerification']) {
     // People often paste the whole <meta> tag; keep just the code.
     if (k in patch) patch[k] = (/content=["']([^"']+)["']/.exec(patch[k])?.[1] || patch[k]).replace(/[^A-Za-z0-9_=-]/g, '').slice(0, 120);
+  }
+  if ('socialLinks' in patch) {
+    // One https:// link per line; anything else is dropped.
+    const links = String(patch.socialLinks || '').split(/[\s,]+/).map((x) => x.trim()).filter((x) => /^https:\/\/[^\s<>"']+\.[^\s<>"']+$/i.test(x));
+    patch.socialLinks = [...new Set(links)].slice(0, 12).join('\n');
   }
   if ('adSizes' in patch) {
     // Keep only sensible sizes for known ad spaces; anything else is dropped (blank = defaults).
