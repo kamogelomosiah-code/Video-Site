@@ -18,7 +18,7 @@ It replaces the separate portfolio repositories (`portfolio`, `kamo-portfolio-ai
 
 - **Live and merged:** everything in the table above.
 - **Tested** with API checks and browser runs on phone and desktop (video pages, search, SEO pages, admin, sign-up gate, `/me` as visitor and owner).
-- **Needs settings on Render** to be fully on: `HF_TOKEN` (AI assistant), optionally `GITHUB_TOKEN` (private repos in my owner view), and `APP_URL=https://afroflix.site` (or unset).
+- **Needs settings on Render** to be fully on: optionally `GITHUB_TOKEN` (private repos in my owner view), and `APP_URL=https://afroflix.site` (or unset).
 
 ## Video site (`/`)
 
@@ -36,7 +36,7 @@ My portfolio and project manager, connected to my GitHub account (`GITHUB_USER`,
 - **Projects** (`/me`): every repository as a card with a preview of the live site, an up/down check with response time, language and last update. Quick numbers, search and filters (live, down, this month).
 - **Project page** (`/me/p/<repo>`): when it was made, languages, README, releases and a changelog from the commits. Signed in as admin: set the live address, add a note, pin or hide a project.
 - **Drive** (`/me/drive`): files in folders (up to 25 MB each), each public (visitors see it) or private (only me).
-- **Ask** (`/me/ask`): an AI that knows me and my projects. Visitors learn about me; signed in, it helps me monitor and manage projects. Built-in answers when the AI is off, and offline answers in the browser.
+- **API** (`/me/api`, owner): your own data API at `/api/v1` backed by MongoDB. Create services (named record sets), CRUD them with filters/sort/paging, make a service publicly readable or open for form posts, and issue keys limited to some services. Client: `<script src="/api/v1/sdk.js">` → `new KamoAPI({url, key}).collection('todos').create({...})`.
 
 GitHub data is cached for 10 minutes and live sites are checked every 5 minutes. Without `GITHUB_TOKEN` GitHub allows 60 requests an hour, which the cache keeps well within; with a token you get 5,000 and your private repos in the owner view.
 
@@ -52,7 +52,6 @@ GitHub data is cached for 10 minutes and live sites are checked every 5 minutes.
 | `APP_URL` / `SITE_URL` | The site's public address; defaults to `https://afroflix.site` in production |
 | `GITHUB_USER` | Whose repositories `/me` shows (default `kamogelomosiah-code`) |
 | `GITHUB_TOKEN` | Optional read-only GitHub token: higher limits and private repos for the owner |
-| `HF_TOKEN`, `HF_MODELS` | Hugging Face token for the `/me` assistant, and which models to try |
 | `MASTERAPI_URL`, `MASTERAPI_KEY` | Advertising enquiries through MasterAPI |
 
 ## Run locally

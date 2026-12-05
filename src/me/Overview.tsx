@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Github, Mail, MapPin, Pin, RefreshCw, Search, Sparkles, Star } from 'lucide-react';
+import { ArrowUpRight, Github, Mail, MapPin, Pin, RefreshCw, Search, Braces, Star } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { ago, Chip, Preview, StatusDot, useLoad, type Profile, type Project } from './shared';
 
@@ -60,9 +60,11 @@ export default function Overview() {
             <div className="space-y-3"><div className="skeleton h-9 w-64 rounded-full" /><div className="skeleton h-4 w-96 max-w-full rounded-full" /></div>
           )}
         </div>
-        <Link to="/me/ask" className="ripple inline-flex h-11 shrink-0 items-center gap-2 self-start rounded-full bg-brand-500 px-5 text-sm font-semibold text-zinc-950 shadow-lg shadow-brand-500/20 sm:self-auto">
-          <Sparkles className="h-4 w-4" /> {isAdmin ? 'Ask about my projects' : `Ask about ${me?.nickname || 'me'}`}
-        </Link>
+        {isAdmin && (
+          <Link to="/me/api" className="ripple inline-flex h-11 shrink-0 items-center gap-2 self-start rounded-full bg-brand-500 px-5 text-sm font-semibold text-zinc-950 shadow-lg shadow-brand-500/20 sm:self-auto">
+            <Braces className="h-4 w-4" /> Your API
+          </Link>
+        )}
       </section>
 
       {/* GitHub connection */}

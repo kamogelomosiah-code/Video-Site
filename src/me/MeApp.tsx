@@ -1,12 +1,11 @@
 import { lazy, Suspense } from 'react';
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
-import { Activity, Braces, FolderGit2, HardDrive, Sparkles, LogIn, ShieldCheck } from 'lucide-react';
+import { Activity, Braces, FolderGit2, HardDrive, LogIn, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import Overview from './Overview';
 
 const ProjectPage = lazy(() => import('./ProjectPage'));
 const Drive = lazy(() => import('./Drive'));
-const Ask = lazy(() => import('./Ask'));
 const Tracker = lazy(() => import('./Tracker'));
 const ApiPage = lazy(() => import('./ApiPage'));
 
@@ -15,7 +14,6 @@ const ALL_TABS = [
   { to: '/me/track', label: 'Tracker', icon: Activity, end: false, owner: true },
   { to: '/me/drive', label: 'Drive', icon: HardDrive, end: false, owner: false },
   { to: '/me/api', label: 'API', icon: Braces, end: false, owner: true },
-  { to: '/me/ask', label: 'Ask', icon: Sparkles, end: false, owner: false },
 ];
 
 /** Kamo's projects: its own simple shell, separate from the video site. */
@@ -60,7 +58,6 @@ export default function MeApp() {
             <Route index element={<Overview />} />
             <Route path="p/:name" element={<ProjectPage />} />
             <Route path="drive" element={<Drive />} />
-            <Route path="ask" element={<Ask />} />
             <Route path="track" element={<Tracker />} />
             <Route path="api" element={<ApiPage />} />
             <Route path="*" element={<Overview />} />

@@ -275,7 +275,7 @@ async function pageFor(req: Request): Promise<Page> {
   if (p === '/me' || p.startsWith('/me/')) {
     // Kamo's projects: a proper title and a crawlable summary of who and what.
     const me = await getProfile();
-    const sub = p === '/me/drive' ? 'Files' : p === '/me/ask' ? 'Ask' : p.startsWith('/me/p/') ? decodeURIComponent(p.slice(6)).replace(/[-_]+/g, ' ') : '';
+    const sub = p === '/me/drive' ? 'Files' : p === '/me/api' ? 'API' : p === '/me/track' ? 'Tracker' : p.startsWith('/me/p/') ? decodeURIComponent(p.slice(6)).replace(/[-_]+/g, ' ') : '';
     const title = `${sub ? `${sub} – ` : ''}${me.name} · Projects`;
     const description = summary(`${me.name}, ${me.profession}. ${me.overview}`);
     return {
