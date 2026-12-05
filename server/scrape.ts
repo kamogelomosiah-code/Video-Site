@@ -36,7 +36,7 @@ const TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 5;
 const UA = 'Mozilla/5.0 (compatible; ElysianLinkPreview/1.0)';
 /** Many sites only show their real pages to ordinary browsers. */
-const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+export const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 // --- Network safety ---
 
@@ -61,7 +61,7 @@ function isPrivateIp(ip: string): boolean {
 /** Local testing can allow private addresses; production never does. */
 const allowPrivate = () => !config.isProd && process.env.SCRAPE_ALLOW_PRIVATE === '1';
 
-async function assertPublic(url: URL) {
+export async function assertPublic(url: URL) {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Only http and https links can be fetched');
   if (url.username || url.password) throw new Error('Links with a username or password are not allowed');
   if (allowPrivate()) return;
@@ -139,7 +139,7 @@ export async function fetchPageAny(input: string): Promise<{ finalUrl: string; h
 }
 
 /** Whether an image address answers (used to pick the biggest thumbnail a site offers). */
-async function imageExists(url: string): Promise<boolean> {
+export async function imageExists(url: string): Promise<boolean> {
   try {
     const u = new URL(url);
     await assertPublic(u);

@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Check, CheckSquare, ChevronDown, Eye, EyeOff, Download, ExternalLink, FileUp, Globe, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Sparkles, Star, Trash2 } from 'lucide-react';
+import { Check, CheckSquare, ImageUp, ChevronDown, Eye, EyeOff, Download, ExternalLink, FileUp, Globe, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Sparkles, Star, Trash2 } from 'lucide-react';
 import type { Category } from '../../shared/types';
 import type { Focus } from '../../shared/image';
 import { api, tokenStore } from '../lib/api';
 import { usePageTitle } from '../lib/settings';
 import { formatViews, useDebounced, useFetch } from '../lib/utils';
 import { Thumb } from '../components/Media';
+import { HdAllBar, HdBadge, ThumbFinder, type ThumbInfo } from './ThumbFinder';
 import { Alert, Badge, Button, Empty, Field, FocusPicker, ImageInput, Input, Modal, Select, Spinner, Textarea, Toggle, cx, useToast } from '../components/ui';
 
 type Row = {
   id: string; title: string; externalUrl: string; thumbnailUrl: string; thumbFocus?: Focus | null; description: string; category: string;
-  tags: string[]; duration: string; creatorName: string; views: number; published: boolean; featured: boolean; createdAt?: string;
+  tags: string[]; duration: string; creatorName: string; thumbW?: number; thumbH?: number; thumbHd?: boolean | null; views: number; published: boolean; featured: boolean; createdAt?: string;
 };
 type Page = { items: Row[]; total: number; page: number; pages: number };
 
@@ -241,6 +242,7 @@ export default function VideosAdmin() {
   }, [q, status, category, sort, page, limit, version]);
 
   const reload = () => setVersion((n) => n + 1);
+  const [finding, setFinding] = useState<ThumbInfo | null>(null);
   const [sorting, setSorting] = useState(false);
   /** Puts every video without a category into the best-matching one (title, tags, description, people). */
   const autoSort = async () => {
@@ -344,6 +346,7 @@ export default function VideosAdmin() {
 
   return (
     <div className={cx('space-y-4', selectionCount > 0 && 'pb-24 md:pb-0')}>
+      <ThumbFinder video={finding} onClose={() => setFinding(null)} onSaved={() => reload()} />
       <div className="flex items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Videos</h1>
@@ -379,6 +382,7 @@ export default function VideosAdmin() {
           </span>
         </div>
       </div>
+      <HdAllBar onDone={reload} />
 
       <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:rounded-2xl md:border md:border-zinc-900 md:bg-zinc-950 md:p-2 lg:flex-nowrap">
         <div className="flex flex-1 gap-2 md:min-w-[16rem]">
@@ -548,6 +552,7 @@ export default function VideosAdmin() {
                   )}
                   <span className="relative shrink-0">
                     <Thumb src={r.thumbnailUrl} focus={r.thumbFocus} alt="" className={cx('h-14 w-24 rounded-lg', !r.published && 'opacity-40 grayscale')} />
+                    <HdBadge v={r} onClick={() => setFinding(r)} />
                     {r.duration && <span className="absolute bottom-1 right-1 on-media rounded bg-black/80 px-1 text-[10px] font-medium leading-4">{r.duration}</span>}
                   </span>
                   <span className="min-w-0 flex-1">
@@ -555,12 +560,21 @@ export default function VideosAdmin() {
                     <span className="mt-1 flex items-center gap-1.5 truncate text-xs text-zinc-500">
                       {!r.published && <span className="rounded bg-zinc-800 px-1.5 py-px font-medium text-zinc-300">Hidden</span>}
                       {r.featured && <span className="rounded bg-brand-500/15 px-1.5 py-px font-medium text-brand-300">Trending</span>}
-                      <span className="truncate">{formatViews(r.views)} {r.views === 1 ? 'view' : 'views'}{r.creatorName ? ` · ${r.creatorName}` : ''}</span>
+                      <span className="truncate">{formatViews(r.views)} {r.views === 1 ? 'view' : 'views'}</span>
                     </span>
                   </span>
                 </button>
                 {!selectMode && (
-                  <div className="flex shrink-0 flex-col pr-1">
+                  <div className="grid shrink-0 grid-cols-2 pr-1">
+                    <button
+                      type="button"
+                      onClick={() => setFinding(r)}
+                      className={cx('ripple col-span-2 flex h-10 w-full items-center justify-center rounded-full', r.thumbHd === false ? 'text-amber-300' : 'text-zinc-500 hover:text-zinc-300')}
+                      aria-label={`Find a better picture for ${r.title}`}
+                      data-testid="find-image"
+                    >
+                      <ImageUp className="h-[18px] w-[18px]" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => quick(r, r.featured ? 'unpin' : 'pin')}
@@ -614,11 +628,13 @@ export default function VideosAdmin() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex min-w-0 items-center gap-3">
-                        <Thumb src={r.thumbnailUrl} focus={r.thumbFocus} alt="" className={cx('h-14 w-24 shrink-0 rounded-lg', !r.published && 'opacity-50 grayscale')} />
+                        <span className="relative shrink-0">
+                          <Thumb src={r.thumbnailUrl} focus={r.thumbFocus} alt="" className={cx('h-14 w-24 shrink-0 rounded-lg', !r.published && 'opacity-50 grayscale')} />
+                          <HdBadge v={r} onClick={() => setFinding(r)} />
+                        </span>
                         <div className="min-w-0">
                           <p className="line-clamp-1 font-medium" title={r.title}>{r.title}</p>
                           <p className="flex items-center gap-1 truncate text-xs text-zinc-500">
-                            {r.creatorName && <span>{r.creatorName} · </span>}
                             <a href={r.externalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 hover:text-zinc-300">
                               {hostOf(r.externalUrl)} <ExternalLink className="h-3 w-3" />
                             </a>
@@ -641,6 +657,7 @@ export default function VideosAdmin() {
                         <Button variant="ghost" className="h-9 min-h-9 w-9 shrink-0 px-0!" onClick={() => quick(r, r.featured ? 'unpin' : 'pin')} aria-label={r.featured ? 'Remove from Trending' : 'Add to Trending'} title={r.featured ? 'Remove from Trending' : 'Add to Trending'}>
                           <Star className={cx('h-4 w-4', r.featured && 'fill-brand-400 text-brand-400')} />
                         </Button>
+                        <Button variant="ghost" className={cx('h-9 min-h-9 w-9 shrink-0 px-0!', r.thumbHd === false && 'text-amber-300')} onClick={() => setFinding(r)} aria-label="Find a better picture" title="Find an HD picture" data-testid="find-image"><ImageUp className="h-4 w-4" /></Button>
                         <Button variant="ghost" className="h-9 min-h-9 w-9 shrink-0 px-0!" onClick={() => setEditing(r)} aria-label="Edit video" title="Edit"><Pencil className="h-4 w-4" /></Button>
                         <Button variant="ghost" className="h-9 min-h-9 w-9 shrink-0 px-0! hover:text-red-400" onClick={() => remove(r)} aria-label="Delete video" title="Delete"><Trash2 className="h-4 w-4" /></Button>
                       </div>
