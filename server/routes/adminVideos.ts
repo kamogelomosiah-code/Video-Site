@@ -4,6 +4,7 @@ import { logActivity } from '../auth';
 import { scrapeMany, scanUrl } from '../scrape';
 import { rankCategories, guessCategory, autoCategoriseAll, clearAutoCategoryModel } from '../autocat';
 import { notifySearchEngines } from '../seo';
+import { makeHd, upgradeAll, job as hdJob, searchPornpics, searchWordsFor, measure, HD_WIDTH } from '../thumbs';
 import { videoPath } from '../../shared/seo';
 import { linkKey, normalizeVideo, slugify } from '../../shared/video';
 import {
@@ -98,6 +99,42 @@ adminVideos.post('/auto-categorise', async (req, res) => {
 
 // --- Add / edit / delete one video ---
 
+// --- HD thumbnails ---
+/** Start making every thumbnail HD (or only ones never checked), in the background. */
+adminVideos.post('/thumbs/hd', async (req, res) => { res.json(await upgradeAll({ onlyUnchecked: !!req.body?.onlyUnchecked })); });
+adminVideos.get('/thumbs/hd', async (_req, res) => {
+  const [hd, low, unchecked] = await Promise.all([db.count('media', { thumbHd: true }), db.count('media', { thumbHd: false }), db.count('media', { thumbChecked: { $exists: false } })]);
+  res.json({ ...hdJob, counts: { hd, low, unchecked }, hdWidth: HD_WIDTH });
+});
+/** Make one video's thumbnail HD now. */
+adminVideos.post('/:id/thumb/hd', async (req, res) => {
+  const doc: any = await db.get('media', String(req.params.id));
+  if (!doc) return res.status(404).json({ error: 'That video no longer exists' });
+  const r = await makeHd(doc);
+  res.json({ result: r, video: toAdmin((await db.get('media', doc.id)) || doc) });
+});
+/** Pictures from pornpics.com to replace a video's thumbnail. ?q= changes the search words. */
+adminVideos.get('/:id/thumb/search', async (req, res) => {
+  const doc: any = await db.get('media', String(req.params.id));
+  if (!doc) return res.status(404).json({ error: 'That video no longer exists' });
+  const q = String(req.query.q || '').trim() || searchWordsFor(doc);
+  try { res.json({ q, images: await searchPornpics(q) }); }
+  catch (e: any) { res.status(502).json({ error: `Couldn't search pornpics.com: ${e?.message || 'no answer'}` }); }
+});
+/** Use a picture as the thumbnail (checks it loads and records its size). */
+adminVideos.put('/:id/thumb', async (req, res) => {
+  const doc: any = await db.get('media', String(req.params.id));
+  if (!doc) return res.status(404).json({ error: 'That video no longer exists' });
+  const url = String(req.body?.url || '').trim();
+  if (!/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'Send the picture link' });
+  const s = await measure(url);
+  if (!s) return res.status(400).json({ error: "That picture didn't load. Try another one." });
+  const next = { ...doc, thumbnailUrl: url, thumbFocus: null, thumbW: s.w, thumbH: s.h, thumbHd: s.w >= HD_WIDTH || s.h >= 700, thumbChecked: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  await db.put('media', next);
+  clearTrendingCache();
+  res.json(toAdmin(next));
+});
+
 adminVideos.post('/', async (req, res) => {
   const user = (req as any).user;
   const n = normalizeVideo(req.body);
@@ -116,6 +153,7 @@ adminVideos.post('/', async (req, res) => {
   await logActivity('create', `Added video: ${doc.title}`, user.id);
   if (doc.published !== false) notifySearchEngines([videoPath(doc)]);
   res.status(201).json(toAdmin(doc));
+  makeHd(doc).catch(() => {}); // HD picture in the background
 });
 
 adminVideos.put('/:id', async (req, res) => {
@@ -125,13 +163,17 @@ adminVideos.put('/:id', async (req, res) => {
   const n = normalizeVideo({ ...toAdmin(existing), ...req.body });
   if (!n.ok) return res.status(400).json({ error: n.error });
   const { map } = await resolveCategories([n.video.category], { create: false });
+  const oldThumb = existing.thumbnailUrl || '';
   const doc = prepareVideo(applyClean(existing, n.video, map.get(n.video.category) || ''));
   doc.updatedAt = new Date().toISOString();
+  const thumbChanged = (doc.thumbnailUrl || '') !== oldThumb;
+  if (thumbChanged) { delete doc.thumbW; delete doc.thumbH; delete doc.thumbHd; delete doc.thumbChecked; }
   await db.put('media', doc);
   clearTrendingCache();
   await logActivity('update', `Edited video: ${doc.title}`, user.id);
   notifySearchEngines(doc.published !== false ? [videoPath(doc)] : []);
   res.json(toAdmin(doc));
+  if (thumbChanged) makeHd(doc).catch(() => {});
 });
 
 adminVideos.delete('/:id', async (req, res) => {
@@ -252,6 +294,7 @@ adminVideos.post('/import', async (req, res) => {
   if (created || updated) clearTrendingCache();
   if (created || updated) clearAutoCategoryModel();
   res.json({ created, updated, skipped, failed: failed.slice(0, 200), failedCount: failed.length, warnings, newCategories, autoPlaced });
+  if (created && !hdJob.running) upgradeAll({ onlyUnchecked: true }).catch(() => {}); // HD pictures for the new videos, in the background
 });
 
 // --- Bulk actions ---
