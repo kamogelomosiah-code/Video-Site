@@ -104,7 +104,6 @@ npm run test:api          # in another: runs the whole site through its API and 
 | Overview | Counts, most-viewed videos, system status (database, email, sign-in) |
 | Videos | Search, filter (shown / hidden / trending / category), add, edit, delete, show/hide, trending, move category — tick rows or select all matching; **Export** |
 | Add from URL | Paste up to 25 links to video pages; the title, thumbnail, description and length each page publishes are read for you to check, edit and add (pages listing several videos give one row each). Also **Fetch details** in the video form |
-| Import | Upload a JSON or JSON-lines file of any size: it's checked first with row-by-row problems, then saved in batches of 500 with a progress bar and a downloadable problem list |
 | Categories | Home-page categories, order, matching tags |
 | Ads | Four fixed ad spaces (top banner 970×90, in-feed card 1280×720, mid banner 970×250, footer 728×90). Image, HTML or AdSense ads, optional start/end dates, shown and click counts, and a map of what's in each space. Empty spaces can show “Advertise here” |
 | Users | Roles, verified, suspend, reset password, delete |
@@ -117,19 +116,6 @@ npm run test:api          # in another: runs the whole site through its API and 
 Set `ADMIN_PIN` to 6 digits to require a PIN after the password. Blank keeps the PIN already saved; only `off` removes it. A value set on the host wins over `secrets.sealed`.
 
 Password reset emails a 6-digit code (15 minutes, 5 tries). Accounts with a PIN then sign in again with the new password and PIN. If `ADMIN_PASSWORD` is configured, it replaces the admin password at every restart, so update it there too.
-
-## Importing videos
-
-Each video needs a `title` and a `link` (the address of the original video). Accepted names include `url`, `thumbnail`, `name`, `creator`, `tags` (list or comma-separated), `duration` (seconds or `12:30`), `published`.
-
-```json
-[
-  { "title": "Sunset Session", "link": "https://www.example.com/watch/sunset", "thumbnail": "https://…/t.jpg",
-    "category": "Glamour", "tags": "sunset, beach", "duration": 750, "creator": "Studio K" }
-]
-```
-
-Import modes: **Skip** videos already on the site (safe to repeat), **Update** them with the file's values, or **Add** everything again. Videos match by `id` or by the same link.
 
 ## Password reset
 
