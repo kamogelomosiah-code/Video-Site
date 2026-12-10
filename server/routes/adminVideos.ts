@@ -6,6 +6,7 @@ import { scrapeMany, scanUrl } from '../scrape';
 import { rankCategories, guessCategory, autoCategoriseAll, clearAutoCategoryModel, ensureCategory, withAlso } from '../autocat';
 import { notifySearchEngines } from '../seo';
 import { makeHd, upgradeAll, usedPictures, job as hdJob, searchPornpics, searchWordsFor, measure, HD_WIDTH } from '../thumbs';
+import { aiReady } from '../aiThumbs';
 import { videoPath } from '../../shared/seo';
 import { linkKey, normalizeVideo, slugify } from '../../shared/video';
 import {
@@ -180,19 +181,24 @@ adminVideos.post('/thumbs/hd', async (req, res) => {
   const b = req.body || {};
   // "Make all HD": pictures are enlarged, and only ones that can't be made HD are replaced from pornpics.com.
   // Replacing every picture (replaceAll) happens only when asked for explicitly.
-  res.json(await upgradeAll({ onlyUnchecked: !!b.onlyUnchecked, pornpics: b.pornpics !== false, replaceAll: b.replaceAll === true, redo: !!b.redo }));
+  // "Let AI pick" (ai: true): an AI chooses between the best few matches for each video, or turns them all down.
+  if (b.ai === true && !aiReady()) return res.status(503).json({ error: 'AI picking is not set up. Set OPENROUTER_API_KEY on the server.' });
+  res.json(await upgradeAll({ onlyUnchecked: !!b.onlyUnchecked, pornpics: b.pornpics !== false, replaceAll: b.replaceAll === true, redo: !!b.redo, ai: b.ai === true }));
 });
 adminVideos.get('/thumbs/hd', async (_req, res) => {
   const [hd, low, unchecked, pornpics, total] = await Promise.all([db.count('media', { thumbHd: true }), db.count('media', { thumbHd: false }), db.count('media', { thumbChecked: { $exists: false } }), db.count('media', { thumbSource: 'pornpics' }), db.count('media', {})]);
-  res.json({ ...hdJob, counts: { hd, low, unchecked, pornpics, total }, hdWidth: HD_WIDTH });
+  res.json({ ...hdJob, counts: { hd, low, unchecked, pornpics, total }, hdWidth: HD_WIDTH, aiReady: aiReady() });
 });
 /** Make one video's thumbnail HD now. */
 adminVideos.post('/:id/thumb/hd', async (req, res) => {
   const doc: any = await db.get('media', String(req.params.id));
   if (!doc) return res.status(404).json({ error: 'That video no longer exists' });
+  const ai = req.body?.ai === true;
+  if (ai && !aiReady()) return res.status(503).json({ error: 'AI picking is not set up. Set OPENROUTER_API_KEY on the server.' });
   const used = await usedPictures(doc.id);
   // One video, on request: always look for its best pornpics.com match (even if it already has one).
-  const r = await makeHd(doc, { pornpics: req.body?.pornpics !== false, replaceAll: true, redo: true, used });
+  // With ai, an AI chooses between the best few matches (or keeps the current picture when none fits).
+  const r = await makeHd(doc, { pornpics: req.body?.pornpics !== false, replaceAll: true, redo: true, ai, used });
   const after: any = (await db.get('media', doc.id)) || doc;
   res.json({ result: r && { ...r, source: after.thumbSource || '', match: after.thumbMatch || '' }, video: toAdmin(after) });
 });
@@ -202,7 +208,7 @@ adminVideos.post('/:id/thumb/restore', async (req, res) => {
   if (!doc) return res.status(404).json({ error: 'That video no longer exists' });
   if (!doc.thumbOriginal) return res.status(400).json({ error: 'There is no earlier picture to put back' });
   const s = await measure(doc.thumbOriginal);
-  const next = { ...doc, thumbnailUrl: doc.thumbOriginal, thumbOriginal: '', thumbSource: '', thumbFrom: '', thumbMatch: '', thumbFocus: null, thumbW: s?.w || 0, thumbH: s?.h || 0, thumbHd: s ? s.w >= HD_WIDTH || s.h >= 700 : false, updatedAt: new Date().toISOString() };
+  const next = { ...doc, thumbnailUrl: doc.thumbOriginal, thumbOriginal: '', thumbSource: '', thumbFrom: '', thumbMatch: '', thumbAi: '', thumbFocus: null, thumbW: s?.w || 0, thumbH: s?.h || 0, thumbHd: s ? s.w >= HD_WIDTH || s.h >= 700 : false, updatedAt: new Date().toISOString() };
   await db.put('media', next);
   clearTrendingCache();
   res.json(toAdmin(next));
@@ -224,7 +230,7 @@ adminVideos.put('/:id/thumb', async (req, res) => {
   const s = await measure(url);
   if (!s) return res.status(400).json({ error: "That picture didn't load. Try another one." });
   const fromPp = /pornpics/i.test(new URL(url).hostname);
-  const next = { ...doc, thumbnailUrl: url, thumbFocus: null, ...(fromPp ? { thumbSource: 'pornpics', thumbOriginal: doc.thumbOriginal || doc.thumbnailUrl || '', thumbFrom: String(req.body?.from || ''), thumbMatch: String(req.body?.title || '').slice(0, 200) } : { thumbSource: '' }), thumbW: s.w, thumbH: s.h, thumbHd: s.w >= HD_WIDTH || s.h >= 700, thumbChecked: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  const next = { ...doc, thumbnailUrl: url, thumbFocus: null, thumbAi: '', ...(fromPp ? { thumbSource: 'pornpics', thumbOriginal: doc.thumbOriginal || doc.thumbnailUrl || '', thumbFrom: String(req.body?.from || ''), thumbMatch: String(req.body?.title || '').slice(0, 200) } : { thumbSource: '' }), thumbW: s.w, thumbH: s.h, thumbHd: s.w >= HD_WIDTH || s.h >= 700, thumbChecked: new Date().toISOString(), updatedAt: new Date().toISOString() };
   await db.put('media', next);
   clearTrendingCache();
   res.json(toAdmin(next));

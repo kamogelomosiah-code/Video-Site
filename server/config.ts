@@ -32,6 +32,8 @@ export const config = {
   mongoDb: env('MONGODB_DB', 'elysian'),
   openRouterApiKey: env('OPENROUTER_API_KEY').trim(),
   openRouterModel: env('OPENROUTER_MODEL').trim() || 'openai/gpt-4o-mini',
+  /** Model that looks at pictures for the AI thumbnail pick (must accept images). Defaults to OPENROUTER_MODEL. */
+  openRouterVisionModel: env('OPENROUTER_VISION_MODEL').trim() || env('OPENROUTER_MODEL').trim() || 'openai/gpt-4o-mini',
   dataFile: path.join(process.cwd(), 'data.json'),
   uploadDir: path.join(process.cwd(), 'uploads'),
   sessionTtlMs: 30 * 24 * 60 * 60 * 1000,
