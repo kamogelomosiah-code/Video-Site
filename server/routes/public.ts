@@ -3,7 +3,7 @@ import multer from 'multer';
 import { db, saveFile, openFile } from '../db';
 import { isDriveFile } from '../me';
 import { requireAdmin, hit, clientIp, tooMany } from '../auth';
-import { DEFAULT_SETTINGS, type SiteSettings } from '../../shared/types';
+import { AD_SLOTS, DEFAULT_SETTINGS, type SiteSettings } from '../../shared/types';
 import { linkOf, recordClick, similarTo, toPublic, trending, videoFilter, videoSort } from '../videos';
 import type { VideoDetail } from '../../shared/types';
 import { searchVideos, suggest } from '../search';
@@ -298,7 +298,15 @@ publicRouter.post('/advertise', async (req, res) => {
   const wait = hit(`advertise:${clientIp(req)}`, 3, 60 * 60 * 1000);
   if (wait) return tooMany(res, wait);
 
-  const details = [company && `Company: ${company}`, website && `Website: ${website}`].filter(Boolean).join('\n');
+  const slot = AD_SLOTS.find((s) => s.id === field(b.slot, 40))?.label;
+  const formats = ['Direct banner campaign', 'Google AdSense', 'Ad network code', 'Partner API feed'];
+  const format = formats.includes(b.format) ? b.format : '';
+  const details = [
+    company && `Company: ${company}`,
+    website && `Website: ${website}`,
+    slot && `Preferred ad space: ${slot}`,
+    format && `Preferred setup: ${format}`,
+  ].filter(Boolean).join('\n');
   const lines = details ? `${details}\n\n${message}` : message;
   try {
     const r = await fetch(`${base}/api/v1/mail/contact`, {

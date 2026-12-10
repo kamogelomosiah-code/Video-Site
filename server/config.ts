@@ -30,6 +30,8 @@ export const config = {
   isProd: process.env.NODE_ENV === 'production' || process.argv.includes('--prod'),
   mongoUri: normalizeMongoUri(env('MONGODB_URI')),
   mongoDb: env('MONGODB_DB', 'elysian'),
+  openRouterApiKey: env('OPENROUTER_API_KEY').trim(),
+  openRouterModel: env('OPENROUTER_MODEL').trim() || 'openai/gpt-4o-mini',
   dataFile: path.join(process.cwd(), 'data.json'),
   uploadDir: path.join(process.cwd(), 'uploads'),
   sessionTtlMs: 30 * 24 * 60 * 60 * 1000,

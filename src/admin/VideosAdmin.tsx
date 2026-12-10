@@ -35,6 +35,7 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
   const set = (k: string, val: any) => setV((x: any) => ({ ...x, [k]: val }));
   const isNew = !initial.id;
   const [fetching, setFetching] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
   const lastFetched = useRef('');   // the last link we read, so leaving the field twice doesn't read it twice
   // The form starts with just the essentials; the rest is one tap away (open when editing a video that has them).
   const [more, setMore] = useState(() => !!(initial.description || initial.duration));
@@ -64,6 +65,32 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
       setError(`Couldn't fetch details: ${x.message}`);
     } finally {
       setFetching(false);
+    }
+  };
+
+  const cleanWithAi = async () => {
+    setCleaning(true);
+    setError('');
+    try {
+      const suggestion = await api.post<{ title: string; description: string; tags: string[]; category: string }>('/admin/videos/ai-cleanup', {
+        title: v.title,
+        description: v.description,
+        tags: String(v.tags || '').split(',').map((tag: string) => tag.trim()).filter(Boolean),
+        creatorName: v.creatorName,
+        category: v.category,
+      });
+      setV((x: any) => ({
+        ...x,
+        title: suggestion.title,
+        description: suggestion.description,
+        tags: suggestion.tags.join(', '),
+        category: suggestion.category,
+      }));
+      setMore(true);
+    } catch (x: any) {
+      setError(x.message || 'AI cleanup failed. Please try again.');
+    } finally {
+      setCleaning(false);
     }
   };
 
@@ -117,6 +144,12 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
       <Field label="Title *">
         <Input value={v.title} onChange={(e) => set('title', e.target.value)} required maxLength={200} />
       </Field>
+      <div>
+        <Button variant="secondary" loading={cleaning} onClick={cleanWithAi} disabled={fetching}>
+          {!cleaning && <Sparkles className="h-4 w-4" />} Clean up metadata with AI
+        </Button>
+        <p className="mt-1.5 text-xs text-zinc-500">Sends the text details to OpenRouter to create an editable suggestion. Review it before saving; nothing is saved automatically.</p>
+      </div>
       <Field label="Thumbnail" group>
         <ImageInput value={v.thumbnailUrl} onChange={(url) => set('thumbnailUrl', url)} label="Thumbnail" />
       </Field>

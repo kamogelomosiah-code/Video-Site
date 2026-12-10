@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { db, newId } from '../db';
+import { config } from '../config';
 import { logActivity } from '../auth';
 import { scrapeMany, scanUrl } from '../scrape';
 import { rankCategories, guessCategory, autoCategoriseAll, clearAutoCategoryModel, ensureCategory, withAlso } from '../autocat';
@@ -59,6 +60,79 @@ adminVideos.post('/scrape', async (req, res) => {
   if (!urls.length) return res.status(400).json({ error: 'Paste at least one link' });
   if (urls.length > 25) return res.status(400).json({ error: 'Paste at most 25 links at a time' });
   res.json({ results: await scrapeMany([...new Set<string>(urls)]) });
+});
+
+/** Body: { title, description, tags, creatorName, category } → reviewed metadata suggestions, never saved. */
+adminVideos.post('/ai-cleanup', async (req, res) => {
+  if (!config.openRouterApiKey) return res.status(503).json({ error: 'AI cleanup is not configured. Set OPENROUTER_API_KEY on the server.' });
+  const b = req.body || {};
+  const input = {
+    title: String(b.title || '').trim().slice(0, 200),
+    description: String(b.description || '').trim().slice(0, 2000),
+    tags: (Array.isArray(b.tags) ? b.tags : String(b.tags || '').split(','))
+      .map((tag: unknown) => String(tag).trim().slice(0, 50)).filter(Boolean).slice(0, 30),
+    creatorName: String(b.creatorName || '').trim().slice(0, 120),
+    category: String(b.category || '').trim().slice(0, 100),
+  };
+  if (!input.title && !input.description && !input.tags.length && !input.creatorName) {
+    return res.status(400).json({ error: 'Add a title, description, tags or creator before asking AI to help.' });
+  }
+  const categories = (await db.list('categories'))
+    .filter((category: any) => category.active !== false)
+    .map((category: any) => ({ slug: String(category.slug), name: String(category.name) }));
+  try {
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${config.openRouterApiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': config.publicUrl || 'http://localhost',
+        'X-Title': 'Afroflix video metadata helper',
+      },
+      body: JSON.stringify({
+        model: config.openRouterModel,
+        temperature: 0.2,
+        max_tokens: 800,
+        response_format: { type: 'json_object' },
+        messages: [
+          {
+            role: 'system',
+            content: 'You help an administrator clean up video directory metadata. Return only a JSON object with title (string), description (string), tags (array of short strings), and category (one supplied category slug or empty string). Improve spelling, clarity, and searchability. You may write a concise neutral description from the supplied information, but never invent people, events, dates, locations, claims, or other factual details. If a detail is uncertain, omit it. Use only the supplied category slugs; do not make new categories.',
+          },
+          {
+            role: 'user',
+            content: JSON.stringify({ current: input, availableCategories: categories }),
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) {
+      console.warn(`[ai-cleanup] OpenRouter returned HTTP ${response.status}`);
+      return res.status(502).json({ error: 'The AI provider could not complete this request. Please try again.' });
+    }
+    const data: any = await response.json();
+    const content = data?.choices?.[0]?.message?.content;
+    const suggestion = JSON.parse(typeof content === 'string' ? content : '');
+    const validCategories = new Set(categories.map((category) => category.slug));
+    const tags = Array.isArray(suggestion.tags)
+      ? suggestion.tags.map((tag: unknown) => String(tag).trim().slice(0, 50)).filter(Boolean).slice(0, 20)
+      : [];
+    res.json({
+      title: String(suggestion.title || '').trim().slice(0, 200) || input.title,
+      description: String(suggestion.description || '').trim().slice(0, 2000) || input.description,
+      tags: tags.length ? tags : input.tags,
+      category: validCategories.has(String(suggestion.category || ''))
+        ? String(suggestion.category)
+        : validCategories.has(input.category) ? input.category : '',
+    });
+  } catch (error: any) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      return res.status(504).json({ error: 'The AI request took too long. Please try again.' });
+    }
+    console.warn(`[ai-cleanup] OpenRouter request failed: ${error?.message || 'invalid response'}`);
+    return res.status(502).json({ error: 'The AI provider returned an invalid response. Please try again.' });
+  }
 });
 
 const rank = async (v: any) => { const r = await rankCategories({ title: v.title, tags: v.tags, description: v.description, creatorName: v.creator, people: v.people, genres: v.genres, text: v.text }); return { suggested: r.guess, candidates: r.candidates }; };

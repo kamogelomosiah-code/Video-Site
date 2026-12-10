@@ -26,7 +26,7 @@ It replaces the separate portfolio repositories (`portfolio`, `kamo-portfolio-ai
 - Video pages with likes, tags and similar videos; leaving for the original site asks visitors to sign up first.
 - Whole-site search with suggestions; sharp thumbnails.
 - Search engines get fully rendered pages, sitemaps, structured data, an RSS feed and instant IndexNow pings. Pages load on demand and data is sent compressed.
-- Admin: bulk video tools, add-from-URL (fills title, picture and details), ads with adjustable sizes, analytics (traffic and engagement), sample content to preview a full site.
+- Admin: bulk video tools, add-from-URL (fills title, picture and details), optional OpenRouter AI suggestions for cleaning video metadata, ads with adjustable sizes and partner JSON feeds, analytics (traffic and engagement), sample content to preview a full site.
 - Advertising enquiries go through MasterAPI (`MASTERAPI_URL`, `MASTERAPI_KEY`).
 
 ## My projects (`/me`)
@@ -54,6 +54,8 @@ GitHub data is cached for 10 minutes and live sites are checked every 5 minutes.
 | `GITHUB_TOKEN` | Optional read-only GitHub token: higher limits and private repos for the owner |
 | `ME_PASSWORD` | The password that opens `/me` (Projects, Drive, API). The signed-in admin always gets in; without it set, only the admin can open `/me` |
 | `MASTERAPI_URL`, `MASTERAPI_KEY` | Advertising enquiries through MasterAPI |
+| `OPENROUTER_API_KEY` | Optional server-only key for the admin video metadata cleanup assistant |
+| `OPENROUTER_MODEL` | Optional OpenRouter model override (default `openai/gpt-4o-mini`) |
 
 ## Run locally
 
@@ -106,7 +108,7 @@ npm run test:api          # in another: runs the whole site through its API and 
 | Videos | Search, filter (shown / hidden / trending / category), add, edit, delete, show/hide, trending, move category — tick rows or select all matching; **Export** |
 | Add from URL | Paste up to 25 links to video pages; the title, thumbnail, description and length each page publishes are read for you to check, edit and add (pages listing several videos give one row each). Also **Fetch details** in the video form |
 | Categories | Home-page categories, order, matching tags |
-| Ads | Four fixed ad spaces (top banner 970×90, in-feed card 1280×720, mid banner 970×250, footer 728×90). Image, HTML or AdSense ads, optional start/end dates, shown and click counts, and a map of what's in each space. Empty spaces can show “Advertise here” |
+| Ads | Four fixed ad spaces (top banner 970×90, in-feed card 1280×720, mid banner 970×250, footer 728×90). Image, sandboxed HTML, AdSense or server-fetched partner JSON feeds, optional start/end dates, shown and click counts, and a map of what's in each space. Empty spaces can show “Advertise here” |
 | Users | Roles, verified, suspend, reset password, delete |
 | Site settings | Name, home headline, announcement bar, maintenance mode, sign-ups, 18+ gate, SEO, ads, legal pages |
 | Activity log | Who changed what |
