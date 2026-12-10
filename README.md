@@ -54,8 +54,9 @@ GitHub data is cached for 10 minutes and live sites are checked every 5 minutes.
 | `GITHUB_TOKEN` | Optional read-only GitHub token: higher limits and private repos for the owner |
 | `ME_PASSWORD` | The password that opens `/me` (Projects, Drive, API). The signed-in admin always gets in; without it set, only the admin can open `/me` |
 | `MASTERAPI_URL`, `MASTERAPI_KEY` | Advertising enquiries through MasterAPI |
-| `OPENROUTER_API_KEY` | Optional server-only key for the admin video metadata cleanup assistant |
+| `OPENROUTER_API_KEY` | Optional server-only key for the admin video metadata cleanup assistant and the "Let AI pick" thumbnail option |
 | `OPENROUTER_MODEL` | Optional OpenRouter model override (default `openai/gpt-4o-mini`) |
+| `OPENROUTER_VISION_MODEL` | Optional model for "Let AI pick" in the HD thumbnail tools; must accept images (default: `OPENROUTER_MODEL`). If it refuses a picture, the site falls back to its own word matching |
 
 ## Run locally
 

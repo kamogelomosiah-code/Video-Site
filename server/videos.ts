@@ -106,6 +106,7 @@ export function toAdmin(m: any) {
     thumbOriginal: m.thumbOriginal || '',
     thumbMatch: m.thumbMatch || '',
     thumbFrom: m.thumbFrom || '',
+    thumbAi: m.thumbAi || '',
     featured: !!m.featured,
     createdAt: m.createdAt,
     updatedAt: m.updatedAt,

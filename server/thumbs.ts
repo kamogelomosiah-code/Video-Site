@@ -5,11 +5,14 @@
  *    picture) and keeps the largest one that really loads. Records thumbW / thumbH / thumbHd on the video.
  *  - upgradeAll(): runs makeHd over every video in the background, with progress.
  *  - searchPornpics(q): pictures from pornpics.com for a video, biggest size, to pick a replacement.
+ *  - With the `ai` option, an AI looks at the best few HD matches and picks the one that fits the video
+ *    (see aiThumbs.ts); it falls back to the word-matching pick when the AI isn't set up or fails.
  */
 import { db } from './db';
 import { assertPublic, BROWSER_UA, upgradeThumb, fetchPageAny } from './scrape';
 import { peopleOf } from './autocat';
 import { foldText } from '../shared/video';
+import { aiPickPicture } from './aiThumbs';
 
 export const HD_WIDTH = 1200; // at least this wide (or 700 tall) counts as HD
 const isHd = (w: number, h: number) => w >= HD_WIDTH || h >= 700;
@@ -87,7 +90,13 @@ async function pagePicture(link: string): Promise<string | undefined> {
   } catch { return undefined; }
 }
 
-export interface ThumbResult { thumbnailUrl: string; w: number; h: number; hd: boolean; changed: boolean; source?: 'pornpics' | ''; noMatch?: boolean; kept?: boolean }
+export interface ThumbResult {
+  thumbnailUrl: string; w: number; h: number; hd: boolean; changed: boolean; source?: 'pornpics' | ''; noMatch?: boolean; kept?: boolean;
+  /** When the AI was asked: it picked a picture, said none fit, or failed (the word-matching pick was used). */
+  ai?: 'picked' | 'none' | 'failed';
+  /** The AI's one-line reason, or what went wrong. */
+  aiReason?: string;
+}
 
 /** Finds the largest working version of a video's thumbnail. Doesn't save. */
 export async function bestVersion(thumb: string, link?: string, opts: { page?: boolean } = {}): Promise<ThumbResult | null> {
@@ -119,6 +128,8 @@ export interface HdOptions {
   redo?: boolean;
   /** Pictures and galleries already given to other videos. */
   used?: Set<string>;
+  /** Let the AI choose between the best few matches (and turn them all down when none fits). */
+  ai?: boolean;
 }
 
 /**
@@ -135,11 +146,21 @@ export async function makeHd(doc: any, opts: HdOptions = {}): Promise<ThumbResul
   // Redoing: this video's own current picture and gallery don't count as "used by another video".
   if (fromPp) { used.delete(doc.thumbnailUrl); used.delete(`g:${doc.thumbFrom}`); }
   let found: Match | null = null;
-  if (want && opts.replaceAll) found = await findOnPornpics(doc, used, { loose: true }).catch(() => null);
+  let ai: { ai: AiOutcome; reason: string } | null = null;
+  // With the AI on, it chooses between the best few matches; otherwise the best word match is used.
+  const find = async (loose: boolean) => {
+    if (!opts.ai) return findOnPornpics(doc, used, { loose }).catch(() => null);
+    const a = await findWithAi(doc, used, { loose }).catch((e) => ({ match: null, ai: 'failed' as const, reason: String(e?.message || 'AI failed') }));
+    ai = { ai: a.ai, reason: a.reason };
+    return a.match;
+  };
+  if (want && opts.replaceAll) found = await find(true);
   let r: ThumbResult | null = found ? null : await bestVersion(doc.thumbnailUrl || '', doc.externalUrl || doc.videoUrl);
-  if (!found && want && !opts.replaceAll && !r?.hd) found = await findOnPornpics(doc, used).catch(() => null);
+  if (!found && want && !opts.replaceAll && !r?.hd) found = await find(false);
   if (found) r = { thumbnailUrl: found.url, w: found.w, h: found.h, hd: true, changed: found.url !== doc.thumbnailUrl, source: 'pornpics' };
   else if (r) r.noMatch = want;
+  const aiInfo = ai as { ai: AiOutcome; reason: string } | null;
+  if (r && aiInfo) Object.assign(r, { ai: aiInfo.ai, aiReason: aiInfo.reason });
   // Re-read before saving so edits made meanwhile are kept; skip if the picture was changed meanwhile.
   const latest: any = await db.get('media', doc.id);
   if (!latest || (latest.thumbnailUrl || '') !== (doc.thumbnailUrl || '')) return r;
@@ -148,19 +169,19 @@ export async function makeHd(doc: any, opts: HdOptions = {}): Promise<ThumbResul
   else next.thumbHd = false;
   if (found) {
     // Keep the very first picture so it can be put back, and remember where the new one came from.
-    Object.assign(next, { thumbOriginal: latest.thumbOriginal || latest.thumbnailUrl || '', thumbSource: 'pornpics', thumbFrom: found.page, thumbMatch: found.title, thumbScore: Math.round(found.score * 10) / 10 });
+    Object.assign(next, { thumbOriginal: latest.thumbOriginal || latest.thumbnailUrl || '', thumbSource: 'pornpics', thumbFrom: found.page, thumbMatch: found.title, thumbScore: Math.round(found.score * 10) / 10, thumbAi: aiInfo?.ai === 'picked' ? aiInfo.reason || 'Picked by AI' : '' });
     // Tall pictures in a wide card: show the upper part (faces), not the middle. Wide ones fill the card as they are.
     next.thumbFocus = found.h > found.w * 1.05 ? { x: 50, y: 22, zoom: 1 } : null;
     used.add(found.url);
     if (found.page) used.add(`g:${found.page}`);
-  } else if (r?.changed) { next.thumbSource = ''; }
+  } else if (r?.changed) { next.thumbSource = ''; next.thumbAi = ''; }
   await db.put('media', next);
   return r;
 }
 
 // --- Upgrading every video, in the background ---
-export const job = { running: false, pornpics: false, replaceAll: false, total: 0, done: 0, upgraded: 0, replaced: 0, kept: 0, noMatch: 0, hd: 0, notHd: 0, startedAt: '', finishedAt: '', queued: false };
-type RunOpts = { onlyUnchecked?: boolean; pornpics?: boolean; replaceAll?: boolean; redo?: boolean };
+export const job = { running: false, pornpics: false, replaceAll: false, ai: false, total: 0, done: 0, upgraded: 0, replaced: 0, kept: 0, noMatch: 0, hd: 0, notHd: 0, aiPicked: 0, aiNone: 0, aiFailed: 0, aiError: '', startedAt: '', finishedAt: '', queued: false };
+type RunOpts = { onlyUnchecked?: boolean; pornpics?: boolean; replaceAll?: boolean; redo?: boolean; ai?: boolean };
 let pendingRun: RunOpts | null = null;
 
 /** Pictures and galleries already in use, so no two videos get the same one. */
@@ -179,20 +200,23 @@ export async function usedPictures(exceptId?: string): Promise<Set<string>> {
 export async function upgradeAll(opts: RunOpts = {}) {
   if (job.running) {
     const p = pendingRun;
-    pendingRun = { onlyUnchecked: !!(p?.onlyUnchecked ?? true) && !!opts.onlyUnchecked, pornpics: !!(p?.pornpics || opts.pornpics), replaceAll: !!(p?.replaceAll || opts.replaceAll), redo: !!(p?.redo || opts.redo) };
+    pendingRun = { onlyUnchecked: !!(p?.onlyUnchecked ?? true) && !!opts.onlyUnchecked, pornpics: !!(p?.pornpics || opts.pornpics), replaceAll: !!(p?.replaceAll || opts.replaceAll), redo: !!(p?.redo || opts.redo), ai: !!(p?.ai || opts.ai) };
     job.queued = true;
     return job;
   }
   const docs: any[] = await db.find('media', { filter: opts.onlyUnchecked ? { thumbChecked: { $exists: false } } : {}, sort: { createdAt: -1 }, limit: 500_000 });
   const used = await usedPictures();
-  Object.assign(job, { running: true, pornpics: !!opts.pornpics, replaceAll: !!opts.replaceAll, total: docs.length, done: 0, upgraded: 0, replaced: 0, kept: 0, noMatch: 0, hd: 0, notHd: 0, startedAt: new Date().toISOString(), finishedAt: '', queued: false });
+  Object.assign(job, { running: true, pornpics: !!opts.pornpics, replaceAll: !!opts.replaceAll, ai: !!opts.ai, total: docs.length, done: 0, upgraded: 0, replaced: 0, kept: 0, noMatch: 0, hd: 0, notHd: 0, aiPicked: 0, aiNone: 0, aiFailed: 0, aiError: '', startedAt: new Date().toISOString(), finishedAt: '', queued: false });
   (async () => {
     let i = 0;
     const worker = async () => {
       while (i < docs.length) {
         const d = docs[i++];
         try {
-          const r = await makeHd(d, { pornpics: opts.pornpics, replaceAll: opts.replaceAll, redo: opts.redo, used });
+          const r = await makeHd(d, { pornpics: opts.pornpics, replaceAll: opts.replaceAll, redo: opts.redo, ai: opts.ai, used });
+          if (r?.ai === 'picked') job.aiPicked++;
+          else if (r?.ai === 'none') job.aiNone++;
+          else if (r?.ai === 'failed') { job.aiFailed++; job.aiError ||= r.aiReason || ''; }
           if (r?.kept) job.kept++;
           else if (r?.source === 'pornpics') job.replaced++;
           else if (r?.changed) job.upgraded++;
@@ -330,8 +354,17 @@ async function bestFromGallery(m: { url: string; preview: string; page: string }
  * matches well enough. `loose` also accepts galleries that only share the category or a tag.
  */
 export async function findOnPornpics(v: any, used = new Set<string>(), opts: { loose?: boolean } = {}): Promise<Match | null> {
+  for (const m of (await rankMatches(v, used, opts)).slice(0, 4)) {
+    const pick = await bestFromGallery(m, used);
+    if (pick && claim(m, pick, used)) return { ...m, ...pick };
+  }
+  return null;
+}
+
+/** Search results for a video, scored and best first (pictures and galleries already used are left out). */
+async function rankMatches(v: any, used: Set<string>, opts: { loose?: boolean }) {
   const { names, weight } = profileOf(v);
-  if (!weight.size) return null;
+  if (!weight.size) return [];
   const seen = new Map<string, Match & { preview: string; landscape?: boolean }>();
   for (const q of queriesFor(v)) {
     for (const img of await politeSearch(q)) {
@@ -344,17 +377,47 @@ export async function findOnPornpics(v: any, used = new Set<string>(), opts: { l
   }
   // Needs at least one meaningful word in common (or, loosely, the category or a tag); ties go to wide pictures.
   const min = opts.loose ? 0.8 : 1;
-  const ranked = [...seen.values()].filter((m) => m.score >= min).sort((a, b) => b.score - a.score || Number(!!b.landscape) - Number(!!a.landscape));
-  for (const m of ranked.slice(0, 4)) {
+  return [...seen.values()].filter((m) => m.score >= min).sort((a, b) => b.score - a.score || Number(!!b.landscape) - Number(!!a.landscape));
+}
+
+/** Takes a photo and its gallery for this video. Checked again after the wait: another video may have taken them meanwhile. */
+function claim(m: { page: string }, pick: { url: string }, used: Set<string>) {
+  if (used.has(pick.url) || (m.page && used.has(`g:${m.page}`))) return false;
+  used.add(pick.url);
+  if (m.page) used.add(`g:${m.page}`);
+  return true;
+}
+
+type AiOutcome = 'picked' | 'none' | 'failed';
+
+/**
+ * Like findOnPornpics, but the AI chooses: the best HD photo from each of the top few matching galleries is
+ * shown to it with the video's details and current picture, and it picks one or turns them all down. If the
+ * AI isn't set up or fails, the best word match is used, as without it.
+ */
+export async function findWithAi(v: any, used = new Set<string>(), opts: { loose?: boolean } = {}): Promise<{ match: Match | null; ai: AiOutcome; reason: string }> {
+  const options: (Match & { preview: string })[] = [];
+  for (const m of (await rankMatches(v, used, opts)).slice(0, 6)) {
     const pick = await bestFromGallery(m, used);
-    // Checked again after the wait: another video may have taken this photo or gallery meanwhile.
-    if (pick && !used.has(pick.url) && !(m.page && used.has(`g:${m.page}`))) {
-      used.add(pick.url);
-      if (m.page) used.add(`g:${m.page}`);
-      return { ...m, ...pick };
-    }
+    // The AI looks at the smaller copy (enough to judge, cheaper); it falls back to the full size.
+    if (pick && !options.some((o) => o.url === pick.url)) options.push({ ...m, ...pick, preview: pick.url.replace(/(\/\/[^/]*pornpics[^/]*\/)1280\//, '$1460/') });
+    if (options.length >= 4) break;
   }
-  return null;
+  if (!options.length) return { match: null, ai: 'none', reason: 'No matching HD pictures were found on pornpics.com.' };
+  const take = (i: number) => (claim(options[i], options[i], used) ? options[i] : null);
+  try {
+    const choice = await aiPickPicture(v, options, v.thumbnailUrl);
+    if (choice.pick == null) return { match: null, ai: 'none', reason: choice.reason };
+    const match = take(choice.pick);
+    // Taken by another video while the AI was thinking: fall back to the next best one still free.
+    if (match) return { match, ai: 'picked', reason: choice.reason };
+  } catch (e: any) {
+    const reason = String(e?.message || 'The AI failed');
+    for (let i = 0; i < options.length; i++) { const match = take(i); if (match) return { match, ai: 'failed', reason }; }
+    return { match: null, ai: 'failed', reason };
+  }
+  for (let i = 0; i < options.length; i++) { const match = take(i); if (match) return { match, ai: 'picked', reason: 'The AI\'s first choice was just taken by another video; used the next best match.' }; }
+  return { match: null, ai: 'none', reason: 'The matching pictures were taken by other videos.' };
 }
 
 // --- pornpics.com search ---
