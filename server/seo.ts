@@ -6,6 +6,7 @@
  * crawlers can read without running JavaScript. The app then takes over in the browser.
  * Also: sitemaps (with images), robots.txt and IndexNow pings when videos are added.
  */
+import { adCodeHtml } from '../shared/adcode';
 import { bump, isBot } from './analytics';
 import type { Request, Response } from 'express';
 import zlib from 'zlib';
@@ -388,6 +389,7 @@ export function htmlHandler(template: (url: string) => Promise<string>) {
           const tpl = await template(req.originalUrl);
           const html = tpl
             .replace(/<!--seo-->[\s\S]*?<!--\/seo-->/, headTags(page, s, originOf(req)))
+            .replace('</head>', () => (s.adsEnabled && s.adNetworkEnabled && s.adNetworkCode && !/^\/(admin|me)(\/|$)/.test(req.path) ? `    ${adCodeHtml(s.adNetworkCode)}\n  </head>` : '</head>'))
             .replace('<!--app-->', page.body ? `${STYLE}<div class="ssr">${page.body}</div>` : '');
           hit = { at: Date.now(), status: page.status, html };
         }

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Eye, Play } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { adCodeHtml } from '../../shared/adcode';
 import { AD_SLOTS, adSlotSize, type AdSlotId, type AdUnit, type PublicVideo } from '../../shared/types';
 import { useSettings } from '../lib/settings';
 import { api } from '../lib/api';
@@ -218,6 +219,17 @@ export function AdSlot({ slot, className, variant = 'banner' }: { slot: AdSlotId
           title={ad.name}
           sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
           srcDoc={`<!doctype html><body style="margin:0;background:transparent;color:#e4e4e7;font-family:system-ui,sans-serif">${ad.htmlSnippet}</body>`}
+          className="absolute inset-0 h-full w-full border-0"
+        />,
+      );
+    } else if (ad.type === 'network' && ad.bannerId && settings.adNetworkCode && settings.adNetworkEnabled) {
+      // The network's banner: its AD Code plus the banner div, inside a sandboxed frame so it renders
+      // the same wherever (and whenever) the space appears in the app.
+      body = box(
+        <iframe
+          title={ad.name}
+          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+          srcDoc={`<!doctype html><body style="margin:0;background:transparent"><div data-banner-id="${ad.bannerId.replace(/\D/g, '')}"></div>${adCodeHtml(settings.adNetworkCode)}</body>`}
           className="absolute inset-0 h-full w-full border-0"
         />,
       );

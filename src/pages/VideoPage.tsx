@@ -264,6 +264,8 @@ export default function VideoPage() {
           </div>
         )}
 
+        <AdSlot slot="banner_300x100" className="mt-4" />
+
         {v.description && (
           <div className="mt-4 rounded-2xl bg-zinc-900/60 px-4 py-3 text-sm leading-relaxed text-zinc-300">
             <p className={cx('whitespace-pre-line', !more && 'line-clamp-2')}>{v.description}</p>
@@ -299,6 +301,7 @@ export default function VideoPage() {
           </ul>
         </aside>
       )}
+      <div className="mt-6 lg:col-start-2"><AdSlot slot="banner_300x250" /></div>
       {/* Phones and tablets: the ad comes after "Up next", so the next videos are seen first. */}
       {!wide && <AdSlot slot="home_mid" className="mt-8" />}
 
