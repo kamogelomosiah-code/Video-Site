@@ -4,9 +4,9 @@ import { db, saveFile, openFile } from '../db';
 import { isDriveFile } from '../me';
 import { requireAdmin, hit, clientIp, tooMany } from '../auth';
 import { AD_SLOTS, DEFAULT_SETTINGS, type SiteSettings } from '../../shared/types';
-import { linkOf, recordClick, similarTo, toPublic, trending, videoFilter, videoSort } from '../videos';
+import { linkOf, recordClick, similarTo, toPublic, trending, trendingWeek, videoFilter, videoSort } from '../videos';
 import type { VideoDetail } from '../../shared/types';
-import { searchVideos, suggest } from '../search';
+import { browseSearch, searchVideos, suggest } from '../search';
 import { categoriesWithCounts, smartPage, topics } from '../discover';
 import { bump, bumpVideo, isBot, trackSearch } from '../analytics';
 import { videoPath } from '../../shared/seo';
@@ -92,6 +92,16 @@ publicRouter.get('/search/suggest', async (req, res) => {
   res.json(await suggest(q));
 });
 
+/** The search page: matching performers and categories, each with a few of their videos. */
+publicRouter.get('/search/browse', async (req, res) => {
+  const q = String(req.query.q || '').slice(0, 100);
+  const limit = Math.min(24, Math.max(1, Number(req.query.limit) || 12));
+  res.setHeader('Cache-Control', 'public, max-age=30');
+  const r = await browseSearch(q, { limit });
+  if (q.trim() && !isBot(req)) trackSearch(q, r.performers.total + r.categories.total);
+  res.json(r);
+});
+
 /**
  * The home page's big rotating pictures, as set in Admin → Home hero.
  * Empty list = none set, and the home page uses the Trending videos instead.
@@ -126,6 +136,13 @@ publicRouter.get('/hero', async (_req, res) => {
 
 publicRouter.get('/trending', async (_req, res) => {
   res.json(await trending(10));
+});
+
+/** Most viewed in the last 7 days (for the Trending page). */
+publicRouter.get('/trending/week', async (req, res) => {
+  const limit = Math.min(48, Math.max(1, Number(req.query.limit) || 24));
+  res.setHeader('Cache-Control', 'public, max-age=30');
+  res.json({ items: await trendingWeek(limit) });
 });
 
 // --- One video: its page, similar videos, and likes ---

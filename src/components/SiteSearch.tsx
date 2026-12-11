@@ -100,7 +100,7 @@ export default function SiteSearch({ variant = 'header', autoFocus, onDone }: { 
   }, []);
 
   const options: Option[] = [];
-  if (q.trim()) options.push({ key: 's', to: `/?q=${encodeURIComponent(q.trim())}`, kind: 'search', label: `Search for “${q.trim()}”` });
+  if (q.trim()) options.push({ key: 's', to: `/search?q=${encodeURIComponent(q.trim())}`, kind: 'search', label: `Search for “${q.trim()}”` });
   if (data && q.trim().length >= 2) {
     // Performers and categories first: they lead to whole lists of videos.
     (data.actors || []).forEach((a) => options.push({ key: `a${a.slug}`, to: `/actor/${a.slug}`, kind: 'actor', label: a.name, extra: `Performer · ${a.count} video${a.count === 1 ? '' : 's'}` }));
@@ -120,7 +120,7 @@ export default function SiteSearch({ variant = 'header', autoFocus, onDone }: { 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (show && active >= 0 && options[active]) return go(options[active].to);
-    go(q.trim() ? `/?q=${encodeURIComponent(q.trim())}` : '/');
+    go(q.trim() ? `/search?q=${encodeURIComponent(q.trim())}` : '/');
   };
 
   const hero = variant === 'hero';

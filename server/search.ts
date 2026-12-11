@@ -7,10 +7,11 @@
  * Also: suggestions while typing (videos, tags, categories).
  */
 import { db, type Filter } from './db';
-import { toPublic, videoFilter } from './videos';
+import { toPublic, videoFilter, videoSort } from './videos';
 import { foldText } from '../shared/video';
 import type { PublicVideo } from '../shared/types';
-import { suggestActors } from './actors';
+import { actorBySlug, suggestActors } from './actors';
+import { categoriesWithCounts } from './discover';
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -147,4 +148,43 @@ export async function suggest(q: string) {
     .map(([t, count]) => ({ tag: t, count }));
   const catHits = cats.filter((c) => terms.some((t) => catsFor(t, cats).includes(c.slug))).slice(0, 3).map((c) => ({ slug: c.slug, name: c.name }));
   return { videos: found.items, tags: tagHits, categories: catHits, actors };
+}
+
+// ---------- The search page: performers and categories ----------
+
+/**
+ * What a search points at, for the search page: performers whose names match, and categories
+ * the words name. Each comes with its most viewed videos, so the page can show a row of them.
+ * `total` counts every match (performers capped at 500), but only `limit` of each are returned.
+ */
+export async function browseSearch(q: string, o: { limit?: number; previews?: number } = {}) {
+  const limit = Math.min(24, Math.max(1, o.limit || 12));
+  const previews = Math.min(12, Math.max(1, o.previews || 6));
+  const terms = queryTerms(q);
+  const empty = { q: q.trim(), performers: { total: 0, items: [] as any[] }, categories: { total: 0, items: [] as any[] } };
+  if (!terms.length) return empty;
+
+  const cats = (await categoriesWithCounts()).filter((c) => c.count > 0);
+  const matchedCats = cats.filter((c) => terms.some((t) => catsFor(t, cats).includes(c.slug)));
+  const people = await suggestActors(q, 500);
+  const preview = async (actor?: string, category?: string) => {
+    const filter = await videoFilter({ actor, category, publicOnly: true });
+    const docs: any[] = await db.find('media', { filter, sort: videoSort('views'), limit: previews });
+    return docs.map(toPublic);
+  };
+
+  const performers = await Promise.all(
+    people.slice(0, limit).map(async (p) => {
+      const info = await actorBySlug(p.slug);
+      return { slug: p.slug, name: p.name, count: p.count, cover: info?.cover, coverFocus: info?.coverFocus ?? null, videos: await preview(p.slug) };
+    }),
+  );
+  const categories = await Promise.all(
+    matchedCats.slice(0, limit).map(async (c) => ({ slug: c.slug, name: c.name, count: c.count, videos: await preview(undefined, c.slug) })),
+  );
+  return {
+    q: q.trim(),
+    performers: { total: people.length, items: performers },
+    categories: { total: matchedCats.length, items: categories },
+  };
 }

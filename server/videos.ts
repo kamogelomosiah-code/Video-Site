@@ -268,8 +268,10 @@ export async function similarTo(m: any, limit = 8): Promise<PublicVideo[]> {
 // --- Trending & clicks ---
 
 let trendCache: { at: number; value: { items: PublicVideo[]; tags: string[] } } | null = null;
+let weekCache: { at: number; limit: number; items: Array<PublicVideo & { weekViews: number }> } | null = null;
 export const clearTrendingCache = () => {
   trendCache = null;
+  weekCache = null;
   clearActorIndex(); // performers' counts and pictures change with the videos
 };
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
@@ -305,6 +307,41 @@ export async function trending(limit = 10): Promise<{ items: PublicVideo[]; tags
   const value = { items: ordered.map(toPublic), tags };
   trendCache = { at: Date.now(), value };
   return value;
+}
+
+/**
+ * Most viewed in the last 7 days, with each video's views for that week. If fewer videos were
+ * watched that week than `limit`, the list is filled with the most viewed overall (weekViews 0).
+ */
+export async function trendingWeek(limit = 24): Promise<Array<PublicVideo & { weekViews: number }>> {
+  if (weekCache && weekCache.limit === limit && Date.now() - weekCache.at < 60_000) return weekCache.items;
+  const visible: Filter = { published: { $ne: false } };
+  const days: any[] = await db.find('dailyViews', { filter: { day: { $gte: daysAgo(7) } } });
+  const totals = new Map<string, number>();
+  for (const d of days) totals.set(d.mediaId, (totals.get(d.mediaId) || 0) + (d.count || 0));
+  const ranked = [...totals.entries()].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, limit * 2).map(([id]) => id);
+
+  const items: Array<PublicVideo & { weekViews: number }> = [];
+  const seen = new Set<string>();
+  if (ranked.length) {
+    const docs: any[] = await db.find('media', { filter: { ...visible, id: { $in: ranked } } });
+    for (const m of docs.sort((a, b) => (totals.get(b.id) || 0) - (totals.get(a.id) || 0))) {
+      if (items.length >= limit) break;
+      seen.add(m.id);
+      items.push({ ...toPublic(m), weekViews: totals.get(m.id) || 0 });
+    }
+  }
+  if (items.length < limit) {
+    const more: any[] = await db.find('media', { filter: visible, sort: videoSort('views'), limit: limit * 2 });
+    for (const m of more) {
+      if (items.length >= limit) break;
+      if (seen.has(m.id)) continue;
+      seen.add(m.id);
+      items.push({ ...toPublic(m), weekViews: 0 });
+    }
+  }
+  weekCache = { at: Date.now(), limit, items };
+  return items;
 }
 
 /** Counts a click once per visitor per video every 6 hours. */
