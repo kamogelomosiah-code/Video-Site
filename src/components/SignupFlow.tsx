@@ -2,54 +2,49 @@ import { useState, type FormEvent } from 'react';
 import { Fingerprint } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { createPasskey, passkeyError, passkeysSupported } from '../lib/passkey';
-import { checkPassword } from '../../shared/password';
+import { createPasskey, markJustSignedIn, passkeyError, passkeysSupported, rememberFingerprint } from '../lib/passkey';
+import { pinProblem } from '../../shared/pin';
 import type { User } from '../../shared/types';
-import PasswordField from './PasswordField';
-import PasswordStrength from './PasswordStrength';
+import PinInput from './PinInput';
+import SecurityQuestions, { newQuestions, questionsProblem, type QA } from './SecurityQuestions';
 import { Alert, Button, Field, Input, cx } from './ui';
 
-type Details = { name: string; email: string; password: string; confirm: string; hint: string; role: 'CONSUMER' | 'CREATOR' };
+type Details = { name: string; email: string; pin: string; confirm: string; hint: string; role: 'CONSUMER' | 'CREATOR' };
 
 /**
- * Creating an account, in two steps: the details, then a passkey saved on this device.
- * The passkey is required (it's how a forgotten password gets replaced), so the account is only
- * created once the passkey has been saved.
+ * Creating an account: name, email, a 6-digit PIN and three one-word security questions (for a forgotten PIN).
+ * Then, optionally, a fingerprint (passkey) saved on this device.
  */
 export default function SignupFlow({ source, onDone }: { source?: string; onDone?: (user: User) => void }) {
   const { setSession } = useAuth();
   const [step, setStep] = useState<'details' | 'passkey'>('details');
-  const [form, setForm] = useState<Details>({ name: '', email: '', password: '', confirm: '', hint: '', role: 'CONSUMER' });
+  const [form, setForm] = useState<Details>({ name: '', email: '', pin: '', confirm: '', hint: '', role: 'CONSUMER' });
+  const [questions, setQuestions] = useState<QA[]>(newQuestions());
   const [pending, setPending] = useState<{ challengeId: string; options: any } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [failures, setFailures] = useState<string[]>([]);
   const canPasskey = passkeysSupported();
   const set = (k: keyof Details) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   const sendDetails = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    setFailures([]);
     const email = form.email.trim().toLowerCase();
     const name = form.name.trim();
-    const pw = checkPassword(form.password, { email, name });
-    if (!pw.ok) {
-      setError('Please choose a stronger password.');
-      setFailures(pw.failures);
-      return;
-    }
-    if (form.password !== form.confirm) return setError('Passwords do not match.');
-    if (form.hint.trim() && form.hint.toLowerCase().includes(form.password.toLowerCase())) {
-      return setError('Your hint must not contain your password.');
-    }
+    const bad = pinProblem(form.pin);
+    if (bad) return setError(bad);
+    if (form.pin !== form.confirm) return setError('The two PINs do not match.');
+    const qBad = questionsProblem(questions);
+    if (qBad) return setError(qBad);
+    if (form.hint.trim() && form.hint.includes(form.pin)) return setError('Your hint must not contain your PIN.');
     setBusy(true);
     try {
       const r = await api.post<{ challengeId?: string; options?: any; user?: User; token?: string }>('/auth/register', {
-        name, email, password: form.password, role: form.role, hint: form.hint.trim(), source, passkey: canPasskey,
+        name, email, pin: form.pin, questions, role: form.role, hint: form.hint.trim(), source, passkey: canPasskey,
       });
       if (r.token && r.user) {
         setSession(r.user, r.token);
+        markJustSignedIn();
         onDone?.(r.user);
         return;
       }
@@ -57,7 +52,6 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
       setStep('passkey');
     } catch (x: any) {
       setError(x.message);
-      setFailures(x.data?.passwordFailures || []);
     } finally {
       setBusy(false);
     }
@@ -71,6 +65,7 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
       const response = await createPasskey(pending.options);
       const r = await api.post<{ user: User; token: string }>('/auth/register/finish', { challengeId: pending.challengeId, response });
       setSession(r.user, r.token);
+      rememberFingerprint();
       onDone?.(r.user);
     } catch (x: any) {
       if (x instanceof ApiError) {
@@ -93,9 +88,10 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
     setError('');
     try {
       const r = await api.post<{ user: User; token: string }>('/auth/register', {
-        name: form.name.trim(), email: form.email.trim().toLowerCase(), password: form.password, role: form.role, hint: form.hint.trim(), source, passkey: false,
+        name: form.name.trim(), email: form.email.trim().toLowerCase(), pin: form.pin, questions, role: form.role, hint: form.hint.trim(), source, passkey: false,
       });
       setSession(r.user, r.token);
+      markJustSignedIn();
       onDone?.(r.user);
     } catch (x: any) {
       setError(x.message);
@@ -111,10 +107,10 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
           <div className="flex gap-3">
             <Fingerprint className="mt-0.5 h-6 w-6 shrink-0 text-brand-300" />
             <div>
-              <p className="font-semibold">Save a passkey on this device</p>
+              <p className="font-semibold">Sign in with your fingerprint next time</p>
               <p className="mt-1 text-sm text-zinc-300">
-                A passkey signs you in with your fingerprint, face or screen lock. If you ever forget your password, it gets you back in.
-                You can also skip this and use just your password.
+                Next time, just touch your fingerprint to sign in: no PIN to type. Your device uses your fingerprint, face or screen lock.
+                You can skip this and sign in with your PIN.
               </p>
             </div>
           </div>
@@ -122,10 +118,10 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
         <p className="text-sm text-zinc-400">Your device will ask you to confirm it’s you. Passkeys are kept by your phone, computer or password manager.</p>
         {error && <Alert>{error}</Alert>}
         <Button onClick={createAccount} loading={busy} className="h-12 w-full text-base" data-testid="create-passkey">
-          <Fingerprint className="h-5 w-5" /> Save passkey and create account
+          <Fingerprint className="h-5 w-5" /> Use fingerprint and create account
         </Button>
         <button type="button" onClick={skipPasskey} disabled={busy} className="block w-full text-center text-sm text-zinc-300 hover:text-white">
-          Skip — create my account with just a password
+          Skip — create my account, I’ll use my PIN
         </button>
         <button type="button" onClick={() => { setStep('details'); setError(''); }} className="block w-full text-center text-sm text-zinc-400 hover:text-white">
           ← Change my details
@@ -142,16 +138,20 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
       <Field label="Email">
         <Input type="email" value={form.email} onChange={(e) => set('email')(e.target.value)} autoComplete="email" autoCapitalize="none" required />
       </Field>
-      <Field label="Password">
-        <PasswordField value={form.password} onChange={set('password')} autoComplete="new-password" label="Password" />
+      <Field label="Choose a 6-digit PIN" hint="You’ll use this to sign in. Numbers only.">
+        <PinInput id="signup-pin" value={form.pin} onChange={set('pin')} autoComplete="new-password" />
       </Field>
-      <PasswordStrength password={form.password} context={{ email: form.email, name: form.name }} />
-      <Field label="Confirm password" error={form.confirm && form.confirm !== form.password ? 'Passwords do not match' : undefined}>
-        <PasswordField value={form.confirm} onChange={set('confirm')} autoComplete="new-password" label="Confirm password" />
+      <Field label="Type the PIN again" error={form.confirm.length === 6 && form.confirm !== form.pin ? 'The two PINs do not match' : undefined}>
+        <PinInput id="signup-pin2" value={form.confirm} onChange={set('confirm')} autoComplete="new-password" label="Confirm PIN" />
       </Field>
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-zinc-300">If you forget your PIN</p>
+        <p className="text-xs text-zinc-500">Answer these with one word each. You’ll be asked them to set a new PIN.</p>
+        <SecurityQuestions value={questions} onChange={setQuestions} />
+      </div>
       <Field
-        label="Password hint (optional)"
-        hint="A reminder only you would understand, such as “first pet + birth year”. Don’t write the password itself. Anyone who types your email on the Forgot password page can see this hint."
+        label="PIN hint (optional)"
+        hint="A reminder only you would understand. Don’t write the PIN itself. Anyone who types your email on the Forgot PIN page can see this hint."
       >
         <Input value={form.hint} onChange={(e) => set('hint')(e.target.value)} maxLength={120} autoComplete="off" />
       </Field>
@@ -167,12 +167,7 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
           ))}
         </div>
       </fieldset>
-      {error && (
-        <Alert>
-          {error}
-          {!!failures.length && <ul className="mt-1 list-disc pl-4">{failures.map((f) => <li key={f}>{f}</li>)}</ul>}
-        </Alert>
-      )}
+      {error && <Alert>{error}</Alert>}
       <Button type="submit" loading={busy} className="h-12 w-full text-base">{canPasskey ? 'Continue' : 'Create account'}</Button>
       <p className="text-center text-xs text-zinc-500">
         By joining you confirm you’re 18+ and agree to the terms and privacy policy.

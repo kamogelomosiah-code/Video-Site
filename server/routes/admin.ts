@@ -256,6 +256,7 @@ adminRouter.post('/users', async (req, res) => {
     role: ROLES.includes(role) ? role : 'CONSUMER',
     verified: !!verified,
     passwordHash: await hashPassword(String(password)),
+    authKind: 'password',
     createdAt: new Date().toISOString(),
   };
   await db.put('users', user);
@@ -290,6 +291,7 @@ adminRouter.put('/users/:id', async (req, res) => {
     const pw = checkPassword(String(b.password), { email: u.email, name: u.name });
     if (!pw.ok) return res.status(400).json({ error: 'Password: ' + pw.failures.join('; ') });
     u.passwordHash = await hashPassword(String(b.password));
+    u.authKind = 'password';
     await db.removeWhere('sessions', { userId: u.id });
   }
   await db.put('users', u);

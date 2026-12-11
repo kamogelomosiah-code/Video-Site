@@ -4,6 +4,10 @@ import { db, newId } from '../db';
 import { config } from '../config';
 import { checkPassword } from '../../shared/password';
 import {
+  answerProblem, normalizeAnswer, pinProblem, questionText, QUESTIONS_NEEDED, SECURITY_QUESTIONS,
+} from '../../shared/pin';
+import { createHash } from 'crypto';
+import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import { getSettings } from './public';
@@ -46,6 +50,58 @@ function checkHint(raw: unknown, password = ''): { hint: string } | { error: str
   return { hint };
 }
 
+/** A member's secret is hidden in the hint check the same way for a PIN or a password. */
+type SavedQuestion = { id: string; answerHash: string };
+
+/**
+ * Three different questions from our list, each with a one-word answer. Returns them ready to store
+ * (the answers are hashed like passwords, after capitals, accents and spaces are ignored).
+ */
+async function buildQuestions(raw: unknown, secret: string): Promise<{ saved: SavedQuestion[] } | { error: string }> {
+  if (!Array.isArray(raw) || raw.length !== QUESTIONS_NEEDED) {
+    return { error: `Choose ${QUESTIONS_NEEDED} questions and answer each with one word.` };
+  }
+  const ids = new Set<string>();
+  const answers = new Set<string>();
+  const saved: SavedQuestion[] = [];
+  for (const item of raw) {
+    const id = String(item?.id || '');
+    if (!SECURITY_QUESTIONS.some((q) => q.id === id) || ids.has(id)) return { error: 'Please pick three different questions.' };
+    ids.add(id);
+    const problem = answerProblem(String(item?.answer ?? ''));
+    if (problem) return { error: `${questionText(id)} ${problem}` };
+    const norm = normalizeAnswer(String(item.answer));
+    if (answers.has(norm)) return { error: 'Use a different answer for each question.' };
+    if (secret && norm === secret) return { error: 'An answer must not be your PIN.' };
+    answers.add(norm);
+    saved.push({ id, answerHash: await hashPassword(norm) });
+  }
+  return { saved };
+}
+
+/** Whether every saved question was answered correctly. All are checked, so timing says nothing. */
+async function answersMatch(saved: SavedQuestion[] | undefined, given: unknown): Promise<boolean> {
+  if (!Array.isArray(saved) || saved.length !== QUESTIONS_NEEDED || !Array.isArray(given)) return false;
+  let all = true;
+  for (const q of saved) {
+    const a: any = given.find((g: any) => g?.id === q.id);
+    const norm = typeof a?.answer === 'string' && !answerProblem(a.answer) ? normalizeAnswer(a.answer) : '';
+    const ok = norm ? await verifyPassword(norm, q.answerHash) : (await verifyPassword('x', q.answerHash), false);
+    if (!ok) all = false;
+  }
+  return all;
+}
+
+/** Looks the same for accounts that don't exist: three questions picked from the email, so nobody can tell. */
+function standInQuestions(email: string) {
+  const seed = process.env.APP_SECRET_KEY || process.env.MONGODB_URI || 'elysian-questions';
+  const bytes = createHash('sha256').update(`${seed}|${email.toLowerCase()}`).digest();
+  const pool = [...SECURITY_QUESTIONS];
+  const out = [];
+  for (let i = 0; out.length < QUESTIONS_NEEDED; i++) out.push(pool.splice(bytes[i] % pool.length, 1)[0]);
+  return out;
+}
+
 const noPasskeys = (res: Response, e: unknown) => res.status(503).json({ error: (e as Error).message });
 
 /** The saved credential if the browser's passkey checks out for this challenge, otherwise null. */
@@ -70,25 +126,42 @@ authRouter.post('/register', async (req, res) => {
   if (settings.allowRegistration === false) {
     return res.status(403).json({ error: 'New sign-ups are currently closed.' });
   }
-  const wait = hit(`register:${clientIp(req)}`, 10, 60 * 60 * 1000);
+  // Only sign-ups that pass the checks below count toward the limit, so typos don't lock anyone out.
+  const registerKey = `register:${clientIp(req)}`;
+  const wait = lockedFor(registerKey, 10);
   if (wait) return tooMany(res, wait);
 
-  const { name, email, password, role, hint, source } = req.body || {};
+  const { name, email, password, pin, questions, role, hint, source } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanName = String(name || '').trim();
   if (!cleanName) return res.status(400).json({ error: 'Please enter your name' });
   if (cleanName.length > 80) return res.status(400).json({ error: 'Name is too long' });
   if (!isEmail(cleanEmail)) return res.status(400).json({ error: 'Please enter a valid email address' });
-  if (typeof password !== 'string' || password.length > 200) return res.status(400).json({ error: 'Invalid password' });
-  const pw = checkPassword(password, { email: cleanEmail, name: cleanName });
-  if (!pw.ok) {
-    return res.status(400).json({ error: 'Password does not meet security requirements.', passwordFailures: pw.failures });
+  // New accounts use a 6-digit PIN with three security questions. (A password is still accepted from older pages.)
+  const usePin = typeof pin === 'string' && pin !== '';
+  let secret: string;
+  let savedQuestions: SavedQuestion[] | undefined;
+  if (usePin) {
+    secret = String(pin);
+    const bad = pinProblem(secret);
+    if (bad) return res.status(400).json({ error: bad });
+    const q = await buildQuestions(questions, secret);
+    if ('error' in q) return res.status(400).json({ error: q.error });
+    savedQuestions = q.saved;
+  } else {
+    if (typeof password !== 'string' || password.length > 200) return res.status(400).json({ error: 'Invalid password' });
+    const pw = checkPassword(password, { email: cleanEmail, name: cleanName });
+    if (!pw.ok) {
+      return res.status(400).json({ error: 'Password does not meet security requirements.', passwordFailures: pw.failures });
+    }
+    secret = password;
   }
-  const h = checkHint(hint, password);
+  const h = checkHint(hint, secret);
   if ('error' in h) return res.status(400).json({ error: h.error });
   if (cleanEmail === config.admin.email || (await db.findOne('users', { email: cleanEmail }))) {
     return res.status(409).json({ error: 'An account with this email already exists' });
   }
+  hit(registerKey, 10, 60 * 60 * 1000);
   const user = {
     id: newId(),
     name: cleanName,
@@ -99,7 +172,9 @@ authRouter.post('/register', async (req, res) => {
     avatarUrl: '',
     bio: '',
     hint: h.hint,
-    passwordHash: await hashPassword(password),
+    passwordHash: await hashPassword(secret),
+    authKind: usePin ? 'pin' : 'password',
+    ...(savedQuestions ? { securityQuestions: savedQuestions } : {}),
     createdAt: new Date().toISOString(),
   };
   // A passkey is a bonus, not a requirement: without one the account is created straight away.
@@ -158,24 +233,36 @@ authRouter.post('/register/finish', async (req, res) => {
 // --- Sign-in with a password (admins also need their PIN) ---
 
 authRouter.post('/login', async (req, res) => {
+  // `password` carries whatever secret the account uses: a member's 6-digit PIN, or an older password / the admin's password.
   const { email, password, pin } = req.body || {};
   if (!email || typeof password !== 'string' || !password) {
-    return res.status(400).json({ error: 'Enter your email/username and password' });
+    return res.status(400).json({ error: 'Enter your email and PIN' });
   }
   const id = String(email).trim().toLowerCase();
   const ipKey = `login-ip:${clientIp(req)}`;
   const idKey = `login-id:${id}`;
-  const wait = Math.max(lockedFor(ipKey, 30), lockedFor(idKey, 8));
+  const dayKey = `login-day:${id}`;
+  const wait = Math.max(lockedFor(ipKey, 30), lockedFor(idKey, 8), lockedFor(dayKey, 40));
   if (wait) return tooMany(res, wait);
+
+  const user: any = await findByLogin(String(email));
+  // A 6-digit PIN has far fewer possibilities than a password, so guesses are also counted per account
+  // (whichever way the person is typed: email or username), not only per address typed.
+  const userKey = user ? `login-user:${user.id}` : '';
+  if (userKey) {
+    const w = lockedFor(userKey, 8);
+    if (w) return tooMany(res, w);
+  }
   const fail = (body: any) => {
     hit(ipKey, 30, 15 * 60 * 1000);
     hit(idKey, 8, 15 * 60 * 1000);
+    hit(dayKey, 40, 24 * 60 * 60 * 1000);
+    if (userKey) hit(userKey, 8, 15 * 60 * 1000);
     return res.status(401).json(body);
   };
 
-  const user: any = await findByLogin(String(email));
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
-    return fail({ error: 'Incorrect email/username or password' });
+    return fail({ error: 'Incorrect email or PIN' });
   }
   if (user.role === 'ADMIN' && user.pin) {
     // Asking for the PIN is a normal step, not a failed attempt.
@@ -192,6 +279,7 @@ authRouter.post('/login', async (req, res) => {
   }
   if (user.disabled) return res.status(403).json({ error: 'This account has been suspended.' });
   clearLimit(idKey);
+  clearLimit(userKey);
   res.json({ user: publicUser(user), token: await createSession(user.id) });
 });
 
@@ -340,11 +428,15 @@ authRouter.delete('/passkeys/:id', requireUser, async (req, res) => {
   res.json({ passkeys: await listPasskeys(user.id) });
 });
 
-// --- Forgot password: show the hint saved at sign-up (then sign in with a passkey) ---
+// --- Forgot PIN: the hint saved at sign-up, then the person's own security questions ---
+
+/** Members whose PIN can be reset by questions (never admins, never suspended accounts). */
+const canResetByQuestions = (u: any) => !!u && !u.disabled && u.role !== 'ADMIN' && Array.isArray(u.securityQuestions) && u.securityQuestions.length === QUESTIONS_NEEDED;
 
 /**
- * Returns the hint for this email, or null. Unknown emails and accounts without a hint get the same answer,
- * and requests are rate limited, so this doesn't become a list of accounts.
+ * The hint for this email (or null) and the three questions to answer. Unknown emails, admins and accounts
+ * without questions get the same kind of answer (stand-in questions), and requests are rate limited,
+ * so this doesn't become a list of accounts.
  */
 authRouter.post('/password-hint', async (req, res) => {
   const target = String(req.body?.email || '').trim();
@@ -352,7 +444,54 @@ authRouter.post('/password-hint', async (req, res) => {
   const wait = hit(`hint-ip:${clientIp(req)}`, 30, 60 * 60 * 1000) || hit(`hint-id:${target.toLowerCase()}`, 10, 15 * 60 * 1000);
   if (wait) return tooMany(res, wait);
   const user: any = await findByLogin(target);
-  res.json({ hint: user && !user.disabled && user.hint ? String(user.hint) : null });
+  const questions = canResetByQuestions(user)
+    ? user.securityQuestions.map((q: SavedQuestion) => ({ id: q.id, text: questionText(q.id) }))
+    : standInQuestions(target).map((q) => ({ id: q.id, text: q.text }));
+  res.json({ hint: user && !user.disabled && user.hint ? String(user.hint) : null, questions });
+});
+
+/**
+ * Sets a new PIN when all three answers are right, and signs the person in. Wrong answers are limited:
+ * 5 tries per account per hour, whatever is typed, so the answers can't be guessed.
+ */
+authRouter.post('/pin-reset', async (req, res) => {
+  const { email, answers, pin } = req.body || {};
+  const target = String(email || '').trim();
+  if (!target) return res.status(400).json({ error: 'Enter your email' });
+  const bad = pinProblem(String(pin || ''));
+  if (bad) return res.status(400).json({ error: bad });
+  const idKey = `reset-id:${target.toLowerCase()}`;
+  const ipKey = `reset-ip:${clientIp(req)}`;
+  const wait = Math.max(lockedFor(idKey, 5), lockedFor(ipKey, 20));
+  if (wait) return tooMany(res, wait);
+
+  const user: any = await findByLogin(target);
+  const userKey = user ? `reset-user:${user.id}` : '';
+  if (userKey) {
+    const w = lockedFor(userKey, 5);
+    if (w) return tooMany(res, w);
+  }
+  const ok = canResetByQuestions(user) && (await answersMatch(user.securityQuestions, answers));
+  if (!ok) {
+    hit(idKey, 5, 60 * 60 * 1000);
+    hit(ipKey, 20, 60 * 60 * 1000);
+    if (userKey) hit(userKey, 5, 60 * 60 * 1000);
+    return res.status(401).json({ error: 'Those answers don’t match. Check the spelling and try again.' });
+  }
+  if ('error' in checkHint(user.hint, String(pin))) {
+    return res.status(400).json({ error: 'Your PIN hint would give this PIN away. Choose a different PIN.' });
+  }
+  user.passwordHash = await hashPassword(String(pin));
+  user.authKind = 'pin';
+  await db.put('users', user);
+  // Everyone signed in with the old PIN is signed out.
+  for (const sess of await db.list('sessions', { userId: user.id })) await deleteSession(sess.token);
+  clearLimit(idKey);
+  clearLimit(userKey);
+  clearLimit(`login-id:${target.toLowerCase()}`);
+  clearLimit(`login-user:${user.id}`);
+  await logActivity('pin-reset', `PIN reset with security questions: ${user.email}`, user.id);
+  res.json({ user: publicUser(user), token: await createSession(user.id) });
 });
 
 authRouter.post('/logout', async (req, res) => {
@@ -367,7 +506,7 @@ authRouter.get('/session', async (req, res) => {
 
 authRouter.put('/profile', requireUser, async (req, res) => {
   const user = (req as any).user;
-  const { name, bio, avatarUrl, password, currentPassword, pin, hint } = req.body || {};
+  const { name, bio, avatarUrl, password, currentPassword, pin, hint, newPin, questions } = req.body || {};
   if (name !== undefined) {
     const n = String(name).trim();
     if (!n || n.length > 80) return res.status(400).json({ error: 'Please enter a valid name' });
@@ -380,7 +519,46 @@ authRouter.put('/profile', requireUser, async (req, res) => {
     if ('error' in h) return res.status(400).json({ error: h.error });
     user.hint = h.hint;
   }
+  // Members: a new PIN (also switches an older password account to a PIN) and/or new security questions.
+  const changingSecret = newPin !== undefined && newPin !== '';
+  const changingQuestions = questions !== undefined;
+  if (changingSecret || changingQuestions) {
+    if (user.role === 'ADMIN') return res.status(403).json({ error: 'Admins use a password and security PIN.' });
+    const current: any = await db.findOne('sessions', { token: bearer(req) || '' });
+    const freshPasskey = current?.via === 'passkey' && Date.now() - new Date(current.createdAt).getTime() < RECENT_PASSKEY_MS;
+    const wait = lockedFor(`profile-secret:${user.id}`, 8);
+    if (wait) return tooMany(res, wait);
+    if (!freshPasskey && !(await verifyPassword(String(currentPassword || ''), user.passwordHash))) {
+      hit(`profile-secret:${user.id}`, 8, 15 * 60 * 1000);
+      return res.status(400).json({ error: 'Your current PIN is incorrect' });
+    }
+    clearLimit(`profile-secret:${user.id}`);
+    const secret = changingSecret ? String(newPin) : '';
+    if (changingSecret) {
+      const bad = pinProblem(secret);
+      if (bad) return res.status(400).json({ error: bad });
+      if ('error' in checkHint(user.hint, secret)) {
+        return res.status(400).json({ error: 'Your hint would give this PIN away. Change the hint too.' });
+      }
+    }
+    if (changingQuestions || (changingSecret && !(Array.isArray(user.securityQuestions) && user.securityQuestions.length))) {
+      const q = await buildQuestions(questions, secret);
+      if ('error' in q) return res.status(400).json({ error: q.error });
+      user.securityQuestions = q.saved;
+    }
+    if (changingSecret) {
+      user.passwordHash = await hashPassword(secret);
+      user.authKind = 'pin';
+    }
+    await db.put('users', user);
+    if (changingSecret) {
+      const keep = bearer(req);
+      for (const sess of await db.list('sessions', { userId: user.id })) if (sess.token !== keep) await deleteSession(sess.token);
+    }
+    return res.json({ user: publicUser(user) });
+  }
   if (password) {
+    if (user.role !== 'ADMIN' && user.authKind === 'pin') return res.status(400).json({ error: 'Your account uses a PIN. Choose a new PIN instead.' });
     const current: any = await db.findOne('sessions', { token: bearer(req) || '' });
     const freshPasskey = current?.via === 'passkey' && Date.now() - new Date(current.createdAt).getTime() < RECENT_PASSKEY_MS;
     if (!freshPasskey && !(await verifyPassword(String(currentPassword || ''), user.passwordHash))) {

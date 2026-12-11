@@ -5,6 +5,7 @@ import type { PublicVideo } from '../../shared/types';
 import { useAuth } from '../lib/auth';
 import { useSettings } from '../lib/settings';
 import PasskeyButton from './PasskeyButton';
+import SecretField, { type SecretMode } from './SecretField';
 import SignupFlow from './SignupFlow';
 import { Thumb } from './Media';
 import { Alert, Button, Field, Input, Modal, cx } from './ui';
@@ -25,6 +26,7 @@ export default function SignupGate({ open, onClose, video, site, onContinue }: {
   const [tab, setTab] = useState<'join' | 'signin'>(settings.allowRegistration ? 'join' : 'signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [mode, setMode] = useState<SecretMode>('pin');
   const [pin, setPin] = useState('');
   const [needsPin, setNeedsPin] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -86,21 +88,26 @@ export default function SignupGate({ open, onClose, video, site, onContinue }: {
                 <div className="space-y-4">
                   <PasskeyButton />
                   <div className="flex items-center gap-3 text-xs uppercase tracking-wider text-zinc-600">
-                    <span className="h-px flex-1 bg-zinc-800" /> or with your password <span className="h-px flex-1 bg-zinc-800" />
+                    <span className="h-px flex-1 bg-zinc-800" /> or with your PIN <span className="h-px flex-1 bg-zinc-800" />
                   </div>
                   <form onSubmit={submit} className="space-y-3">
                     <Field label="Email or username">
                       <Input value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoCapitalize="none" required />
                     </Field>
-                    <Field label="Password">
-                      <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
-                    </Field>
+                    <SecretField
+                      id="gate-secret"
+                      value={password}
+                      onChange={setPassword}
+                      mode={!!email.trim() && !email.includes('@') ? 'password' : mode}
+                      onMode={setMode}
+                      canSwitch={!email.trim() || email.includes('@')}
+                      onForgot={onClose}
+                    />
                     {needsPin && (
                       <Field label="Security PIN"><Input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" /></Field>
                     )}
                     {error && <Alert>{error}</Alert>}
-                    <Button type="submit" loading={busy} className="h-12 w-full text-base" data-testid="gate-submit">Sign in</Button>
-                    <p className="text-center text-xs text-zinc-500"><Link to="/forgot-password" onClick={onClose} className="underline hover:text-zinc-300">Forgot your password?</Link></p>
+                    <Button type="submit" loading={busy} className="h-12 w-full text-base" data-testid="gate-submit" disabled={(!email.trim() || email.includes('@')) && mode === 'pin' && password.length !== 6}>Sign in</Button>
                   </form>
                 </div>
               )}
