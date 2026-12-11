@@ -312,12 +312,14 @@ export function ForgotPasswordPage() {
   const sendCode = (e?: FormEvent) => {
     e?.preventDefault();
     return run(async () => {
-      const r = await api.post<{ devCode?: string }>('/auth/forgot-password', { email: email.trim() });
+      const r = await api.post<{ devCode?: string; emailed?: boolean }>('/auth/forgot-password', { email: email.trim() });
       setDevCode(r.devCode);
       setCode('');
       setStep('code');
       setCooldown(60);
-      setInfo(`If an account exists for ${email.trim()}, a 6-digit code is on its way. Check your inbox and spam folder.`);
+      setInfo(r.emailed === false && !r.devCode
+        ? 'We can’t send email on this site right now, so no code can be sent. Please try again later or contact the site.'
+        : `If an account exists for ${email.trim()}, a 6-digit code is on its way. Check your inbox and spam folder.`);
     });
   };
 

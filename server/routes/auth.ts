@@ -184,7 +184,8 @@ authRouter.post('/forgot-password', async (req, res) => {
     // Local development without an email service: show the code on screen (never in production, never for admins).
     if (mailProvider() === 'console' && !config.isProd && user.role !== 'ADMIN') devCode = code;
   }
-  res.json({ ok: true, devCode });
+  // emailed: whether an email service is set up. Says nothing about any account, so it's safe to show.
+  res.json({ ok: true, devCode, emailed: mailProvider() !== 'console' });
 });
 
 /**
