@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Fingerprint, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../lib/auth';
-import { passkeyError, passkeysSupported } from '../lib/passkey';
+import { fingerprintAvailable, fingerprintOnThisDevice, passkeyError, passkeysSupported } from '../lib/passkey';
 import PinInput from './PinInput';
 import { Alert, Button, cx } from './ui';
 
@@ -16,6 +16,9 @@ export default function PasskeyButton({ onDone, className }: { onDone?: () => vo
   // The sign-in waiting for the PIN (admins only), and what has been typed so far.
   const [pinFor, setPinFor] = useState<string | null>(null);
   const [pin, setPin] = useState('');
+  // True when this device has a fingerprint, face or screen-lock sensor: then say "fingerprint".
+  const [sensor, setSensor] = useState(true);
+  useEffect(() => { fingerprintAvailable().then(setSensor); }, []);
   const pinRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (pinFor) pinRef.current?.focus();
@@ -88,8 +91,8 @@ export default function PasskeyButton({ onDone, className }: { onDone?: () => vo
 
   return (
     <div className={cx('space-y-3', className)}>
-      <Button variant="secondary" onClick={go} loading={busy} className="h-12 w-full text-base" data-testid="passkey-signin">
-        <Fingerprint className="h-5 w-5" /> Sign in with a passkey
+      <Button variant={fingerprintOnThisDevice() ? 'primary' : 'secondary'} onClick={go} loading={busy} className="h-12 w-full text-base" data-testid="passkey-signin">
+        <Fingerprint className="h-5 w-5" /> {sensor ? 'Sign in with fingerprint' : 'Sign in with a passkey'}
       </Button>
       {error && <Alert>{error}</Alert>}
     </div>
