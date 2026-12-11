@@ -6,10 +6,11 @@ import { useAuth } from '../lib/auth';
 import { useSettings, usePageTitle } from '../lib/settings';
 import type { User } from '../../shared/types';
 import PasskeyButton from '../components/PasskeyButton';
-import PasswordField from '../components/PasswordField';
 import PinInput from '../components/PinInput';
+import SecretField, { type SecretMode } from '../components/SecretField';
 import SignupFlow from '../components/SignupFlow';
 import { Alert, Button, Field, Input } from '../components/ui';
+import { pinProblem } from '../../shared/pin';
 
 function Card({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
   return (
@@ -42,6 +43,7 @@ export function LoginPage() {
   const nav = useAuthNav();
   const [email, setEmail] = useState(nav.email || '');
   const [password, setPassword] = useState('');
+  const [mode, setMode] = useState<SecretMode>('pin');
   const [pin, setPin] = useState('');
   const [needsPin, setNeedsPin] = useState(false);
   const [error, setError] = useState('');
@@ -81,6 +83,9 @@ export function LoginPage() {
     setError('');
   };
   const carry: AuthNav = { from: nav.from, email: email.includes('@') ? email.trim() : undefined };
+  // A username (no @) is an admin or an older account, which use a password; everyone else uses their PIN.
+  const typedUsername = !!email.trim() && !email.includes('@');
+  const secretMode: SecretMode = typedUsername ? 'password' : mode;
 
   if (needsPin) {
     return (
@@ -111,15 +116,18 @@ export function LoginPage() {
         <Field label="Email or username">
           <Input value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus={!nav.email} />
         </Field>
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <label htmlFor="login-password" className="text-sm font-medium text-zinc-300">Password</label>
-            <Link to="/forgot-password" state={carry} className="inline-flex min-h-9 items-center text-xs text-brand-400 hover:underline">Forgot password?</Link>
-          </div>
-          <PasswordField id="login-password" value={password} onChange={setPassword} autoComplete="current-password" autoFocus={!!nav.email} />
-        </div>
+        <SecretField
+          id="login-secret"
+          value={password}
+          onChange={setPassword}
+          mode={secretMode}
+          onMode={setMode}
+          canSwitch={!typedUsername}
+          autoFocus={!!nav.email}
+          forgotState={carry}
+        />
         <ErrorList error={error} />
-        <Button type="submit" loading={busy} className="w-full">Sign in</Button>
+        <Button type="submit" loading={busy} disabled={secretMode === 'pin' && password.length !== 6} className="w-full">Sign in</Button>
       </form>
       <p className="mt-6 text-center text-sm text-zinc-400">
         New here? <Link to="/register" state={carry} className="text-brand-400 hover:underline">Create an account</Link>
@@ -145,7 +153,7 @@ export function RegisterPage() {
   }
 
   return (
-    <Card title={`Join ${settings.siteName}`} subtitle="You must be 18 or older to create an account. A passkey is optional.">
+    <Card title={`Join ${settings.siteName}`} subtitle="You must be 18 or older to create an account. Choose a 6-digit PIN. It takes a minute.">
       <SignupFlow />
       <p className="mt-6 text-center text-sm text-zinc-400">
         Already have an account? <Link to="/login" state={carry} className="text-brand-400 hover:underline">Sign in</Link>
@@ -155,27 +163,32 @@ export function RegisterPage() {
 }
 
 /**
- * Forgotten password: shows the hint saved at sign-up. Then the way back in is a passkey,
- * after which the account page lets the person choose a new password.
+ * Forgotten PIN: shows the hint saved at sign-up. If that isn't enough, the person answers the three
+ * one-word questions they chose when they joined, picks a new PIN, and is signed in.
  */
 export function ForgotPasswordPage() {
-  usePageTitle('Forgot password');
+  usePageTitle('Forgot PIN');
   const navigate = useNavigate();
   const { settings } = useSettings();
+  const { setSession } = useAuth();
   const nav = useAuthNav();
   const [email, setEmail] = useState(nav.email || '');
-  // undefined: not asked yet. null: no hint saved (or no such account, which looks the same).
-  const [hint, setHint] = useState<string | null | undefined>(undefined);
+  // undefined: not asked yet.
+  const [found, setFound] = useState<{ hint: string | null; questions: { id: string; text: string }[] } | undefined>(undefined);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [pin, setPin] = useState('');
+  const [again, setAgain] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const showHint = async (e: FormEvent) => {
+  const showQuestions = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError('');
     try {
-      const r = await api.post<{ hint: string | null }>('/auth/password-hint', { email: email.trim() });
-      setHint(r.hint);
+      const r = await api.post<{ hint: string | null; questions: { id: string; text: string }[] }>('/auth/password-hint', { email: email.trim() });
+      setAnswers({});
+      setFound(r);
     } catch (x: any) {
       setError(x.message);
     } finally {
@@ -183,39 +196,85 @@ export function ForgotPasswordPage() {
     }
   };
 
+  const reset = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!found) return;
+    const bad = pinProblem(pin);
+    if (bad) return setError(bad);
+    if (pin !== again) return setError('The two PINs do not match.');
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api.post<{ user: User; token: string }>('/auth/pin-reset', {
+        email: email.trim(),
+        pin,
+        answers: found.questions.map((q) => ({ id: q.id, answer: (answers[q.id] || '').trim() })),
+      });
+      setSession(r.user, r.token);
+      navigate('/account', { replace: true, state: { notice: 'Your PIN is changed and you’re signed in.' } satisfies AuthNav });
+    } catch (x: any) {
+      setError(x.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const filled = !!found && found.questions.every((q) => (answers[q.id] || '').trim());
+
   return (
     <Card
-      title={hint === undefined ? 'Forgot your password?' : 'Your password hint'}
-      subtitle={hint === undefined ? 'We’ll show the hint you saved when you joined.' : 'Use it to remember your password, or sign in with your passkey.'}
+      title={found === undefined ? 'Forgot your PIN?' : 'Get back in'}
+      subtitle={found === undefined ? 'Enter your email. We’ll show your hint and ask your three questions.' : 'Answer your three questions with one word each, then choose a new PIN.'}
     >
-      {hint === undefined ? (
-        <form onSubmit={showHint} className="space-y-4">
+      {found === undefined ? (
+        <form onSubmit={showQuestions} className="space-y-4">
           <Field label="Email">
             <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" required autoFocus />
           </Field>
           <ErrorList error={error} />
-          <Button type="submit" loading={busy} className="w-full">Show my hint</Button>
+          <Button type="submit" loading={busy} className="w-full">Continue</Button>
         </form>
       ) : (
         <div className="space-y-6">
-          {hint ? (
+          {found.hint && (
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Your hint</p>
-              <p className="mt-1 break-words text-lg" data-testid="password-hint">{hint}</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Your PIN hint</p>
+              <p className="mt-1 break-words text-lg" data-testid="password-hint">{found.hint}</p>
             </div>
-          ) : (
-            <Alert kind="info">No hint is saved for this email. Sign in with your passkey instead.</Alert>
           )}
+          <form onSubmit={reset} className="space-y-4" data-testid="reset-form">
+            {found.questions.map((q, i) => (
+              <Field key={q.id} label={q.text}>
+                <Input
+                  value={answers[q.id] || ''}
+                  onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value.replace(/\s/g, '').slice(0, 30) }))}
+                  placeholder="One word"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  autoFocus={i === 0}
+                  data-testid={`reset-answer-${i}`}
+                  required
+                />
+              </Field>
+            ))}
+            <Field label="New 6-digit PIN">
+              <PinInput id="reset-pin" value={pin} onChange={setPin} autoComplete="new-password" />
+            </Field>
+            <Field label="Type the new PIN again">
+              <PinInput id="reset-pin2" value={again} onChange={setAgain} autoComplete="new-password" label="Confirm new PIN" />
+            </Field>
+            <ErrorList error={error} />
+            <Button type="submit" loading={busy} disabled={!filled || pin.length !== 6 || again.length !== 6} className="w-full">Set new PIN and sign in</Button>
+          </form>
           <div className="space-y-3">
-            <p className="text-sm text-zinc-400">
-              Sign in with the passkey you saved when you joined. Then you can choose a new password on your account page.
-            </p>
-            <PasskeyButton onDone={() => navigate('/account', { replace: true, state: { notice: 'You’re signed in. Choose a new password below if you want one.' } satisfies AuthNav })} />
+            <p className="text-sm text-zinc-400">Have a fingerprint saved on this device? You can sign in with it instead.</p>
+            <PasskeyButton onDone={() => navigate('/account', { replace: true, state: { notice: 'You’re signed in.' } satisfies AuthNav })} />
           </div>
-          <button type="button" onClick={() => setHint(undefined)} className="block text-sm text-zinc-400 hover:text-white">Use a different email</button>
+          <button type="button" onClick={() => { setFound(undefined); setError(''); }} className="block text-sm text-zinc-400 hover:text-white">Use a different email</button>
         </div>
       )}
-      {hint !== undefined && settings.contactEmail && (
+      {found !== undefined && settings.contactEmail && (
         <p className="mt-6 text-sm text-zinc-500">
           Can’t get in? <a href={`mailto:${settings.contactEmail}`} className="text-brand-400 hover:underline">Contact the site</a>.
         </p>
@@ -226,4 +285,3 @@ export function ForgotPasswordPage() {
     </Card>
   );
 }
-

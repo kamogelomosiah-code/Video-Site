@@ -676,8 +676,10 @@ export async function manifestHandler(_req: Request, res: Response) {
   const s = await getSettings();
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.type('application/manifest+json').send(JSON.stringify({
-    name: s.siteName, short_name: s.siteName, start_url: '/', display: 'standalone',
-    background_color: '#09090b', theme_color: '#09090b', description: s.metaDescription || s.heroSubtext,
+    id: '/', name: s.siteName, short_name: s.siteName, start_url: '/', scope: '/',
+    // Opens with no browser bars at all; falls back to a normal app window where full screen isn't offered.
+    display: 'fullscreen', display_override: ['fullscreen', 'standalone', 'minimal-ui'],
+    background_color: '#000000', theme_color: '#000000', description: s.metaDescription || s.heroSubtext,
     icons: [{ src: '/site-icon', sizes: 'any', purpose: 'any' }],
   }));
 }

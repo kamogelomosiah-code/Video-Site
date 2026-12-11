@@ -30,7 +30,7 @@ export default function Overview() {
           <p className="text-sm text-zinc-400">Everything you manage, in one place.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link to="/admin/videos/scrape" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-4 text-sm hover:bg-zinc-700 sm:min-h-10">
+          <Link to="/admin/videos/scrape" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-zinc-800 px-4 text-sm hover:bg-zinc-700 sm:min-h-10">
             Add from URL
           </Link>
           <Link to="/admin/videos?new=1" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-semibold sm:min-h-10 text-[var(--on-accent)] hover:bg-brand-400">
@@ -42,7 +42,7 @@ export default function Overview() {
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         {cards.map((c) => (
-          <Link key={c.label} to={c.to} className="min-w-0 rounded-xl border border-zinc-900 bg-zinc-950 p-4 hover:border-zinc-700" data-testid="stat-card">
+          <Link key={c.label} to={c.to} className="min-w-0 rounded-xl bg-zinc-900/50 p-4" data-testid="stat-card">
             <c.icon className="h-5 w-5 text-brand-400" />
             <p className="mt-3 text-2xl font-bold">{c.value}</p>
             <p className="text-sm text-zinc-500">{c.label}</p>
@@ -50,7 +50,7 @@ export default function Overview() {
         ))}
       </div>
 
-      <section className="min-w-0 rounded-xl border border-zinc-900 bg-zinc-950 p-5" aria-labelledby="system-title">
+      <section className="min-w-0 rounded-xl bg-zinc-900/50 p-5" aria-labelledby="system-title">
         <h2 id="system-title" className="mb-3 font-semibold">System</h2>
         <ul className="grid gap-3 text-sm sm:grid-cols-3">
           <li className="flex gap-2"><Database className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" /><span>
@@ -68,7 +68,7 @@ export default function Overview() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="min-w-0 rounded-xl border border-zinc-900 bg-zinc-950 p-5">
+        <section className="min-w-0 rounded-xl bg-zinc-900/50 p-5">
           <h2 className="mb-3 font-semibold">Most viewed</h2>
           {!data.topVideos.length ? (
             <p className="text-sm text-zinc-500">No videos yet.</p>
@@ -83,7 +83,7 @@ export default function Overview() {
             </ol>
           )}
         </section>
-        <section className="min-w-0 rounded-xl border border-zinc-900 bg-zinc-950 p-5">
+        <section className="min-w-0 rounded-xl bg-zinc-900/50 p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-semibold">Recent activity</h2>
             <Link to="/admin/activity" className="inline-flex min-h-9 items-center text-xs text-brand-400 hover:underline">View all</Link>

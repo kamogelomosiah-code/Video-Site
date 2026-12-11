@@ -100,8 +100,8 @@ export default function UsersAdmin() {
       {loading ? (
         <Spinner />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-zinc-900">
-          <table className="w-full min-w-[640px] text-left text-sm">
+        <div className="overflow-x-auto rounded-xl bg-zinc-900/50">
+          <table className="table-cards w-full text-left text-sm md:min-w-[640px]">
             <thead className="bg-zinc-900/70 text-xs uppercase tracking-wide text-zinc-500">
               <tr>
                 <th className="px-4 py-3 font-medium">User</th>
@@ -111,21 +111,21 @@ export default function UsersAdmin() {
                 <th className="px-4 py-3 text-right font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-900">
+            <tbody className="divide-y divide-white/[.06]">
               {rows.map((u) => (
                 <tr key={u.id} className="hover:bg-zinc-900/40" data-testid="admin-row">
-                  <td className="px-4 py-3">
+                  <td className="cell-title px-4 py-3">
                     <p className="font-medium">{u.name} {u.id === me?.id && <span className="text-xs text-zinc-500">(you)</span>}</p>
                     <p className="text-xs text-zinc-500">{u.email}</p>
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="Role" className="px-4 py-3">
                     <span className={cx('rounded-full px-2 py-0.5 text-xs', u.role === 'ADMIN' ? 'bg-brand-500/15 text-brand-300' : 'bg-zinc-800 text-zinc-300')}>{roleLabel(u.role)}</span>
                   </td>
-                  <td className="px-4 py-3 text-xs">
+                  <td data-label="Status" className="px-4 py-3 text-xs">
                     {u.disabled ? <span className="text-red-400">Suspended</span> : u.verified ? <span className="text-emerald-400">Verified</span> : <span className="text-zinc-500">Active</span>}
                   </td>
-                  <td className="px-4 py-3 text-xs text-zinc-500">{timeAgo(u.createdAt) || '—'}</td>
-                  <td className="px-4 py-3">
+                  <td data-label="Joined" className="px-4 py-3 text-xs text-zinc-500">{timeAgo(u.createdAt) || '—'}</td>
+                  <td className="cell-actions px-4 py-3">
                     <div className="flex justify-end gap-1">
                       <Button variant="ghost" className="px-2.5" onClick={() => open(u)} aria-label="Edit user"><Pencil className="h-4 w-4" /></Button>
                       {u.id !== me?.id && (
@@ -161,7 +161,7 @@ export default function UsersAdmin() {
             <Toggle label="Suspended" hint="Blocks sign-in and signs them out." checked={!!draft.disabled} onChange={(v) => setDraft({ ...draft, disabled: v })} />
           )}
           {formError && <Alert>{formError}</Alert>}
-          <div className="flex justify-end gap-2 border-t border-zinc-900 pt-4">
+          <div className="flex justify-end gap-2 border-t border-white/[.06] pt-4">
             <Button variant="secondary" onClick={close}>Cancel</Button>
             <Button type="submit" loading={busy}>{editing ? 'Save changes' : 'Create user'}</Button>
           </div>

@@ -63,8 +63,8 @@ export function bearer(req: Request): string | null {
 /** Remove secrets before sending a user to the browser. */
 export function publicUser(u: any) {
   if (!u) return null;
-  const { passwordHash, pin, _id, password, ...safe } = u;
-  return safe;
+  const { passwordHash, pin, _id, password, securityQuestions, ...safe } = u;
+  return { ...safe, authKind: u.authKind === 'pin' ? 'pin' : 'password', hasQuestions: Array.isArray(securityQuestions) && securityQuestions.length > 0 };
 }
 
 // --- Middleware ---

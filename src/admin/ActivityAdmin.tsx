@@ -16,8 +16,8 @@ export default function ActivityAdmin() {
       ) : !data?.length ? (
         <Empty title="No activity yet" />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-zinc-900">
-          <table className="w-full min-w-[560px] text-left text-sm">
+        <div className="overflow-x-auto rounded-xl bg-zinc-900/50">
+          <table className="table-cards w-full text-left text-sm md:min-w-[560px]">
             <thead className="bg-zinc-900/70 text-xs uppercase tracking-wide text-zinc-500">
               <tr>
                 <th className="px-4 py-3 font-medium">When</th>
@@ -25,12 +25,12 @@ export default function ActivityAdmin() {
                 <th className="px-4 py-3 font-medium">What</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-900">
+            <tbody className="divide-y divide-white/[.06]">
               {data.map((a) => (
                 <tr key={a.id}>
-                  <td className="whitespace-nowrap px-4 py-2.5 text-xs text-zinc-500">{new Date(a.timestamp).toLocaleString()}</td>
-                  <td className="px-4 py-2.5 text-zinc-400">{a.userName || '—'}</td>
-                  <td className="px-4 py-2.5">{a.details}</td>
+                  <td data-label="When" className="whitespace-nowrap px-4 py-2.5 text-xs text-zinc-500">{new Date(a.timestamp).toLocaleString()}</td>
+                  <td data-label="Who" className="px-4 py-2.5 text-zinc-400">{a.userName || '—'}</td>
+                  <td className="cell-title !text-sm !font-normal px-4 py-2.5">{a.details}</td>
                 </tr>
               ))}
             </tbody>

@@ -3,10 +3,14 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { Fingerprint } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { createPasskey, passkeyError, passkeysSupported } from '../lib/passkey';
+import { addPasskeyOnThisDevice, passkeyError, passkeysSupported, type Passkey } from '../lib/passkey';
 import { usePageTitle } from '../lib/settings';
 import { checkPassword } from '../../shared/password';
+import { pinProblem } from '../../shared/pin';
+import PasswordField from '../components/PasswordField';
 import PasswordStrength from '../components/PasswordStrength';
+import PinInput from '../components/PinInput';
+import SecurityQuestions, { newQuestions, questionsProblem, type QA } from '../components/SecurityQuestions';
 import { Alert, Button, Field, ImageInput, Input, Textarea, useToast } from '../components/ui';
 import type { User } from '../../shared/types';
 
@@ -19,7 +23,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
 const shortDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 /** The passkeys saved for this account: add one on this device, or remove one (the last one stays). */
@@ -37,11 +40,8 @@ function PasskeysSection() {
     setBusy('add');
     setError('');
     try {
-      const start = await api.post<{ challengeId: string; options: any }>('/auth/passkeys/start');
-      const response = await createPasskey(start.options);
-      const r = await api.post<{ passkeys: Passkey[] }>('/auth/passkeys/finish', { challengeId: start.challengeId, response });
-      setList(r.passkeys);
-      toast('Passkey saved on this device');
+      setList(await addPasskeyOnThisDevice());
+      toast('Fingerprint sign-in is on for this device');
     } catch (e: any) {
       setError(e?.status ? e.message : passkeyError(e));
     } finally {
@@ -65,14 +65,14 @@ function PasskeysSection() {
   };
 
   return (
-    <Section title="Passkeys">
+    <Section title="Fingerprint sign-in">
       <p className="mb-4 text-sm text-zinc-400">
-        A passkey signs you in with your fingerprint, face or screen lock, with no password to type. Keep at least one, so you can always get back in.
+        Sign in by touching your fingerprint (or using your face or screen lock): no PIN to type. Turn it on once for each phone or computer you use.
       </p>
       {list === null ? (
         <div className="skeleton h-16 rounded-2xl" />
       ) : list.length === 0 ? (
-        <Alert kind="info">No passkey on this account yet. Add one on this device.</Alert>
+        <Alert kind="info">Fingerprint sign-in isn’t on yet. Turn it on for this device.</Alert>
       ) : (
         <ul className="divide-y divide-zinc-900 overflow-hidden rounded-2xl border border-zinc-900">
           {list.map((p) => (
@@ -96,11 +96,11 @@ function PasskeysSection() {
           ))}
         </ul>
       )}
-      {list && list.length === 1 && <p className="mt-2 text-xs text-zinc-500">Your only passkey can’t be removed.</p>}
+      {list && list.length === 1 && <p className="mt-2 text-xs text-zinc-500">Your only saved fingerprint can’t be removed.</p>}
       {error && <div className="mt-4"><Alert>{error}</Alert></div>}
       {passkeysSupported() ? (
         <Button variant="secondary" className="mt-4 w-full sm:w-auto" loading={busy === 'add'} onClick={add} disabled={busy !== null && busy !== 'add'}>
-          <Fingerprint className="h-4 w-4" /> Add a passkey on this device
+          <Fingerprint className="h-4 w-4" /> Turn on fingerprint sign-in on this device
         </Button>
       ) : (
         <p className="mt-4 text-sm text-zinc-500">This browser can’t create passkeys. Try a recent Chrome, Edge, Safari or Firefox.</p>
@@ -131,16 +131,116 @@ function HintSection() {
     }
   };
   return (
-    <Section title="Password hint">
+    <Section title={user?.authKind === 'pin' ? 'PIN hint' : 'Password hint'}>
       <form onSubmit={save} className="space-y-4">
         <Field
           label="Your hint"
-          hint="A reminder only you would understand. Don’t write the password itself. Anyone who types your email on the Forgot password page can see it."
+          hint="A reminder only you would understand. Don’t write your PIN or password itself. Anyone who types your email on the Forgot PIN page can see it."
         >
           <Input value={hint} onChange={(e) => setHint(e.target.value)} maxLength={120} autoComplete="off" />
         </Field>
         {error && <Alert>{error}</Alert>}
         <Button type="submit" loading={busy}>Save hint</Button>
+      </form>
+    </Section>
+  );
+}
+
+/** Members: choose a new PIN. An older password account switches to a PIN here. */
+function PinSection() {
+  const { user, setUser } = useAuth();
+  const { toast } = useToast();
+  const isPin = user?.authKind === 'pin';
+  const [current, setCurrent] = useState('');
+  const [pin, setPin] = useState('');
+  const [again, setAgain] = useState('');
+  const [qs, setQs] = useState<QA[]>(newQuestions());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!user) return null;
+  const needQuestions = !user.hasQuestions;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const bad = pinProblem(pin);
+    if (bad) return setError(bad);
+    if (pin !== again) return setError('The two PINs do not match.');
+    if (needQuestions) {
+      const qBad = questionsProblem(qs);
+      if (qBad) return setError(qBad);
+    }
+    setBusy(true);
+    try {
+      const r = await api.put<{ user: User }>('/auth/profile', { currentPassword: current, newPin: pin, ...(needQuestions ? { questions: qs } : {}) });
+      setUser(r.user);
+      setCurrent(''); setPin(''); setAgain('');
+      toast(isPin ? 'PIN changed' : 'You now sign in with a PIN');
+    } catch (x: any) {
+      setError(x.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Section title={isPin ? 'Change PIN' : 'Switch to a PIN'}>
+      {!isPin && <p className="mb-4 text-sm text-zinc-400">Sign in with a short 6-digit PIN instead of your password. You’ll also choose three one-word questions, in case you forget it.</p>}
+      <form onSubmit={submit} className="space-y-4" data-testid="pin-form">
+        <Field label={isPin ? 'Current PIN' : 'Current password'} hint="Not needed right after you sign in with your fingerprint.">
+          {isPin ? <PinInput id="cur-pin" value={current} onChange={setCurrent} autoComplete="current-password" /> : <PasswordField id="cur-pw" value={current} onChange={setCurrent} autoComplete="current-password" required={false} />}
+        </Field>
+        <Field label="New 6-digit PIN"><PinInput id="new-pin" value={pin} onChange={setPin} autoComplete="new-password" /></Field>
+        <Field label="Type the new PIN again"><PinInput id="new-pin2" value={again} onChange={setAgain} autoComplete="new-password" label="Confirm new PIN" /></Field>
+        {needQuestions && (
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-zinc-300">If you forget your PIN</p>
+            <SecurityQuestions value={qs} onChange={setQs} />
+          </div>
+        )}
+        {error && <Alert>{error}</Alert>}
+        <Button type="submit" loading={busy}>{isPin ? 'Update PIN' : 'Switch to a PIN'}</Button>
+      </form>
+    </Section>
+  );
+}
+
+/** Members: change the three one-word questions that reset a forgotten PIN. */
+function QuestionsSection() {
+  const { user, setUser } = useAuth();
+  const { toast } = useToast();
+  const [current, setCurrent] = useState('');
+  const [qs, setQs] = useState<QA[]>(newQuestions());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!user?.hasQuestions) return null;
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const bad = questionsProblem(qs);
+    if (bad) return setError(bad);
+    setBusy(true);
+    try {
+      const r = await api.put<{ user: User }>('/auth/profile', { currentPassword: current, questions: qs });
+      setUser(r.user);
+      setCurrent(''); setQs(newQuestions());
+      toast('Security questions saved');
+    } catch (x: any) {
+      setError(x.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Section title="Security questions">
+      <p className="mb-4 text-sm text-zinc-400">These reset your PIN if you forget it. Choose new ones here; your old answers stop working.</p>
+      <form onSubmit={submit} className="space-y-4" data-testid="questions-form">
+        <Field label={user.authKind === 'pin' ? 'Current PIN' : 'Current password'} hint="Not needed right after you sign in with your fingerprint.">
+          {user.authKind === 'pin' ? <PinInput id="q-cur" value={current} onChange={setCurrent} autoComplete="current-password" /> : <PasswordField id="q-cur" value={current} onChange={setCurrent} autoComplete="current-password" required={false} />}
+        </Field>
+        <SecurityQuestions value={qs} onChange={setQs} />
+        {error && <Alert>{error}</Alert>}
+        <Button type="submit" loading={busy}>Save questions</Button>
       </form>
     </Section>
   );
@@ -216,6 +316,7 @@ export function AccountForms({ notice }: { notice?: string }) {
       <PasskeysSection />
       {!isAdmin && <HintSection />}
 
+      {isAdmin ? (
       <Section title="Change password">
         <form onSubmit={savePassword} className="space-y-4">
           <Field label="Current password" hint="Not needed right after you sign in with a passkey.">
@@ -237,6 +338,12 @@ export function AccountForms({ notice }: { notice?: string }) {
           <Button type="submit" loading={busy === 'password'}>Update password</Button>
         </form>
       </Section>
+      ) : (
+        <>
+          <PinSection />
+          <QuestionsSection />
+        </>
+      )}
 
       {isAdmin && (
         <Section title="Admin security PIN">

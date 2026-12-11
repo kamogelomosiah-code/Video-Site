@@ -16,6 +16,10 @@ export interface User {
   bio?: string;
   /** The password hint from sign-up: shown on the Forgot password page. Never the password itself. */
   hint?: string;
+  /** How a member signs in: a 6-digit PIN (new accounts) or an older password. Admins always use a password. */
+  authKind?: 'pin' | 'password';
+  /** True once the person has chosen their security questions (used to reset a forgotten PIN). */
+  hasQuestions?: boolean;
   createdAt?: string;
 }
 

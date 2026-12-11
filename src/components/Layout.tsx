@@ -1,3 +1,4 @@
+import FullscreenButton from './FullscreenButton';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Flame, Home as HomeIcon, LogOut, Search, Shield, User as UserIcon, X } from 'lucide-react';
@@ -197,7 +198,7 @@ function BottomNav({ onSearch, searchOpen }: { onSearch: () => void; searchOpen:
       aria-label="Main"
       data-testid="bottom-nav"
       className={cx(
-        'fixed inset-x-0 bottom-0 z-[120] border-t border-white/5 bg-zinc-900 pb-[env(safe-area-inset-bottom)] md:hidden',
+        'fixed inset-x-0 bottom-0 z-[120] border-t border-white/5 bg-black pb-[env(safe-area-inset-bottom)] md:hidden',
         hidden && !searchOpen && 'translate-y-full',
       )}
     >
@@ -242,7 +243,7 @@ export default function Layout() {
     <div className="flex min-h-screen flex-col">
       <AgeGate />
       <Announcement />
-      <header className="sticky top-0 z-40 border-b border-white/5 bg-zinc-950">
+      <header className="sticky top-0 z-40 border-b border-white/5 bg-black pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-16 max-w-screen-2xl items-center gap-4 px-4">
           <Logo />
           <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
@@ -260,7 +261,8 @@ export default function Layout() {
           <div className="mx-auto hidden w-full max-w-xl md:block">
             <SiteSearch />
           </div>
-          <div className="ml-auto md:ml-0">
+          <div className="ml-auto flex items-center gap-1 md:ml-0">
+            <FullscreenButton />
             <AccountMenu />
           </div>
         </div>

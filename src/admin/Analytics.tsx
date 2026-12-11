@@ -38,7 +38,7 @@ function Stat({ label, value, now, before, hint, explain }: { label: string; val
   const change = before !== undefined && now !== undefined && before > 0 ? (now - before) / before : null;
   const Icon = change === null || Math.abs(change) < 0.005 ? Minus : change > 0 ? ArrowUpRight : ArrowDownRight;
   return (
-    <div className="flex flex-col rounded-2xl border border-zinc-900 bg-zinc-950 p-5" data-testid="stat">
+    <div className="flex flex-col rounded-2xl bg-zinc-900/50 p-5" data-testid="stat">
       <p className="flex items-center gap-1.5 text-xs font-medium text-zinc-400">{label}{explain && <span title={explain} className="text-zinc-600"><Info className="h-3.5 w-3.5" aria-hidden /></span>}</p>
       <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight">{value}</p>
       <p className="mt-1 flex items-center gap-1 text-xs text-zinc-500">
@@ -47,7 +47,7 @@ function Stat({ label, value, now, before, hint, explain }: { label: string; val
           <span className="text-zinc-300">{change > 0 ? '+' : ''}{(change * 100).toFixed(0)}%</span> vs previous period</>
         ) : hint ? hint : <span>nothing to compare with yet</span>}
       </p>
-      {explain && <p className="mt-3 border-t border-zinc-900 pt-3 text-xs leading-relaxed text-zinc-500">{explain}</p>}
+      {explain && <p className="mt-3 border-t border-white/[.06] pt-3 text-xs leading-relaxed text-zinc-500">{explain}</p>}
     </div>
   );
 }
@@ -81,7 +81,7 @@ function DailyChart({ title, data, field, explain }: { title: string; data: Day[
   };
   const hi = hover ?? null;
   return (
-    <section className="min-w-0 rounded-2xl border border-zinc-900 bg-zinc-950 p-5" aria-label={title} data-testid="daily-chart">
+    <section className="min-w-0 rounded-2xl bg-zinc-900/50 p-5" aria-label={title} data-testid="daily-chart">
       <div className="mb-2 flex items-baseline justify-between gap-3">
         <h3 className="text-sm font-semibold">{title}</h3>
         <button type="button" onClick={() => setTable((t) => !t)} className="inline-flex min-h-9 items-center text-xs text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline">{table ? 'Show chart' : 'Show table'}</button>
@@ -92,7 +92,7 @@ function DailyChart({ title, data, field, explain }: { title: string; data: Day[
         <div className="max-h-48 overflow-y-auto text-sm">
           <table className="w-full"><tbody>
             {[...data].reverse().map((d) => (
-              <tr key={d.day} className="border-b border-zinc-900"><td className="py-1 text-zinc-400">{shortDay(d.day)}</td><td className="py-1 text-right tabular-nums">{fmt(Number(d[field]) || 0)}</td></tr>
+              <tr key={d.day} className="border-b border-white/[.06]"><td className="py-1 text-zinc-400">{shortDay(d.day)}</td><td className="py-1 text-right tabular-nums">{fmt(Number(d[field]) || 0)}</td></tr>
             ))}
           </tbody></table>
         </div>
@@ -133,7 +133,7 @@ function DailyChart({ title, data, field, explain }: { title: string; data: Day[
             )}
           </svg>
           {hi !== null && (
-            <div className="pointer-events-none absolute top-0 rounded-lg border border-zinc-800 bg-zinc-950/95 px-2.5 py-1.5 text-xs shadow-xl" style={{ left: Math.min(Math.max(x(hi) - 50, 0), w - 110) }} role="status">
+            <div className="pointer-events-none absolute top-0 rounded-lg bg-zinc-950/95 px-2.5 py-1.5 text-xs shadow-xl" style={{ left: Math.min(Math.max(x(hi) - 50, 0), w - 110) }} role="status">
               <span className="block text-sm font-bold tabular-nums text-zinc-50">{fmt(vals[hi])}</span>
               <span className="text-zinc-400">{shortDay(data[hi].day)}</span>
             </div>
@@ -148,7 +148,7 @@ function DailyChart({ title, data, field, explain }: { title: string; data: Day[
 function Funnel({ steps }: { steps: Array<{ label: string; value: number }> }) {
   const max = Math.max(1, ...steps.map((s) => s.value));
   return (
-    <section className="rounded-2xl border border-zinc-900 bg-zinc-950 p-5" aria-label="Funnel" data-testid="funnel">
+    <section className="rounded-2xl bg-zinc-900/50 p-5" aria-label="Funnel" data-testid="funnel">
       <h3 className="text-sm font-semibold">From visit to video</h3>
       <p className="mb-4 mt-1 text-xs text-zinc-500">How far people get, step by step. A big drop between two steps shows where you lose them.</p>
       <ol className="space-y-2.5">
@@ -168,12 +168,12 @@ function Funnel({ steps }: { steps: Array<{ label: string; value: number }> }) {
 
 function List({ title, rows, empty, testid, explain }: { title: string; rows: Array<{ label: string; value: string; sub?: string }>; empty: string; testid?: string; explain?: string }) {
   return (
-    <section className="rounded-2xl border border-zinc-900 bg-zinc-950 p-5" data-testid={testid}>
+    <section className="rounded-2xl bg-zinc-900/50 p-5" data-testid={testid}>
       <h3 className="text-sm font-semibold">{title}</h3>
       {explain && <p className="mt-1 text-xs text-zinc-500">{explain}</p>}
       <div className="mb-1 mt-3" />
       {rows.length ? (
-        <ol className="divide-y divide-zinc-900 text-sm">
+        <ol className="divide-y divide-white/[.06] text-sm">
           {rows.map((r, i) => (
             <li key={i} className="flex items-center gap-3 py-2">
               <span className="w-5 shrink-0 text-xs tabular-nums text-zinc-600">{i + 1}</span>
@@ -198,7 +198,7 @@ function Summary({ data, days }: { data: Report; days: number }) {
   const b = data.before;
   if (!t.uniqueVisitors && !t.pv) {
     return (
-      <section className="rounded-2xl border border-zinc-900 bg-zinc-950 p-5 sm:p-6" data-testid="summary">
+      <section className="rounded-2xl bg-zinc-900/50 p-5 sm:p-6" data-testid="summary">
         <h2 className="flex items-center gap-2 font-semibold"><Lightbulb className="h-4 w-4 text-brand-400" /> In plain words</h2>
         <p className="mt-2 text-sm leading-relaxed text-zinc-400">
           No visits were recorded in the last {days} days. Numbers appear here once people use the site. You and other admins aren’t counted, and neither are search-engine robots, so open the site in a private window or on your phone to see yourself show up.
@@ -219,11 +219,11 @@ function Summary({ data, days }: { data: Report; days: number }) {
   if (data.rates.mobileShare > 0.5) tips.push(`${pct(data.rates.mobileShare)} of visits are on phones, so check new videos look good on a small screen.`);
   if (t.gateShown && data.rates.gateConversion < 0.1) tips.push(`Only ${pct(data.rates.gateConversion)} of people asked to sign up actually did. A shorter sign-up message may help.`);
   return (
-    <section className="rounded-2xl border border-zinc-900 bg-zinc-950 p-5 sm:p-6" data-testid="summary">
+    <section className="rounded-2xl bg-zinc-900/50 p-5 sm:p-6" data-testid="summary">
       <h2 className="flex items-center gap-2 font-semibold"><Lightbulb className="h-4 w-4 text-brand-400" /> In plain words</h2>
       <div className="mt-2 space-y-1.5 text-sm leading-relaxed text-zinc-300">{lines.map((l) => <p key={l}>{l}</p>)}</div>
       {tips.length > 0 && (
-        <ul className="mt-4 space-y-1.5 border-t border-zinc-900 pt-4 text-sm text-zinc-400">
+        <ul className="mt-4 space-y-1.5 border-t border-white/[.06] pt-4 text-sm text-zinc-400">
           {tips.map((x) => <li key={x} className="flex gap-2"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" aria-hidden />{x}</li>)}
         </ul>
       )}
@@ -255,7 +255,7 @@ export default function Analytics() {
           <p className="text-sm text-zinc-400">How people use your site. Real visitors only: robots and admins aren’t counted, and no cookies or outside trackers are used.</p>
         </div>
         <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
-          <div className="inline-flex rounded-full border border-zinc-800 bg-zinc-900/80 p-1" role="radiogroup" aria-label="Time period" data-testid="period">
+          <div className="inline-flex rounded-full bg-zinc-900/80 p-1" role="radiogroup" aria-label="Time period" data-testid="period">
             {PERIODS.map((d) => (
               <button
                 key={d}
@@ -305,7 +305,7 @@ export default function Analytics() {
               { label: 'Signed up', value: t.signups },
               { label: 'Went to watch', value: t.clicks },
             ]} />
-            <section className="rounded-2xl border border-zinc-900 bg-zinc-950 p-5">
+            <section className="rounded-2xl bg-zinc-900/50 p-5">
               <h3 className="text-sm font-semibold">Engagement</h3>
               <p className="mb-4 mt-1 text-xs text-zinc-500">Small signals of interest, and where your visitors are.</p>
               <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
@@ -377,11 +377,11 @@ function Visits({ data, t }: { data: Report; t: Record<string, number> }) {
         <List title="Systems" testid="systems" empty="No visits yet." rows={named(v.os)} />
         <List title={v.countries.length ? 'Countries' : 'Languages'} testid="places" empty="No visits yet." rows={named(v.countries.length ? v.countries : v.languages)} />
       </div>
-      <section className="rounded-2xl border border-zinc-900 bg-zinc-950 p-5" data-testid="recent-visits">
+      <section className="rounded-2xl bg-zinc-900/50 p-5" data-testid="recent-visits">
         <h3 className="text-sm font-semibold">Latest visits</h3>
         <p className="mb-3 mt-1 text-xs text-zinc-500">The most recent sittings, with the pages each one opened, in order.</p>
         {v.recent.length ? (
-          <ul className="divide-y divide-zinc-900 text-sm">
+          <ul className="divide-y divide-white/[.06] text-sm">
             {v.recent.map((r, i) => (
               <li key={i} className="py-2">
                 <div className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-400">
