@@ -4,7 +4,7 @@
  */
 import { db, type Filter, type Sort } from './db';
 import { hit } from './auth';
-import { foldText, linkKey, searchTextOf, slugify, type CleanVideo } from '../shared/video';
+import { actorSlug, foldText, linkKey, searchTextOf, slugify, type CleanVideo } from '../shared/video';
 
 /** "goals" also matches "goal" (same rule as the public search). */
 const variantsOf = (t: string) => {
@@ -27,6 +27,19 @@ export const siteOf = (u: string) => { try { return new URL(u).hostname.replace(
 
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
+/** Trimmed, de-duplicated names (case and accents ignored), at most 20. */
+export function cleanActors(list: unknown): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const x of Array.isArray(list) ? list : []) {
+    const n = String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const k = actorSlug(n);
+    if (n.length > 1 && k && !seen.has(k)) { seen.add(k); out.push(n); }
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
 /** Fills in the fields used for fast searching, sorting and duplicate checks. */
 export function prepareVideo(doc: any): any {
   const link = linkOf(doc);
@@ -39,9 +52,11 @@ export function prepareVideo(doc: any): any {
   doc.categoryKey = String(doc.category).toLowerCase();
   doc.tags = Array.isArray(doc.tags) ? doc.tags : [];
   doc.tagKeys = doc.tags.map((t: string) => String(t).toLowerCase());
-  doc.actors = Array.isArray(doc.actors) ? doc.actors : [];
+  doc.actors = cleanActors(doc.actors);
+  doc.actorKeys = doc.actors.map(actorSlug).filter(Boolean);
+  doc.actorCount = doc.actors.length;
   doc.searchText = searchTextOf(doc);
-  doc.searchV = 2; // version of the search text format (lets old videos be re-indexed once)
+  doc.searchV = 3; // version of the search text format (lets old videos be re-indexed once)
   doc.published = doc.published !== false;
   doc.featured = !!doc.featured;
   doc.views = Number(doc.views) || 0;
@@ -65,6 +80,14 @@ export function applyClean(doc: any, v: CleanVideo, categorySlug: string, presen
   if (has('actors')) doc.actors = v.actors;
   if (has('published')) doc.published = v.published;
   if (has('featured')) doc.featured = v.featured;
+  // What the original site said (only filled in when the row has it).
+  // Studio and quality can be edited (and cleared) in the editor; imports only fill them in.
+  if (has('studio') && (v.studio || !present)) doc.studio = v.studio || '';
+  if (has('quality') && (v.quality || !present)) doc.quality = v.quality || '';
+  if (has('sourceDate') && v.sourceDate) doc.sourceDate = v.sourceDate;
+  if (has('sourceViews') && v.sourceViews) doc.sourceViews = v.sourceViews;
+  if (has('sourceRating') && v.sourceRating) doc.sourceRating = v.sourceRating;
+  if (has('thumbnails') && v.thumbnails?.length) doc.thumbCandidates = v.thumbnails;
   return doc;
 }
 
@@ -108,9 +131,16 @@ export function toAdmin(m: any) {
     thumbHd: m.thumbHd ?? null,
     thumbSource: m.thumbSource || '',
     thumbOriginal: m.thumbOriginal || '',
+    thumbPicked: !!m.thumbPicked,
     thumbMatch: m.thumbMatch || '',
     thumbFrom: m.thumbFrom || '',
     featured: !!m.featured,
+    studio: m.studio || '',
+    quality: m.quality || '',
+    sourceDate: m.sourceDate || '',
+    sourceViews: m.sourceViews || 0,
+    sourceRating: m.sourceRating || 0,
+    thumbCandidates: m.thumbCandidates || [],
     createdAt: m.createdAt,
     updatedAt: m.updatedAt,
   };
@@ -126,6 +156,10 @@ export interface VideoQuery {
   /** Admin only: all | published | draft | pinned */
   status?: string;
   publicOnly?: boolean;
+  /** An actor's name or address key ("jane-doe"). */
+  actor?: string;
+  /** Admin only: videos missing something: category | picture | actors | description | tags */
+  needs?: string;
 }
 
 export async function videoFilter(o: VideoQuery): Promise<Filter> {
@@ -144,6 +178,16 @@ export async function videoFilter(o: VideoQuery): Promise<Filter> {
   }
 
   if (o.tag) f.tagKeys = { $in: [String(o.tag).toLowerCase().slice(0, 60)] };
+  if (o.actor) f.actorKeys = { $in: [actorSlug(String(o.actor).slice(0, 80))] };
+  const needs: Filter[] = [];
+  switch (o.needs) {
+    case 'category': f.categoryKey = ''; break;
+    case 'picture': needs.push({ thumbHd: false }, { thumbnailUrl: '' }, { thumbnailUrl: { $exists: false } }); break;
+    case 'actors': f.actorCount = 0; break;
+    case 'description': needs.push({ description: '' }, { description: { $exists: false } }); break;
+    case 'tags': needs.push({ tagKeys: { $exists: false } }, { 'tagKeys.0': { $exists: false } }); break;
+  }
+  if (needs.length) f.$and = [...(f.$and || []), { $or: needs }];
 
   const terms = foldText(String(o.q || '')).replace(/#/g, ' ').split(' ').filter(Boolean).slice(0, 6);
   if (terms.length) f.searchText = { $regex: '^' + terms.map((t) => `(?=.*(?:${variantsOf(t).map(escapeRegex).join('|')}))`).join('') };
@@ -155,6 +199,11 @@ export function videoSort(name?: string): Sort {
     case 'oldest': return { createdAt: 1 };
     case 'views': return { views: -1, createdAt: -1 };
     case 'title': return { titleKey: 1 };
+    case 'updated': return { updatedAt: -1, createdAt: -1 };
+    case 'likes': return { likes: -1, views: -1 };
+    // What the original site says: most watched there, and newest there.
+    case 'source-views': return { sourceViews: -1, views: -1 };
+    case 'source-newest': return { sourceDate: -1, createdAt: -1 };
     default: return { createdAt: -1 };
   }
 }
@@ -269,7 +318,7 @@ export async function recordClick(id: string, ip: string): Promise<void> {
 /** Older videos (from the previous site) get the new search/sort fields once. */
 export async function migrateVideos(): Promise<void> {
   const all: any[] = await db.list('media');
-  const stale = all.filter((m) => m.linkKey === undefined || m.searchText === undefined || m.titleKey === undefined || !m.createdAt || m.searchV !== 2);
+  const stale = all.filter((m) => m.linkKey === undefined || m.searchText === undefined || m.titleKey === undefined || !m.createdAt || m.searchV !== 3);
   if (stale.length) {
     const now = Date.now();
     stale.forEach((m, i) => {

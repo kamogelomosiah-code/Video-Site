@@ -24,6 +24,19 @@ export interface CleanVideo {
   published: boolean;
   featured: boolean;
   createdAt?: string;
+  // What the original site says about the video (shown to the admin, used for sorting and finding pictures).
+  /** Studio, channel or network that made it. */
+  studio?: string;
+  /** "4K", "1080p", "720p", "HD". */
+  quality?: string;
+  /** When the original site published it (ISO date). */
+  sourceDate?: string;
+  /** Views on the original site. */
+  sourceViews?: number;
+  /** Rating on the original site, 0–100. */
+  sourceRating?: number;
+  /** Other pictures of the video found on its page (for choosing a better thumbnail later). */
+  thumbnails?: string[];
 }
 
 export type NormalizeResult =
@@ -45,6 +58,12 @@ const KEYS = {
   published: ['published', 'active', 'enabled', 'visible', 'live'],
   featured: ['featured', 'trending', 'pinned'],
   createdAt: ['createdat', 'created_at', 'date', 'uploadedat', 'added'],
+  studio: ['studio', 'channel', 'network', 'brand', 'paysite', 'producer'],
+  quality: ['quality', 'resolution'],
+  sourceDate: ['sourcedate', 'uploaddate', 'upload_date', 'releasedate', 'release_date', 'publishedat', 'published_at'],
+  sourceViews: ['sourceviews', 'source_views'],
+  sourceRating: ['sourcerating', 'source_rating', 'rating'],
+  thumbnails: ['thumbnails', 'thumbs', 'images', 'pictures', 'thumbcandidates'],
 } as const;
 
 const TRUE = new Set(['true', 'yes', 'y', '1', 'on', 'published', 'live', 'public', 'visible']);
@@ -132,6 +151,22 @@ function parseTags(v: unknown): string[] {
   return out;
 }
 
+/** "1080p", "4k", "HD", "full hd" → a short label; anything else is dropped. */
+export function cleanQuality(v: unknown): string | undefined {
+  const s = str(v, 30).toLowerCase();
+  if (!s) return undefined;
+  if (/\b(4k|2160p?|uhd)\b/.test(s)) return '4K';
+  if (/\b(1440p?|2k)\b/.test(s)) return '1440p';
+  if (/\b(1080p?|full ?hd|fhd)\b/.test(s)) return '1080p';
+  if (/\b720p?\b/.test(s)) return '720p';
+  if (/\bhd\b/.test(s)) return 'HD';
+  if (/\b(480p?|360p?|240p?|sd)\b/.test(s)) return 'SD';
+  return undefined;
+}
+
+/** An actor's address key: "Zoë Doe" → "zoe-doe". */
+export const actorSlug = (name: string) => slugify(foldText(name));
+
 /** Turns one row of someone's data into a clean video, or says exactly what is wrong. */
 export function normalizeVideo(raw: unknown): NormalizeResult {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'This row is not an object' };
@@ -190,6 +225,16 @@ export function normalizeVideo(raw: unknown): NormalizeResult {
   has('published', KEYS.published, published !== undefined);
   has('featured', KEYS.featured);
   has('createdAt', KEYS.createdAt);
+  has('studio', KEYS.studio);
+  has('quality', KEYS.quality);
+  has('sourceDate', KEYS.sourceDate);
+  has('sourceViews', KEYS.sourceViews);
+  has('sourceRating', KEYS.sourceRating);
+  has('thumbnails', KEYS.thumbnails);
+  const srcDate = Date.parse(String(pick(KEYS.sourceDate) ?? ''));
+  const srcViews = Number(pick(KEYS.sourceViews));
+  const srcRating = Number(String(pick(KEYS.sourceRating) ?? '').replace('%', ''));
+  const thumbList = pick(KEYS.thumbnails);
 
   return {
     ok: true,
@@ -211,6 +256,12 @@ export function normalizeVideo(raw: unknown): NormalizeResult {
       published: published ?? true,
       featured: parseBool(pick(KEYS.featured)) ?? false,
       createdAt: !isNaN(createdTime) && createdTime > 0 ? new Date(createdTime).toISOString() : undefined,
+      studio: str(pick(KEYS.studio), 80) || undefined,
+      quality: cleanQuality(pick(KEYS.quality)),
+      sourceDate: !isNaN(srcDate) && srcDate > 0 && srcDate < Date.now() + 86400000 ? new Date(srcDate).toISOString() : undefined,
+      sourceViews: isFinite(srcViews) && srcViews > 0 ? Math.floor(srcViews) : undefined,
+      sourceRating: isFinite(srcRating) && srcRating > 0 && srcRating <= 100 ? Math.round(srcRating) : undefined,
+      thumbnails: Array.isArray(thumbList) ? [...new Set(thumbList.map(cleanThumb).filter(Boolean))].filter((u) => u !== thumbnailUrl).slice(0, 12) : undefined,
     },
   };
 }

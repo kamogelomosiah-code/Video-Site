@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, ExternalLink, Globe, Loader2, Plus, Search, Sparkles, Tag, User as UserIcon } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ExternalLink, Eye, Loader2, Plus, Search, Sparkles, Star, Tag } from 'lucide-react';
 import type { Category } from '../../shared/types';
 import { normalizeVideo } from '../../shared/video';
 import { api } from '../lib/api';
@@ -8,11 +8,17 @@ import { usePageTitle } from '../lib/settings';
 import { useFetch } from '../lib/utils';
 import { Thumb } from '../components/Media';
 import { Alert, Button, Input, Select, Textarea, Toggle, cx, useToast } from '../components/ui';
+import { formatViews } from '../lib/utils';
+import { ChipsInput, useNames } from './ChipsInput';
 
-interface Scraped { title: string; link: string; thumbnail?: string; description?: string; duration?: number | string; tags?: string[]; creator?: string; exists?: boolean; suggested?: Suggestion | null; candidates?: { slug: string; name: string; isNew?: boolean }[]; maybe?: boolean; people?: string[]; genres?: string[]; text?: string }
+interface Scraped { title: string; link: string; thumbnail?: string; description?: string; duration?: number | string; tags?: string[]; creator?: string; exists?: boolean; suggested?: Suggestion | null; candidates?: { slug: string; name: string; isNew?: boolean }[]; maybe?: boolean; people?: string[]; genres?: string[]; text?: string;
+  thumbnails?: string[]; uploadDate?: string; sourceViews?: number; sourceRating?: number; quality?: string; studio?: string }
 type Suggestion = { slug: string; name: string; confidence: number; reasons: string[]; isNew?: boolean; also?: string[] };
 type Result = { url: string; ok: true; source: string; videos: Scraped[]; via?: string[]; pages?: string[] } | { url: string; ok: false; error: string };
-type Row = Scraped & { key: string; selected: boolean; category: string; from: string };
+type Row = Scraped & { key: string; selected: boolean; category: string; from: string; order: number };
+
+/** How much a found video tells us (a picture, names, tags, description, numbers from its site). */
+const richness = (r: Scraped) => (r.thumbnail ? 2 : 0) + (r.people?.length ? 2 : 0) + Math.min(3, (r.tags?.length || 0) + (r.genres?.length || 0)) + (r.description ? 1 : 0) + (r.duration ? 1 : 0) + (r.sourceViews ? 1 : 0) + (r.uploadDate ? 1 : 0) + (r.studio ? 1 : 0) + (r.quality ? 1 : 0);
 
 const host = (u: string) => {
   try {
@@ -41,6 +47,8 @@ export default function AddFromUrl() {
   const [details, setDetails] = useState(true);
   const [onlyUnsorted, setOnlyUnsorted] = useState(false);
   const [filter, setFilter] = useState('');
+  const [order, setOrder] = useState<'found' | 'details' | 'views' | 'newest' | 'uncategorised'>('found');
+  const names = useNames();
   const [done, setDone] = useState<{ created: number; skipped: number; failed: number } | null>(null);
   const [via, setVia] = useState<string[]>([]);
   const [elapsed, setElapsed] = useState(0);
@@ -76,7 +84,7 @@ export default function AddFromUrl() {
       const found: Row[] = [];
       const bad: { url: string; error: string }[] = [];
       for (const r of results) {
-        if (r.ok) r.videos.forEach((v, i) => found.push({ ...v, key: `${r.url}#${i}`, selected: !v.exists && !v.maybe, category: v.suggested?.slug || '', from: r.url }));
+        if (r.ok) r.videos.forEach((v, i) => found.push({ ...v, key: `${r.url}#${i}`, selected: !v.exists && !v.maybe, category: v.suggested?.slug || '', from: r.url, order: found.length }));
         else bad.push({ url: r.url, error: r.error });
       }
       setRows(found);
@@ -92,7 +100,14 @@ export default function AddFromUrl() {
 
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const checked = rows.filter((r) => r.selected);
-  const shown = rows.filter((r) => (!onlyUnsorted || !r.category) && (!filter || `${r.title} ${r.creator || ''} ${r.link}`.toLowerCase().includes(filter.toLowerCase())));
+  const shown = rows
+    .filter((r) => (!onlyUnsorted || !r.category) && (!filter || `${r.title} ${r.creator || ''} ${r.studio || ''} ${(r.people || []).join(' ')} ${r.link}`.toLowerCase().includes(filter.toLowerCase())))
+    .sort((a, b) =>
+      order === 'details' ? richness(b) - richness(a) || a.order - b.order
+      : order === 'views' ? (b.sourceViews || 0) - (a.sourceViews || 0) || a.order - b.order
+      : order === 'newest' ? String(b.uploadDate || '').localeCompare(String(a.uploadDate || '')) || a.order - b.order
+      : order === 'uncategorised' ? Number(!!a.category) - Number(!!b.category) || a.order - b.order
+      : a.order - b.order);
   const selectShown = (on: boolean) => {
     const keys = new Set(shown.map((r) => r.key));
     setRows((rs) => rs.map((r) => (keys.has(r.key) ? { ...r, selected: on && !r.exists } : r)));
@@ -106,14 +121,17 @@ export default function AddFromUrl() {
     setSaving(true);
     setError('');
     try {
-      // People and the source site's own labels are kept as tags: they make search and later auto-categorising better.
+      // Performers go in as names (each gets a page); the source site's own labels are kept as tags for search and categories.
       // A new category is sent by its name (e.g. "MILF") so it is created with the right spelling.
-      const items = checked.filter((r) => !problems.get(r.key)).map(({ key, selected, from, exists, suggested, candidates, maybe, people, genres, text, ...v }) => ({
+      const items = checked.filter((r) => !problems.get(r.key)).map(({ key, selected, from, exists, suggested, candidates, maybe, people, genres, text, order: _o, uploadDate, ...v }) => ({
         ...v,
+        sourceDate: uploadDate,
+        // Every picture found for it is kept, so a better one can be chosen later in the picture editor.
+        thumbnails: (v.thumbnails || []).filter((u) => u !== v.thumbnail),
         category: newCats.has(v.category) ? newCats.get(v.category)! : v.category,
         actors: people || [],
         // The other categories it clearly fits go in as tags, so it is listed on those pages too.
-        tags: [...new Set([...(v.tags || []), ...(genres || []), ...(people || []), ...(suggested && suggested.slug === v.category ? (suggested.also || []).map((a) => a.toLowerCase()) : [])].map((t) => t.trim()).filter(Boolean))].slice(0, 40),
+        tags: [...new Set([...(v.tags || []), ...(genres || []), ...(suggested && suggested.slug === v.category ? (suggested.also || []).map((a) => a.toLowerCase()) : [])].map((t) => t.trim()).filter(Boolean))].slice(0, 40),
       }));
       const usesNew = items.some((it) => [...newCats.values()].includes(it.category));
       const r = await api.post<{ created: number; skipped: number; failedCount: number }>('/admin/videos/import', { items, mode: 'skip', createCategories: usesNew, batchStart: Date.now() });
@@ -208,6 +226,13 @@ export default function AddFromUrl() {
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                 <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter found videos…" className="pl-9" aria-label="Filter found videos" />
               </div>
+              <Select value={order} onChange={(e) => setOrder(e.target.value as typeof order)} className="md:w-52" aria-label="Order of found videos" data-testid="found-order">
+                <option value="found">As found</option>
+                <option value="details">Most details first</option>
+                <option value="views">Most viewed on its site</option>
+                <option value="newest">Newest on its site</option>
+                <option value="uncategorised">Needs a category first</option>
+              </Select>
               <Select value="" onChange={(e) => setRows((rs) => rs.map((r) => (r.selected ? { ...r, category: e.target.value === '__none' ? '' : e.target.value } : r)))} className="md:w-56" aria-label="Category for all selected">
                 <option value="">Set category for selected…</option>
                 <option value="__none">No category</option>
@@ -225,10 +250,22 @@ export default function AddFromUrl() {
             {shown.map((r) => (
               <li key={r.key} className={cx('grid grid-cols-[auto_1fr] gap-3 p-4 transition-colors sm:grid-cols-[auto_auto_1fr] sm:p-5', r.selected ? 'bg-brand-500/[.04]' : '')}>
                 <input type="checkbox" className="mt-2 h-4 w-4 accent-brand-500" disabled={r.exists} checked={r.selected} onChange={(e) => update(r.key, { selected: e.target.checked })} aria-label={`Include ${r.title}`} />
-                <a href={r.link} target="_blank" rel="noopener noreferrer" className="relative col-start-2 block sm:col-start-auto" title="Open the original">
-                  <Thumb src={r.thumbnail} alt="" className="aspect-video w-full rounded-xl sm:h-24 sm:w-40" />
-                  {r.duration ? <span className="on-media absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 text-[11px] font-medium">{fmt(r.duration)}</span> : null}
-                </a>
+                <div className="col-start-2 space-y-1.5 sm:col-start-auto sm:w-40">
+                  <a href={r.link} target="_blank" rel="noopener noreferrer" className="relative block" title="Open the original">
+                    <Thumb src={r.thumbnail} alt="" className="aspect-video w-full rounded-xl sm:h-24 sm:w-40" />
+                    {r.duration ? <span className="on-media absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 text-[11px] font-medium">{fmt(r.duration)}</span> : null}
+                    {r.quality && <span className="absolute left-1.5 top-1.5 rounded bg-emerald-500/90 px-1 text-[10px] font-bold leading-4 text-black">{r.quality}</span>}
+                  </a>
+                  {(r.thumbnails?.length || 0) > 0 && (
+                    <div className="flex gap-1 overflow-x-auto pb-0.5" data-testid="picture-strip" aria-label="Other pictures found">
+                      {[r.thumbnail, ...(r.thumbnails || [])].filter((u, i, a): u is string => !!u && a.indexOf(u) === i).slice(0, 6).map((u) => (
+                        <button key={u} type="button" onClick={() => update(r.key, { thumbnail: u })} title="Use this picture" className={cx('shrink-0 overflow-hidden rounded ring-1', u === r.thumbnail ? 'ring-2 ring-brand-500' : 'ring-white/10 hover:ring-brand-400')}>
+                          <img src={u} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-7 w-12 object-cover" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <div className="col-start-2 min-w-0 space-y-2 sm:col-start-auto">
                   <Input value={r.title} onChange={(e) => update(r.key, { title: e.target.value })} aria-label="Title" className="font-medium" />
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500">
@@ -236,13 +273,17 @@ export default function AddFromUrl() {
                     <span>· {(() => { try { return new URL(r.link).hostname.replace(/^(www|m|mobile)\./, ''); } catch { return ''; } })()}</span>
                     {r.exists && <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-zinc-300">Already on the site</span>}
                     {r.maybe && <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-zinc-400" title="Found in a grid of similar links; it may not be a video">Maybe not a video</span>}
+                    {r.studio && <span data-testid="found-studio">· {r.studio}</span>}
+                    {!!r.sourceViews && <span className="inline-flex items-center gap-0.5"><Eye className="h-3 w-3" />{formatViews(r.sourceViews)}</span>}
+                    {!!r.sourceRating && <span className="inline-flex items-center gap-0.5"><Star className="h-3 w-3" />{Math.round(r.sourceRating)}%</span>}
+                    {r.uploadDate && <span>· {String(r.uploadDate).slice(0, 10)}</span>}
                   </div>
-                  {(r.people?.length || r.genres?.length) ? (
+                  {(r.genres?.length || r.tags?.length) ? (
                     <div className="flex flex-wrap gap-1.5 text-[11px]" data-testid="found-meta">
-                      {r.genres?.slice(0, 3).map((g) => <span key={g} className="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-2 py-0.5 text-zinc-300"><Tag className="h-3 w-3" />{g}</span>)}
-                      {r.people?.slice(0, 4).map((x) => <span key={x} className="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-2 py-0.5 text-zinc-300"><UserIcon className="h-3 w-3" />{x}</span>)}
+                      {[...new Set([...(r.genres || []), ...(r.tags || [])])].slice(0, 8).map((g) => <span key={g} className="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-2 py-0.5 text-zinc-300"><Tag className="h-3 w-3" />{g}</span>)}
                     </div>
                   ) : null}
+                  <ChipsInput value={r.people || []} onChange={(people) => update(r.key, { people })} suggestions={names?.actors} label={`Performers in ${r.title}`} placeholder="Add performers (Enter after each)" testId="found-people" max={20} />
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                     <Select value={r.category} onChange={(e) => update(r.key, { category: e.target.value })} className="py-2 text-sm sm:w-52" aria-label="Category">
                       <option value="">No category</option>

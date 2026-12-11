@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Check, CheckSquare, ImageUp, ChevronDown, Eye, EyeOff, Download, ExternalLink, Globe, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Sparkles, Star, Trash2 } from 'lucide-react';
+import { Check, CheckSquare, ChevronLeft, ChevronRight, ImageUp, ChevronDown, Eye, EyeOff, Download, ExternalLink, Globe, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Sparkles, Star, Tags, Trash2, Wand2, X } from 'lucide-react';
 import type { Category } from '../../shared/types';
 import type { Focus } from '../../shared/image';
+import { actorPath } from '../../shared/seo';
 import { api, tokenStore } from '../lib/api';
 import { usePageTitle } from '../lib/settings';
 import { formatViews, useDebounced, useFetch } from '../lib/utils';
 import { Thumb } from '../components/Media';
 import { HdAllBar, HdBadge, ThumbFinder, type ThumbInfo } from './ThumbFinder';
+import { ChipsInput, refreshNames, useNames } from './ChipsInput';
+import { BulkLists, TidyUp } from './TidyUp';
 import { Alert, Badge, Button, Empty, Field, FocusPicker, ImageInput, Input, Modal, Select, Spinner, Textarea, Toggle, cx, useToast } from '../components/ui';
 
 type Row = {
   id: string; title: string; externalUrl: string; thumbnailUrl: string; thumbFocus?: Focus | null; description: string; category: string;
-  tags: string[]; actors: string[]; duration: string; creatorName: string; thumbW?: number; thumbH?: number; thumbHd?: boolean | null; thumbSource?: string; thumbOriginal?: string; thumbMatch?: string; thumbFrom?: string; views: number; published: boolean; featured: boolean; createdAt?: string;
+  tags: string[]; actors: string[]; duration: string; creatorName: string; thumbW?: number; thumbH?: number; thumbHd?: boolean | null; thumbSource?: string; thumbOriginal?: string; thumbMatch?: string; thumbFrom?: string; views: number; published: boolean; featured: boolean; createdAt?: string; updatedAt?: string;
+  studio?: string; quality?: string; sourceDate?: string; sourceViews?: number; sourceRating?: number; thumbPicked?: boolean; thumbCandidates?: string[];
 };
 type Page = { items: Row[]; total: number; page: number; pages: number };
 
@@ -27,9 +31,26 @@ const hostOf = (u: string) => {
   }
 };
 
-function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail }: { initial: Partial<Row>; categories: Category[]; onDone: () => void; onDelete?: () => void; onFindThumbnail?: (video: ThumbInfo, onSaved: (video: Row) => void) => void }) {
-  const { toast } = useToast();
-  const [v, setV] = useState<any>({ ...initial, tags: (initial.tags || []).join(', '), actors: (initial.actors || []).join(', ') });
+/** The original site's numbers, in one short line ("1.2M views · 92% · uploaded 3 Mar 2024"). */
+function sourceLine(v: { sourceViews?: number; sourceRating?: number; sourceDate?: string }) {
+  const bits: string[] = [];
+  if (v.sourceViews) bits.push(`${formatViews(v.sourceViews)} views`);
+  if (v.sourceRating) bits.push(`${Math.round(v.sourceRating)}% liked`);
+  if (v.sourceDate) { const d = new Date(v.sourceDate); if (!isNaN(+d)) bits.push(`uploaded ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`); }
+  return bits.join(' · ');
+}
+const QUALITIES = ['4K', '1440p', '1080p', '720p', 'HD', 'SD'];
+
+function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail, onPrev, onNext, position }: {
+  initial: Partial<Row>; categories: Category[]; onDone: (after?: 'next') => void; onDelete?: () => void;
+  onFindThumbnail?: (video: ThumbInfo, onSaved: (video: Row) => void) => void;
+  /** Move to the previous / next video in the list (without saving). */
+  onPrev?: () => void; onNext?: () => void; position?: string;
+}) {
+  const { toast, confirm } = useToast();
+  const names = useNames();
+  const [v, setV] = useState<any>({ ...initial, tags: [...(initial.tags || [])], actors: [...(initial.actors || [])] });
+  const start = useRef(JSON.stringify({ ...initial, tags: initial.tags || [], actors: initial.actors || [] }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k: string, val: any) => setV((x: any) => ({ ...x, [k]: val }));
@@ -39,7 +60,13 @@ function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail }: {
   const [replaceScraped, setReplaceScraped] = useState(false);
   const lastFetched = useRef('');   // the last link we read, so leaving the field twice doesn't read it twice
   // The form starts with just the essentials; the rest is one tap away (open when editing a video that has them).
-  const [more, setMore] = useState(() => !!(initial.description || initial.duration || initial.actors?.length));
+  const [more, setMore] = useState(() => !!(initial.description || initial.duration || initial.studio || initial.quality));
+  const dirty = () => JSON.stringify(v) !== start.current;
+  const move = async (go?: () => void) => {
+    if (!go) return;
+    if (dirty() && !(await confirm('Leave this video without saving your changes?', { confirmLabel: 'Leave' }))) return;
+    go();
+  };
 
   /** Reads the link's page and fills in any empty fields. */
   const fetchDetails = async (url: string = v.externalUrl) => {
@@ -58,10 +85,16 @@ function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail }: {
         thumbnailUrl: replaceScraped ? d.thumbnail || x.thumbnailUrl : x.thumbnailUrl || d.thumbnail || '',
         description: replaceScraped ? d.description || x.description : x.description || d.description || '',
         duration: replaceScraped ? dur || x.duration : x.duration || dur,
-        actors: replaceScraped ? (d.people || []).join(', ') || x.actors : x.actors || (d.people || []).join(', '),
-        tags: replaceScraped ? scrapedTags.join(', ') || x.tags : x.tags || scrapedTags.join(', '),
+        actors: replaceScraped && d.people?.length ? d.people : x.actors?.length ? x.actors : d.people || [],
+        tags: replaceScraped && scrapedTags.length ? scrapedTags : x.tags?.length ? x.tags : scrapedTags,
+        studio: replaceScraped ? d.studio || x.studio : x.studio || d.studio || '',
+        quality: replaceScraped ? d.quality || x.quality : x.quality || d.quality || '',
+        sourceDate: d.uploadDate || x.sourceDate,
+        sourceViews: d.sourceViews || x.sourceViews,
+        sourceRating: d.sourceRating || x.sourceRating,
+        thumbnails: [...new Set([...(d.thumbnails || []), ...(x.thumbCandidates || [])])],
       }));
-      if (d.description || dur || d.people?.length) setMore(true);
+      if (d.description || dur || d.studio || d.quality) setMore(true);
       toast('Details filled in from the page');
     } catch (x: any) {
       setError(`Couldn't fetch details: ${x.message}`);
@@ -77,17 +110,17 @@ function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail }: {
       const suggestion = await api.post<{ title: string; description: string; tags: string[]; actors: string[]; category: string }>('/admin/videos/ai-cleanup', {
         title: v.title,
         description: v.description,
-        tags: String(v.tags || '').split(',').map((tag: string) => tag.trim()).filter(Boolean),
+        tags: v.tags || [],
         creatorName: v.creatorName,
-        actors: String(v.actors || '').split(',').map((actor: string) => actor.trim()).filter(Boolean),
+        actors: v.actors || [],
         category: v.category,
       });
       setV((x: any) => ({
         ...x,
         title: suggestion.title,
         description: suggestion.description,
-        tags: suggestion.tags.join(', '),
-        actors: suggestion.actors.join(', '),
+        tags: suggestion.tags,
+        actors: suggestion.actors,
         category: suggestion.category,
       }));
       setMore(true);
@@ -98,20 +131,19 @@ function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail }: {
     }
   };
 
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
+  const save = async (e?: FormEvent, after?: 'next') => {
+    e?.preventDefault();
+    if (busy) return;
+    if (!v.title?.trim() || !v.externalUrl?.trim()) { setError('The link and the title are needed.'); return; }
     setBusy(true);
     setError('');
-    const body = {
-      ...v,
-      tags: String(v.tags || '').split(',').map((t: string) => t.trim()).filter(Boolean),
-      actors: String(v.actors || '').split(',').map((actor: string) => actor.trim()).filter(Boolean),
-    };
+    const body = { ...v, tags: v.tags || [], actors: v.actors || [] };
     try {
       if (isNew) await api.post('/admin/videos', body);
       else await api.put(`/admin/videos/${initial.id}`, body);
       toast(isNew ? 'Video added' : 'Video saved');
-      onDone();
+      refreshNames();
+      onDone(after);
     } catch (x: any) {
       setError(x.message);
     } finally {
@@ -120,7 +152,22 @@ function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail }: {
   };
 
   return (
-    <form onSubmit={save} className="space-y-4">
+    <form
+      onSubmit={save}
+      className="space-y-4"
+      onKeyDown={(e) => {
+        // Ctrl/⌘+S saves; Ctrl/⌘+Enter saves and opens the next video.
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+        else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); save(undefined, onNext ? 'next' : undefined); }
+      }}
+    >
+      {(onPrev || onNext || position) && (
+        <div className="-mt-1 flex items-center justify-between gap-2 text-xs text-zinc-500" data-testid="edit-nav">
+          <button type="button" onClick={() => move(onPrev)} disabled={!onPrev} className="flex items-center gap-1 rounded-full px-2 py-1 hover:bg-zinc-900 hover:text-white disabled:opacity-30" data-testid="edit-prev"><ChevronLeft className="h-4 w-4" /> Previous</button>
+          <span>{position}</span>
+          <button type="button" onClick={() => move(onNext)} disabled={!onNext} className="flex items-center gap-1 rounded-full px-2 py-1 hover:bg-zinc-900 hover:text-white disabled:opacity-30" data-testid="edit-next">Next <ChevronRight className="h-4 w-4" /></button>
+        </div>
+      )}
       <Field label="Link to the original video *" hint={isNew ? 'Paste the address and the details fill in by themselves.' : 'Visitors are sent here when they click the video.'}>
         <div className="flex gap-2">
           <Input
@@ -193,13 +240,19 @@ function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail }: {
             {categories.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
           </Select>
         </Field>
-        <Field label="Tags" hint="Separate with commas — shown on the video page">
-          <Input value={v.tags} onChange={(e) => set('tags', e.target.value)} placeholder="funny, live, football" />
-        </Field>
-        <Field label="Actors / performers" hint="Separate names with commas. Scraped names can be reviewed and edited here.">
-          <Input value={v.actors} onChange={(e) => set('actors', e.target.value)} placeholder="Name One, Name Two" />
+        <Field label="Quality">
+          <Select value={v.quality || ''} onChange={(e) => set('quality', e.target.value)}>
+            <option value="">Not known</option>
+            {QUALITIES.map((x) => <option key={x} value={x}>{x}</option>)}
+          </Select>
         </Field>
       </div>
+      <Field label="Performers" hint="Press Enter after each name. Names already on the site are suggested; each gets its own page.">
+        <ChipsInput value={v.actors || []} onChange={(x) => set('actors', x)} suggestions={names?.actors} label="Performers" placeholder="Type a name" testId="actors-input" />
+      </Field>
+      <Field label="Tags" hint="Press Enter after each tag. Shown on the video page and used for search.">
+        <ChipsInput value={v.tags || []} onChange={(x) => set('tags', x)} suggestions={names?.tags} label="Tags" placeholder="Type a tag" testId="tags-input" />
+      </Field>
       <div className="grid gap-2 sm:grid-cols-2">
         <Toggle label="Show on the site" hint="Off = hidden draft" checked={!!v.published} onChange={(x) => set('published', x)} />
         <Toggle label="Trending" hint="Pinned to Trending and the big pictures at the top" checked={!!v.featured} onChange={(x) => set('featured', x)} />
@@ -211,7 +264,7 @@ function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail }: {
         aria-expanded={more}
         className="flex w-full items-center justify-between rounded-lg border border-zinc-800 px-3.5 py-3 text-sm font-medium text-zinc-300 hover:bg-zinc-900"
       >
-        More details <span className="ml-1 mr-auto text-xs font-normal text-zinc-500">duration, description</span><ChevronDown className={cx('h-4 w-4 transition-transform', more && 'rotate-180')} />
+        More details <span className="ml-1 mr-auto text-xs font-normal text-zinc-500">duration, studio, description</span><ChevronDown className={cx('h-4 w-4 transition-transform', more && 'rotate-180')} />
       </button>
       {more && (
         <div className="space-y-4">
@@ -219,7 +272,12 @@ function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail }: {
             <Field label="Duration" hint="e.g. 12:30">
               <Input value={v.duration} onChange={(e) => set('duration', e.target.value)} />
             </Field>
+            <Field label="Studio / channel" hint="Who made it, if the page says">
+              <Input value={v.studio || ''} onChange={(e) => set('studio', e.target.value)} list="studio-names" maxLength={80} />
+              <datalist id="studio-names">{(names?.studios || []).slice(0, 200).map((x) => <option key={x.name} value={x.name} />)}</datalist>
+            </Field>
           </div>
+          {sourceLine(v) && <p className="text-xs text-zinc-500" data-testid="source-line">On the original site: {sourceLine(v)}</p>}
           <Field label="Description">
             <Textarea rows={3} value={v.description} onChange={(e) => set('description', e.target.value)} />
           </Field>
@@ -233,8 +291,9 @@ function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail }: {
           <Button variant="danger" onClick={onDelete} aria-label="Delete this video"><Trash2 className="h-4 w-4" /></Button>
         )}
         <div className="ml-auto flex gap-2">
-          <Button variant="secondary" onClick={onDone}>Cancel</Button>
-          <Button type="submit" loading={busy}>{isNew ? 'Add video' : 'Save'}</Button>
+          <Button variant="secondary" onClick={() => onDone()}>Cancel</Button>
+          {onNext && <Button variant="secondary" loading={busy} onClick={() => save(undefined, 'next')} title="Ctrl/⌘ + Enter" data-testid="save-next">Save &amp; next</Button>}
+          <Button type="submit" loading={busy} title="Ctrl/⌘ + S">{isNew ? 'Add video' : 'Save'}</Button>
         </div>
       </div>
     </form>
@@ -248,6 +307,8 @@ export default function VideosAdmin() {
   const status = params.get('status') || 'all';
   const category = params.get('category') || 'all';
   const sort = params.get('sort') || 'newest';
+  const actor = params.get('actor') || '';
+  const needs = params.get('needs') || '';
   const [box, setBox] = useState(params.get('q') || '');
   const q = useDebounced(box, 300).trim();
   const [page, setPage] = useState(1);
@@ -263,10 +324,12 @@ export default function VideosAdmin() {
   const [showFilters, setShowFilters] = useState(false);
   const [busyBulk, setBusyBulk] = useState(false);
   const [version, setVersion] = useState(0);
+  const [tidyOpen, setTidyOpen] = useState(false);
+  const [listsOpen, setListsOpen] = useState(false);
   const thumbSaved = useRef<((video: Row) => void) | null>(null);
   const { data: categories } = useFetch(() => api.get<Category[]>('/admin/categories'), []);
 
-  useEffect(() => setPage(1), [q, status, category, sort, limit]);
+  useEffect(() => setPage(1), [q, status, category, sort, limit, actor, needs]);
   useEffect(() => {
     if (params.get('new')) {
       setEditing({ ...EMPTY });
@@ -287,7 +350,7 @@ export default function VideosAdmin() {
   useEffect(() => {
     setSelected(new Set());
     setAllMatching(false);
-  }, [q, status, category, sort, page, limit]);
+  }, [q, status, category, sort, page, limit, actor, needs]);
 
   useEffect(() => {
     let alive = true;
@@ -295,6 +358,8 @@ export default function VideosAdmin() {
     setError('');
     const qs = new URLSearchParams({ page: String(page), limit: String(limit), sort, status, category });
     if (q) qs.set('q', q);
+    if (actor) qs.set('actor', actor);
+    if (needs) qs.set('needs', needs);
     api
       .get<Page>(`/admin/videos?${qs}`)
       .then((r) => alive && setData(r))
@@ -303,7 +368,7 @@ export default function VideosAdmin() {
     return () => {
       alive = false;
     };
-  }, [q, status, category, sort, page, limit, version]);
+  }, [q, status, category, sort, page, limit, version, actor, needs]);
 
   const reload = () => setVersion((n) => n + 1);
   const [finding, setFinding] = useState<ThumbInfo | null>(null);
@@ -349,7 +414,7 @@ export default function VideosAdmin() {
     }
     setBusyBulk(true);
     const body = allMatching
-      ? { action, filter: { q, status, category }, expectedCount: data?.total, ...extra }
+      ? { action, filter: { q, status, category, actor, needs }, expectedCount: data?.total, ...extra }
       : { action, ids: [...selected], ...extra };
     try {
       const r = await api.post<{ count: number }>('/admin/videos/bulk', body);
@@ -370,6 +435,18 @@ export default function VideosAdmin() {
       setData((d) => d && { ...d, items: d.items.map((x) => (x.id === row.id ? { ...x, published: action === 'publish' ? true : action === 'unpublish' ? false : x.published, featured: action === 'pin' ? true : action === 'unpin' ? false : x.featured } : x)) });
     } catch (x: any) {
       toast(x.message, 'error');
+    }
+  };
+
+  /** Change one video's category right from the list. */
+  const moveRow = async (row: Row, slug: string) => {
+    setData((d) => d && { ...d, items: d.items.map((x) => (x.id === row.id ? { ...x, category: slug } : x)) });
+    try {
+      await api.post('/admin/videos/bulk', { action: 'category', ids: [row.id], category: slug });
+      toast(slug ? `Moved to ${(categories || []).find((c) => c.slug === slug)?.name || slug}` : 'Category removed');
+    } catch (x: any) {
+      toast(x.message, 'error');
+      reload();
     }
   };
 
@@ -402,10 +479,18 @@ export default function VideosAdmin() {
     }
   };
 
-  const filtersActive = !!q || status !== 'all' || category !== 'all';
+  const filtersActive = !!q || status !== 'all' || category !== 'all' || !!actor || !!needs;
 
   const closeMenu = (e: React.MouseEvent<HTMLElement>) => e.currentTarget.closest('details')?.removeAttribute('open');
-  const moreFiltersActive = status !== 'all' || category !== 'all' || sort !== 'newest';
+  const moreFiltersActive = status !== 'all' || category !== 'all' || sort !== 'newest' || !!needs;
+  const clearFilters = () => {
+    const next = new URLSearchParams(params);
+    for (const k of ['status', 'category', 'sort', 'needs', 'actor']) next.delete(k);
+    setParams(next, { replace: true });
+  };
+  const editIndex = editing?.id && data ? data.items.findIndex((x) => x.id === editing.id) : -1;
+  const prevRow = editIndex > 0 ? data!.items[editIndex - 1] : undefined;
+  const nextRow = editIndex >= 0 && data && editIndex < data.items.length - 1 ? data.items[editIndex + 1] : undefined;
   const hasVideos = !!data && data.total > 0;
 
   return (
@@ -420,6 +505,8 @@ export default function VideosAdmin() {
           thumbSaved.current = null;
         }}
       />
+      <TidyUp open={tidyOpen} onClose={() => setTidyOpen(false)} onDone={reload} />
+      <BulkLists open={listsOpen} count={selectionCount} onClose={() => setListsOpen(false)} onApply={(field, add, remove) => bulk(field, { add, remove })} />
       <div className="flex items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Videos</h1>
@@ -436,6 +523,7 @@ export default function VideosAdmin() {
             </summary>
             <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl shadow-black/50 animate-fade-in">
               <Link to="/admin/videos/scrape" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-zinc-900 md:hidden"><Globe className="h-4 w-4 text-zinc-400" /> Add from URL</Link>
+              <button type="button" onClick={(e) => { closeMenu(e); setTidyOpen(true); }} data-testid="open-tidy" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-zinc-900"><Wand2 className="h-4 w-4 text-zinc-400" /><span>Tidy up<span className="block text-xs text-zinc-500">Categories, tags, names and duplicates</span></span></button>
               <button type="button" onClick={(e) => { closeMenu(e); autoSort(); }} disabled={sorting} data-testid="auto-categorise" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-zinc-900 disabled:opacity-50"><Sparkles className="h-4 w-4 text-zinc-400" /><span>Auto-categorise<span className="block text-xs text-zinc-500">Sort videos that have no category</span></span></button>
               <button type="button" onClick={(e) => { closeMenu(e); exportAll(); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-zinc-900"><Download className="h-4 w-4 text-zinc-400" /><span>Export all<span className="block text-xs text-zinc-500">Download every video as JSON</span></span></button>
             </div>
@@ -456,7 +544,7 @@ export default function VideosAdmin() {
       </div>
       <HdAllBar onDone={reload} />
 
-      <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:rounded-2xl md:border md:border-zinc-900 md:bg-zinc-950 md:p-2 lg:flex-nowrap">
+      <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:rounded-2xl md:border md:border-zinc-900 md:bg-zinc-950 md:p-2 2xl:flex-nowrap">
         <div className="flex flex-1 gap-2 md:min-w-[16rem]">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -473,25 +561,46 @@ export default function VideosAdmin() {
             {moreFiltersActive && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand-500" />}
           </button>
         </div>
-        <Select value={status} onChange={(e) => setFilter('status', e.target.value, 'all')} className="hidden md:block md:w-auto lg:w-44" aria-label="Status">
+        <Select value={status} onChange={(e) => setFilter('status', e.target.value, 'all')} className="hidden md:block md:w-auto lg:w-40" aria-label="Status">
           <option value="all">All statuses</option>
           <option value="published">Shown</option>
           <option value="draft">Hidden</option>
           <option value="pinned">Trending</option>
         </Select>
-        <Select value={category} onChange={(e) => setFilter('category', e.target.value, 'all')} className="hidden md:block md:w-auto lg:w-44" aria-label="Category">
+        <Select value={category} onChange={(e) => setFilter('category', e.target.value, 'all')} className="hidden md:block md:w-auto lg:w-40" aria-label="Category">
           <option value="all">All categories</option>
           <option value="__none">No category</option>
           {(categories || []).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
         </Select>
-        <Select value={sort} onChange={(e) => setFilter('sort', e.target.value, 'newest')} className="hidden md:block md:w-auto lg:w-44" aria-label="Sort">
+        <Select value={sort} onChange={(e) => setFilter('sort', e.target.value, 'newest')} className="hidden md:block md:w-auto lg:w-40" aria-label="Sort">
           <option value="newest">Newest first</option>
           <option value="oldest">Oldest first</option>
+          <option value="updated">Recently edited</option>
           <option value="views">Most viewed</option>
+          <option value="likes">Most liked</option>
+          <option value="source-views">Most viewed on its site</option>
+          <option value="source-newest">Newest on its site</option>
           <option value="title">Title A–Z</option>
         </Select>
-        {moreFiltersActive && <button type="button" onClick={() => { setFilter('status', 'all', 'all'); setFilter('category', 'all', 'all'); setFilter('sort', 'newest', 'newest'); }} className="hidden shrink-0 rounded-full px-3 py-2 text-sm text-zinc-400 hover:bg-white/[.05] hover:text-white md:block">Clear</button>}
+        <Select value={needs} onChange={(e) => setFilter('needs', e.target.value, '')} className="hidden md:block md:w-auto lg:w-44" aria-label="Needs work" data-testid="needs-filter">
+          <option value="">Everything</option>
+          <option value="category">Needs a category</option>
+          <option value="picture">Needs an HD picture</option>
+          <option value="actors">Needs names</option>
+          <option value="tags">Needs tags</option>
+          <option value="description">Needs a description</option>
+        </Select>
+        {(moreFiltersActive || actor) && <button type="button" onClick={clearFilters} className="hidden shrink-0 rounded-full px-3 py-2 text-sm text-zinc-400 hover:bg-white/[.05] hover:text-white md:block">Clear</button>}
       </div>
+      {actor && (
+        <div className="flex items-center gap-2 text-sm">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-500/50 bg-brand-500/10 py-1 pl-3 pr-1 text-brand-200" data-testid="actor-filter">
+            Performer: <b>{actor}</b>
+            <button type="button" onClick={() => setFilter('actor', '', '')} className="rounded-full p-1 hover:bg-white/10" aria-label="Show all performers"><X className="h-3.5 w-3.5" /></button>
+          </span>
+          <a href={actorPath(actor)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white">Their page <ExternalLink className="h-3 w-3" /></a>
+        </div>
+      )}
 
       {/* Phones: status, category and order live behind the filter button, so the list starts right under the search. */}
       {showFilters && (
@@ -507,10 +616,22 @@ export default function VideosAdmin() {
             <option value="__none">No category</option>
             {(categories || []).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
           </Select>
+          <Select value={needs} onChange={(e) => setFilter('needs', e.target.value, '')} aria-label="Needs work" className="col-span-2">
+            <option value="">Everything</option>
+            <option value="category">Needs a category</option>
+            <option value="picture">Needs an HD picture</option>
+            <option value="actors">Needs names</option>
+            <option value="tags">Needs tags</option>
+            <option value="description">Needs a description</option>
+          </Select>
           <Select value={sort} onChange={(e) => setFilter('sort', e.target.value, 'newest')} aria-label="Sort order">
             <option value="newest">Newest first</option>
             <option value="oldest">Oldest first</option>
+            <option value="updated">Recently edited</option>
             <option value="views">Most viewed</option>
+            <option value="likes">Most liked</option>
+            <option value="source-views">Most viewed on its site</option>
+            <option value="source-newest">Newest on its site</option>
             <option value="title">Title A–Z</option>
           </Select>
         </div>
@@ -523,6 +644,7 @@ export default function VideosAdmin() {
           <Button variant="danger" loading={busyBulk} onClick={() => bulk('delete')}><Trash2 className="h-4 w-4" /> Delete</Button>
           <Button variant="secondary" loading={busyBulk} onClick={() => bulk('publish')}>Show</Button>
           <Button variant="secondary" loading={busyBulk} onClick={() => bulk('unpublish')}>Hide</Button>
+          <Button variant="secondary" loading={busyBulk} onClick={() => setListsOpen(true)} data-testid="bulk-tags"><Tags className="h-4 w-4" /> Tags &amp; names</Button>
           <details className="relative md:hidden">
             <summary className="flex h-11 cursor-pointer list-none items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 text-sm [&::-webkit-details-marker]:hidden">More <ChevronDown className="h-4 w-4" /></summary>
             <div className="absolute bottom-full left-0 z-40 mb-2 w-56 rounded-xl border border-zinc-800 bg-zinc-950 p-1 shadow-2xl">
@@ -632,7 +754,7 @@ export default function VideosAdmin() {
                     <span className="mt-1 flex items-center gap-1.5 truncate text-xs text-zinc-500">
                       {!r.published && <span className="rounded bg-zinc-800 px-1.5 py-px font-medium text-zinc-300">Hidden</span>}
                       {r.featured && <span className="rounded bg-brand-500/15 px-1.5 py-px font-medium text-brand-300">Trending</span>}
-                      <span className="truncate">{formatViews(r.views)} {r.views === 1 ? 'view' : 'views'}</span>
+                      <span className="truncate">{formatViews(r.views)} {r.views === 1 ? 'view' : 'views'}{r.actors?.length ? ` · ${r.actors.slice(0, 2).join(', ')}` : ''}</span>
                     </span>
                   </span>
                 </button>
@@ -710,11 +832,33 @@ export default function VideosAdmin() {
                             <a href={r.externalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 hover:text-zinc-300">
                               {hostOf(r.externalUrl)} <ExternalLink className="h-3 w-3" />
                             </a>
+                            {r.quality && <span className="rounded bg-zinc-800 px-1 text-[10px] text-zinc-300">{r.quality}</span>}
+                            {r.duration && <span>· {r.duration}</span>}
                           </p>
+                          {!!r.actors?.length && (
+                            <p className="mt-0.5 flex flex-wrap gap-1" data-testid="row-actors">
+                              {r.actors.slice(0, 4).map((a) => (
+                                <button key={a} type="button" onClick={() => setFilter('actor', a, '')} className="rounded-full bg-zinc-900 px-2 py-px text-[11px] text-zinc-300 hover:bg-brand-500/20 hover:text-brand-200" title={`Show videos with ${a}`}>{a}</button>
+                              ))}
+                              {r.actors.length > 4 && <span className="text-[11px] text-zinc-500">+{r.actors.length - 4}</span>}
+                            </p>
+                          )}
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3">{r.category ? <span className="inline-block max-w-full truncate rounded-full bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300">{catName}</span> : <span className="text-xs text-zinc-600">No category</span>}</td>
+                    <td className="px-4 py-3">
+                      <select
+                        value={r.category || ''}
+                        onChange={(e) => moveRow(r, e.target.value)}
+                        aria-label={`Category of ${r.title}`}
+                        title={catName}
+                        data-testid="row-category"
+                        className={cx('w-full max-w-full cursor-pointer truncate rounded-full border-0 bg-zinc-900 px-2.5 py-1 text-xs outline-none hover:bg-zinc-800 focus:ring-1 focus:ring-brand-500', r.category ? 'text-zinc-300' : 'text-amber-300/80')}
+                      >
+                        <option value="">No category</option>
+                        {(categories || []).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+                      </select>
+                    </td>
                     <td className="px-4 py-3 text-right tabular-nums text-zinc-300">{formatViews(r.views)}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
@@ -770,8 +914,11 @@ export default function VideosAdmin() {
               setFinding(video);
             }}
             onDelete={editing.id ? () => { const row = editing as Row; setEditing(null); remove(row); } : undefined}
-            onDone={() => {
-              setEditing(null);
+            onPrev={prevRow ? () => setEditing(prevRow) : undefined}
+            onNext={nextRow ? () => setEditing(nextRow) : undefined}
+            position={editIndex >= 0 && data ? `${(data.page - 1) * limit + editIndex + 1} of ${data.total.toLocaleString()}` : undefined}
+            onDone={(after) => {
+              setEditing(after === 'next' && nextRow ? nextRow : null);
               reload();
             }}
           />

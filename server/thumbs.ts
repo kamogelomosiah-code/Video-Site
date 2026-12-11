@@ -89,6 +89,23 @@ async function pagePicture(link: string): Promise<string | undefined> {
 
 export interface ThumbResult { thumbnailUrl: string; w: number; h: number; hd: boolean; changed: boolean; source?: 'pornpics' | ''; noMatch?: boolean; kept?: boolean }
 
+/**
+ * The best of the extra pictures saved when a video was added (from its own page): the widest one that
+ * still fits a wide card. Used when its main picture is small. Doesn't save.
+ */
+export async function bestSaved(doc: any, than?: { w: number; h: number } | null): Promise<ThumbResult | null> {
+  let best: { url: string; w: number; h: number; score: number } | null = null;
+  for (const url of (Array.isArray(doc.thumbCandidates) ? doc.thumbCandidates : []).slice(0, 6)) {
+    if (url === doc.thumbnailUrl) continue;
+    const s = await measure(url);
+    if (!s) continue;
+    const score = s.w * (s.w / s.h >= 1.2 ? 1 : 0.6); // a wide picture fills the card better than a tall one
+    if (!best || score > best.score) best = { url, ...s, score };
+  }
+  if (!best || (than && best.w * best.h <= than.w * than.h * 1.1)) return null;
+  return { thumbnailUrl: best.url, w: best.w, h: best.h, hd: best.w >= HD_WIDTH || best.h >= 700, changed: true, source: '' };
+}
+
 /** Finds the largest working version of a video's thumbnail. Doesn't save. */
 export async function bestVersion(thumb: string, link?: string, opts: { page?: boolean } = {}): Promise<ThumbResult | null> {
   let best: { url: string; w: number; h: number } | null = null;
@@ -131,12 +148,20 @@ export async function makeHd(doc: any, opts: HdOptions = {}): Promise<ThumbResul
   const fromPp = doc.thumbSource === 'pornpics' && doc.thumbHd !== false;
   const want = !!opts.pornpics && (!fromPp || !!opts.redo);
   if (opts.pornpics && fromPp && !opts.redo) return { thumbnailUrl: doc.thumbnailUrl, w: doc.thumbW || 0, h: doc.thumbH || 0, hd: true, changed: false, source: 'pornpics', kept: true };
+  // A picture chosen by hand in the editor is kept by bulk runs (unless they redo everything).
+  if (opts.pornpics && doc.thumbPicked && doc.thumbHd !== false && !opts.redo) return { thumbnailUrl: doc.thumbnailUrl, w: doc.thumbW || 0, h: doc.thumbH || 0, hd: true, changed: false, source: doc.thumbSource || '', kept: true };
   const used = opts.used || new Set<string>();
   // Redoing: this video's own current picture and gallery don't count as "used by another video".
   if (fromPp) { used.delete(doc.thumbnailUrl); used.delete(`g:${doc.thumbFrom}`); }
   let found: Match | null = null;
   if (want && opts.replaceAll) found = await findOnPornpics(doc, used, { loose: true }).catch(() => null);
   let r: ThumbResult | null = found ? null : await bestVersion(doc.thumbnailUrl || '', doc.externalUrl || doc.videoUrl);
+  let fromSaved = false;
+  // A small picture: first try the other pictures found on the video's own page when it was added.
+  if (!found && !r?.hd && doc.thumbCandidates?.length && !doc.thumbPicked) {
+    const saved = await bestSaved(doc, r).catch(() => null);
+    if (saved) { r = saved; fromSaved = true; }
+  }
   if (!found && want && !opts.replaceAll && !r?.hd) found = await findOnPornpics(doc, used).catch(() => null);
   if (found) r = { thumbnailUrl: found.url, w: found.w, h: found.h, hd: true, changed: found.url !== doc.thumbnailUrl, source: 'pornpics' };
   else if (r) r.noMatch = want;
@@ -146,6 +171,7 @@ export async function makeHd(doc: any, opts: HdOptions = {}): Promise<ThumbResul
   const next = { ...latest, thumbChecked: new Date().toISOString() };
   if (r) Object.assign(next, { thumbnailUrl: r.thumbnailUrl, thumbW: r.w, thumbH: r.h, thumbHd: r.hd, ...(r.changed ? { thumbFocus: null } : {}) });
   else next.thumbHd = false;
+  if (found) next.thumbPicked = false;
   if (found) {
     // Keep the very first picture so it can be put back, and remember where the new one came from.
     Object.assign(next, { thumbOriginal: latest.thumbOriginal || latest.thumbnailUrl || '', thumbSource: 'pornpics', thumbFrom: found.page, thumbMatch: found.title, thumbScore: Math.round(found.score * 10) / 10 });
@@ -153,7 +179,7 @@ export async function makeHd(doc: any, opts: HdOptions = {}): Promise<ThumbResul
     next.thumbFocus = found.h > found.w * 1.05 ? { x: 50, y: 22, zoom: 1 } : null;
     used.add(found.url);
     if (found.page) used.add(`g:${found.page}`);
-  } else if (r?.changed) { next.thumbSource = ''; }
+  } else if (r?.changed) { next.thumbSource = ''; if (fromSaved && !latest.thumbOriginal && latest.thumbnailUrl) next.thumbOriginal = latest.thumbnailUrl; }
   await db.put('media', next);
   return r;
 }
@@ -223,6 +249,7 @@ function profileOf(v: any) {
   const host = foldText(String(v.creatorName || ''));
   const names = new Set<string>();
   for (const n of peopleOf({ title: v.title })) if (n !== host) names.add(n);
+  for (const a of v.actors || []) { const n = foldText(String(a)); if (n.length > 2) names.add(n); }
   // Tags of two or three words that look like a person's name ("Jane Doe")
   for (const t of v.tags || []) if (/^[A-Z][a-z'.]+(?:\s+[A-Z][a-z'.]+){1,2}$/.test(String(t).trim())) names.add(foldText(t));
   const weight = new Map<string, number>();
@@ -250,6 +277,12 @@ export function queriesFor(v: any): string[] {
   if (cat && tags.length) q.add(`${cat} ${tags[0]}`);
   if (!q.size) { const top = [...weight].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([w]) => w); if (top.length) q.add(top.join(' ')); }
   return [...q].filter((x) => x.length >= 2).slice(0, 4);
+}
+
+/** How well a picture's description matches a video (0 = nothing in common). */
+export function matchScore(v: any, desc: string): number {
+  const { weight, names } = profileOf(v);
+  return scoreFor(desc, weight, names);
 }
 
 /** How well a pornpics gallery matches the video: the weights of the video's words found in its description. */

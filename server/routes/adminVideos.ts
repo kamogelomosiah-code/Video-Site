@@ -1,11 +1,13 @@
 import { Router } from 'express';
-import { db, newId } from '../db';
+import { db, newId, openFile } from '../db';
 import { config } from '../config';
 import { logActivity } from '../auth';
 import { scrapeMany, scanUrl } from '../scrape';
 import { rankCategories, guessCategory, autoCategoriseAll, clearAutoCategoryModel, ensureCategory, withAlso } from '../autocat';
 import { notifySearchEngines } from '../seo';
-import { makeHd, upgradeAll, usedPictures, job as hdJob, searchPornpics, searchWordsFor, measure, HD_WIDTH } from '../thumbs';
+import { makeHd, upgradeAll, usedPictures, job as hdJob, searchPornpics, searchWordsFor, measure, sizeOf, HD_WIDTH } from '../thumbs';
+import { aiPick, thumbCandidates } from '../thumbpick';
+import { clearNamesCache, editLists, namesInUse, tidyVideos } from '../tidy';
 import { videoPath } from '../../shared/seo';
 import { linkKey, normalizeVideo, slugify } from '../../shared/video';
 import {
@@ -21,10 +23,10 @@ const chunks = <T,>(list: T[], size: number) =>
 // --- List (paged, searchable) ---
 
 adminVideos.get('/', async (req, res) => {
-  const { q, status, category, sort } = req.query as Record<string, string>;
+  const { q, status, category, sort, actor, needs } = req.query as Record<string, string>;
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = [10, 25, 50, 100].includes(Number(req.query.limit)) ? Number(req.query.limit) : 25;
-  const filter = await videoFilter({ q, status, category });
+  const filter = await videoFilter({ q, status, category, actor, needs });
   const [items, total] = await Promise.all([
     db.find('media', { filter, sort: videoSort(sort), skip: (page - 1) * limit, limit }),
     db.count('media', filter),
@@ -177,6 +179,24 @@ adminVideos.post('/auto-categorise', async (req, res) => {
   res.json(out);
 });
 
+/** The performers, tags and studios in use, most used first (for autocomplete in the editor). */
+adminVideos.get('/names', async (_req, res) => {
+  res.json(await namesInUse());
+});
+
+/** Body: { apply?: boolean, tags?: boolean, actors?: boolean }: clean tags, add known names found in titles, list duplicates. */
+adminVideos.post('/tidy', async (req, res) => {
+  const user = (req as any).user;
+  const apply = Boolean(req.body?.apply);
+  const out = await tidyVideos({ apply, tags: req.body?.tags !== false, actors: req.body?.actors !== false });
+  if (apply && (out.tags.videos || out.actors.videos)) {
+    clearTrendingCache();
+    clearNamesCache();
+    await logActivity('update', `Tidy up: cleaned tags on ${out.tags.videos} and added names to ${out.actors.videos} video(s)`, user.id);
+  }
+  res.json(out);
+});
+
 // --- Add / edit / delete one video ---
 
 // --- HD thumbnails ---
@@ -208,10 +228,29 @@ adminVideos.post('/:id/thumb/restore', async (req, res) => {
   if (!doc) return res.status(404).json({ error: 'That video no longer exists' });
   if (!doc.thumbOriginal) return res.status(400).json({ error: 'There is no earlier picture to put back' });
   const s = await measure(doc.thumbOriginal);
-  const next = { ...doc, thumbnailUrl: doc.thumbOriginal, thumbOriginal: '', thumbSource: '', thumbFrom: '', thumbMatch: '', thumbFocus: null, thumbW: s?.w || 0, thumbH: s?.h || 0, thumbHd: s ? s.w >= HD_WIDTH || s.h >= 700 : false, updatedAt: new Date().toISOString() };
+  const next = { ...doc, thumbnailUrl: doc.thumbOriginal, thumbOriginal: '', thumbSource: '', thumbFrom: '', thumbMatch: '', thumbFocus: null, thumbPicked: false, thumbW: s?.w || 0, thumbH: s?.h || 0, thumbHd: s ? s.w >= HD_WIDTH || s.h >= 700 : false, updatedAt: new Date().toISOString() };
   await db.put('media', next);
   clearTrendingCache();
   res.json(toAdmin(next));
+});
+/** Every picture worth considering for a video, ranked (its page, saved ones, pornpics.com). ?q= other words. */
+adminVideos.get('/:id/thumb/candidates', async (req, res) => {
+  const doc: any = await db.get('media', String(req.params.id));
+  if (!doc) return res.status(404).json({ error: 'That video no longer exists' });
+  const r = await thumbCandidates(doc, { q: String(req.query.q || '').trim() || undefined, page: req.query.page !== '0' });
+  res.json({ ...r, ai: !!config.openRouterApiKey });
+});
+/** Asks an AI model that can see pictures which one makes the best thumbnail. Body: { urls?: string[] } */
+adminVideos.post('/:id/thumb/ai-pick', async (req, res) => {
+  const doc: any = await db.get('media', String(req.params.id));
+  if (!doc) return res.status(404).json({ error: 'That video no longer exists' });
+  let list: Array<{ url: string; preview?: string }> = (Array.isArray(req.body?.candidates) ? req.body.candidates : [])
+    .filter((c: any) => c && typeof c.url === 'string' && /^https?:\/\//.test(c.url))
+    .map((c: any) => ({ url: String(c.url), preview: typeof c.preview === 'string' && /^https?:\/\//.test(c.preview) ? c.preview : undefined }))
+    .slice(0, 8);
+  if (list.length < 2) list = (await thumbCandidates(doc)).candidates.filter((c) => /^https?:/.test(c.url)).slice(0, 8);
+  try { res.json(await aiPick(doc, list)); }
+  catch (e: any) { res.status(e.status || 502).json({ error: e.message || 'AI could not choose' }); }
 });
 /** Pictures from pornpics.com to replace a video's thumbnail. ?q= changes the search words. */
 adminVideos.get('/:id/thumb/search', async (req, res) => {
@@ -226,15 +265,27 @@ adminVideos.put('/:id/thumb', async (req, res) => {
   const doc: any = await db.get('media', String(req.params.id));
   if (!doc) return res.status(404).json({ error: 'That video no longer exists' });
   const url = String(req.body?.url || '').trim();
-  if (!/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'Send the picture link' });
-  const s = await measure(url);
+  const uploaded = /^\/api\/files\/[\w.-]+$/.test(url);
+  if (!/^https?:\/\//i.test(url) && !uploaded) return res.status(400).json({ error: 'Send the picture link' });
+  const s = uploaded ? await uploadedSize(url) : await measure(url);
   if (!s) return res.status(400).json({ error: "That picture didn't load. Try another one." });
-  const fromPp = /pornpics/i.test(new URL(url).hostname);
-  const next = { ...doc, thumbnailUrl: url, thumbFocus: null, ...(fromPp ? { thumbSource: 'pornpics', thumbOriginal: doc.thumbOriginal || doc.thumbnailUrl || '', thumbFrom: String(req.body?.from || ''), thumbMatch: String(req.body?.title || '').slice(0, 200) } : { thumbSource: '' }), thumbW: s.w, thumbH: s.h, thumbHd: s.w >= HD_WIDTH || s.h >= 700, thumbChecked: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  const fromPp = !uploaded && /pornpics/i.test(new URL(url).hostname);
+  // Keep the first picture the video had so "Put back original" always works (cleared when that one is chosen again).
+  const original = doc.thumbOriginal || (doc.thumbnailUrl !== url ? doc.thumbnailUrl : '') || '';
+  const next = { ...doc, thumbnailUrl: url, thumbFocus: null, thumbPicked: true, thumbOriginal: original === url ? '' : original, ...(fromPp ? { thumbSource: 'pornpics', thumbFrom: String(req.body?.from || ''), thumbMatch: String(req.body?.title || '').slice(0, 200) } : { thumbSource: req.body?.from === 'upload' ? 'upload' : '', thumbFrom: '', thumbMatch: '' }), thumbW: s.w, thumbH: s.h, thumbHd: s.w >= HD_WIDTH || s.h >= 700, thumbChecked: new Date().toISOString(), updatedAt: new Date().toISOString() };
   await db.put('media', next);
   clearTrendingCache();
   res.json(toAdmin(next));
 });
+
+/** The size of an uploaded picture (/api/files/…). */
+async function uploadedSize(url: string): Promise<{ w: number; h: number } | null> {
+  const f = await openFile(url.slice('/api/files/'.length)).catch(() => null);
+  if (!f || !/image/.test(f.contentType)) return null;
+  const chunks: Buffer[] = [];
+  for await (const c of f.stream(0, Math.min(f.size, 262144) - 1) as any) chunks.push(Buffer.from(c));
+  return sizeOf(Buffer.concat(chunks));
+}
 
 adminVideos.post('/', async (req, res) => {
   const user = (req as any).user;
@@ -268,7 +319,7 @@ adminVideos.put('/:id', async (req, res) => {
   const doc = prepareVideo(applyClean(existing, n.video, map.get(n.video.category) || ''));
   doc.updatedAt = new Date().toISOString();
   const thumbChanged = (doc.thumbnailUrl || '') !== oldThumb;
-  if (thumbChanged) { delete doc.thumbW; delete doc.thumbH; delete doc.thumbHd; delete doc.thumbChecked; }
+  if (thumbChanged) { delete doc.thumbW; delete doc.thumbH; delete doc.thumbHd; delete doc.thumbChecked; doc.thumbPicked = true; doc.thumbSource = ''; if (!doc.thumbOriginal && oldThumb) doc.thumbOriginal = oldThumb; }
   await db.put('media', doc);
   clearTrendingCache();
   clearAutoCategoryModel();
@@ -417,7 +468,10 @@ adminVideos.post('/import', async (req, res) => {
 adminVideos.post('/bulk', async (req, res) => {
   const user = (req as any).user;
   const { action, ids, filter: f, expectedCount, category } = req.body || {};
-  if (!['publish', 'unpublish', 'pin', 'unpin', 'category', 'delete'].includes(action)) return res.status(400).json({ error: 'Unknown action' });
+  if (!['publish', 'unpublish', 'pin', 'unpin', 'category', 'delete', 'tags', 'actors'].includes(action)) return res.status(400).json({ error: 'Unknown action' });
+  const words = (x: unknown) => (Array.isArray(x) ? x : typeof x === 'string' ? x.split(',') : []).map((w) => String(w).trim()).filter(Boolean).slice(0, 50);
+  const add = words(req.body?.add), drop = words(req.body?.remove);
+  if ((action === 'tags' || action === 'actors') && !add.length && !drop.length) return res.status(400).json({ error: 'Say what to add or remove' });
 
   let filter: any;
   if (Array.isArray(ids)) {
@@ -425,7 +479,7 @@ adminVideos.post('/bulk', async (req, res) => {
     if (ids.length > 1000) return res.status(400).json({ error: 'Select at most 1000 videos, or use "select all matching"' });
     filter = { id: { $in: ids.map(String) } };
   } else if (f && typeof f === 'object') {
-    filter = await videoFilter({ q: f.q, status: f.status, category: f.category });
+    filter = await videoFilter({ q: f.q, status: f.status, category: f.category, actor: f.actor, needs: f.needs });
     // Safety: only act if the list still has the size the admin was looking at.
     const now = await db.count('media', filter);
     if (now !== Number(expectedCount)) {
@@ -446,6 +500,7 @@ adminVideos.post('/bulk', async (req, res) => {
   else if (action === 'unpublish') count = await db.updateMany('media', filter, { published: false });
   else if (action === 'pin') count = await db.updateMany('media', filter, { featured: true, updatedAt: new Date().toISOString() });
   else if (action === 'unpin') count = await db.updateMany('media', filter, { featured: false });
+  else if (action === 'tags' || action === 'actors') count = await editLists(filter, action, add, drop);
   else {
     const { map } = await resolveCategories([String(category || '')], { create: false });
     const slug = category ? map.get(String(category)) || slugify(String(category)) : '';

@@ -1,5 +1,5 @@
 // Small helpers shared by the server (pages search engines read) and the browser (links people click).
-import { slugify } from './video';
+import { actorSlug, slugify } from './video';
 
 /** The address of a video's page, with its title in it: /v/abc123/funny-cat-video */
 export function videoPath(v: { id: string; title?: string }): string {
@@ -8,6 +8,8 @@ export function videoPath(v: { id: string; title?: string }): string {
 }
 export const categoryPath = (slug: string) => `/c/${encodeURIComponent(slug)}`;
 export const tagPath = (tag: string) => `/tag/${encodeURIComponent(tag.toLowerCase())}`;
+/** A performer's page, e.g. /actor/jane-doe (accents and case ignored). */
+export const actorPath = (name: string) => `/actor/${actorSlug(name)}`;
 
 /** "12:30" or "1:02:03" -> "PT12M30S" (the format search engines expect for durations). */
 export function isoDuration(d?: string): string | undefined {

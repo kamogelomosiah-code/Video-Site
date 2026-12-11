@@ -8,6 +8,7 @@
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
 import { config } from './config';
+import { cleanQuality } from '../shared/video';
 
 export interface ScrapedVideo {
   title: string;
@@ -25,6 +26,17 @@ export interface ScrapedVideo {
   genres?: string[];
   /** Readable text about the video: captions/transcript if the page has them, otherwise its main text. */
   text?: string;
+  /** Every other picture of the video found on its page (for choosing the best thumbnail). */
+  thumbnails?: string[];
+  /** When the original site published it (ISO date). */
+  uploadDate?: string;
+  /** Views and rating (0–100) on the original site. */
+  sourceViews?: number;
+  sourceRating?: number;
+  /** "4K", "1080p", "720p", "HD". */
+  quality?: string;
+  /** Studio, channel or network. */
+  studio?: string;
 }
 
 export type ScrapeResult =
@@ -865,7 +877,7 @@ export function linkedLabelsOf(html: string, pageUrl: string): { tags: string[];
     const text = strip(m[2]).replace(/\s+/g, ' ').replace(/^#/, '').trim();
     if (text.length < 2 || text.length > 40 || /^(more|all|see all|view all|\+\d+|\d+)$/i.test(text)) continue;
     if (/\/(pornstars?|models?|stars?|actors?|actress(?:es)?|performers?|celebrit(?:y|ies)|cast|girls?)\/[^/]+/.test(path)) people.push(text);
-    else if (/\/(categories|category|cat|genres?|niches?|channels?)\/[^/]+/.test(path)) genres.push(text);
+    else if (/\/(categories|category|cat|genres?|niches?)\/[^/]+/.test(path)) genres.push(text);
     else if (/\/(tags?|keywords?|topics?|search\/tags?)\/[^/]+/.test(path) || /[?&](tag|keyword)=/.test(path)) tags.push(text);
   }
   const uniq = (a: string[], n: number) => [...new Set(a.map((x) => decode(x)))].slice(0, n);
@@ -883,6 +895,109 @@ function breadcrumbsOf(html: string): string[] {
     } catch { /* ignore */ }
   }
   return [...new Set(out.map((x) => decode(x)).filter((x) => x.length > 1 && x.length < 40 && !/^home$/i.test(x)))].slice(0, -1).slice(0, 4);
+}
+
+// --- Everything else a video page says about the video ---
+
+/** "1.2M" → 1200000, "12,345" → 12345. */
+function countOf(raw: string): number | undefined {
+  const m = /^([\d][\d,. ]*)\s*([kmb])?$/i.exec(String(raw).trim());
+  if (!m) return undefined;
+  let n = Number(m[1].replace(/[, ]/g, '').replace(/\.(?=\d{3}\b)/g, ''));
+  if (!isFinite(n)) return undefined;
+  const mult = { k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase() as 'k' | 'm' | 'b'] || 1;
+  n = Math.round(n * mult);
+  return n > 0 && n < 1e11 ? n : undefined;
+}
+/** A count from schema.org interaction statistics, for one kind of action (WatchAction, LikeAction). */
+function interactions(o: any, kind: string): number | undefined {
+  for (const s of ([] as any[]).concat(o?.interactionStatistic ?? [])) {
+    const t = asText(s?.interactionType?.['@type'] ?? s?.interactionType);
+    if (new RegExp(kind, 'i').test(t)) { const n = Number(s.userInteractionCount); if (n > 0) return Math.round(n); }
+  }
+  const legacy = /UserPlays:(\d+)/i.exec(String(o?.interactionCount || ''));
+  return kind === 'Watch' && legacy ? Number(legacy[1]) : undefined;
+}
+const dateOf = (v: unknown) => { const t = Date.parse(asText(v)); return isFinite(t) && t > 0 && t < Date.now() + 86400000 ? new Date(t).toISOString() : undefined; };
+/** Pictures that are not photos of the video: logos, icons, avatars, sprites, tracking pixels. */
+const NOT_A_PHOTO = /(?:logo|favicon|icon|avatar|sprite|placeholder|blank|pixel|spacer|loading|lazy|badge|flag|emoji)[^/]*$|\.svg(?:\?|$)|\.gif(?:\?|$)|\/vtt\/|storyboard/i;
+
+/**
+ * Reads everything else a video's page says about it: every picture of it (structured data, preview tags,
+ * the player's poster, image links), when it was published, views, likes and rating on that site, the
+ * quality (4K, 1080p…) and the studio or channel.
+ */
+export function pageDetails(html: string, pageUrl: string): Pick<ScrapedVideo, 'thumbnails' | 'uploadDate' | 'sourceViews' | 'sourceRating' | 'quality' | 'studio'> {
+  const out: ReturnType<typeof pageDetails> = {};
+  const { meta, first } = readMeta(html);
+  const pics: string[] = [];
+  const add = (u: unknown) => { const x = abs(decode(asText(u)), pageUrl); if (x && /^https?:/i.test(x) && !NOT_A_PHOTO.test(x)) pics.push(x); };
+  const objects = readJsonLd(html);
+  const o = objects[0];
+  if (o) {
+    for (const k of ['thumbnailUrl', 'thumbnail', 'image']) for (const x of ([] as unknown[]).concat(o[k] ?? [])) add(x);
+    out.uploadDate = dateOf(o.uploadDate || o.datePublished || o.dateCreated);
+    out.sourceViews = interactions(o, 'Watch');
+    const r = o.aggregateRating;
+    if (r) {
+      const v = Number(r.ratingValue), best = Number(r.bestRating) || (Number(r.ratingValue) > 5 ? 100 : 5);
+      if (v > 0 && best > 0) out.sourceRating = Math.max(1, Math.min(100, Math.round((v / best) * 100)));
+    }
+    if (!out.sourceRating) {
+      const likes = interactions(o, 'Like'), dislikes = interactions(o, 'Dislike');
+      if (likes && dislikes !== undefined && likes + dislikes > 10) out.sourceRating = Math.round((likes / (likes + dislikes)) * 100);
+    }
+    const h = Number(o.height?.value ?? o.height), q = asText(o.videoQuality);
+    out.quality = cleanQuality(q) || (h >= 2160 ? '4K' : h >= 1440 ? '1440p' : h >= 1080 ? '1080p' : h >= 720 ? '720p' : undefined);
+    const studio = asText(o.productionCompany?.name ?? o.productionCompany) || asText(o.sourceOrganization?.name);
+    if (studio) out.studio = decode(studio).slice(0, 80);
+  }
+  for (const k of ['og:image:secure_url', 'og:image', 'og:image:url', 'twitter:image', 'twitter:image:src', 'thumbnailurl', 'image']) for (const x of meta.get(k) || []) add(x);
+  for (const m of html.matchAll(/<link\b[^>]*>/gi)) { const a = attrs(m[0]); if (/\bimage_src\b/i.test(a.rel || '') && a.href) add(a.href); }
+  for (const m of html.matchAll(/<video\b[^>]*>/gi)) { const a = attrs(m[0]); add(a.poster || a['data-poster']); }
+  for (const m of html.matchAll(/\bdata-(?:poster|preview|thumb(?:nail)?|image)=["']([^"']+\.(?:jpe?g|png|webp)(?:\?[^"']*)?)["']/gi)) add(m[1]);
+  out.thumbnails = [...new Set(pics)].slice(0, 12);
+  out.uploadDate ||= dateOf(first('og:video:release_date', 'video:release_date', 'article:published_time', 'uploaddate', 'datepublished', 'date'));
+  if (!out.quality) {
+    const h = Number(first('og:video:height', 'video:height'));
+    out.quality = h >= 2160 ? '4K' : h >= 1080 ? '1080p' : h >= 720 ? '720p' : undefined;
+  }
+  // The page itself: "1.2M views", "92%" ratings, quality badges, studio/channel links.
+  const body = html.replace(/<(script|style|nav|header|footer|aside|noscript)\b[\s\S]*?<\/\1>/gi, ' ');
+  if (!out.sourceViews) {
+    const v = /([\d][\d,. ]{0,12}\s*[kmb]?)\s*(?:<[^>]+>\s*)*(?:views|plays|watched)\b/i.exec(body);
+    if (v) out.sourceViews = countOf(v[1]);
+  }
+  if (!out.sourceRating) {
+    const r = /class=["'][^"']*\b(?:rating|percent|votes?|likes?)[^"']*["'][^>]*>\s*(?:<[^>]+>\s*)*(\d{1,3})\s*%/i.exec(body);
+    if (r && Number(r[1]) > 0 && Number(r[1]) <= 100) out.sourceRating = Number(r[1]);
+  }
+  if (!out.quality) {
+    const q = /class=["'][^"']*\b(?:hd|quality|resolution|video-?hd|is-?hd)\b[^"']*["'][^>]*>\s*([^<]{1,12})</i.exec(body);
+    out.quality = cleanQuality(q?.[1]) || cleanQuality(/\b(4k|2160p|1080p|720p)\b/i.exec(first('og:title') || '')?.[1]);
+  }
+  if (!out.studio) {
+    let host = '';
+    try { host = new URL(pageUrl).hostname.replace(/^www\./, ''); } catch { /* ignore */ }
+    for (const m of body.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]{1,120}?)<\/a>/gi)) {
+      let path = '';
+      try { const u = new URL(decode(m[1]), pageUrl); if (host && u.hostname.replace(/^www\./, '') !== host) continue; path = u.pathname.toLowerCase(); } catch { continue; }
+      const text = strip(m[2]).trim();
+      if (/^\/(?:channels?|studios?|sites?|networks?|brands?|producers?|paysites?)\/[^/]+/.test(path) && text.length > 1 && text.length < 50) { out.studio = decode(text); break; }
+    }
+  }
+  for (const k of Object.keys(out) as (keyof typeof out)[]) if (out[k] === undefined || (Array.isArray(out[k]) && !(out[k] as unknown[]).length)) delete out[k];
+  return out;
+}
+
+/** Copies what a page said onto a found video, keeping anything already known. */
+function mergeDetails(v: ScrapedVideo, d: ReturnType<typeof pageDetails>) {
+  if (d.thumbnails?.length) v.thumbnails = [...new Set([...(v.thumbnails || []), ...d.thumbnails])].filter((u) => u !== v.thumbnail).slice(0, 12);
+  v.uploadDate ||= d.uploadDate;
+  v.sourceViews ||= d.sourceViews;
+  v.sourceRating ||= d.sourceRating;
+  v.quality ||= d.quality;
+  v.studio ||= d.studio;
 }
 
 /** Opens each video's own page (on the same site) for its description, tags, people, captions and best picture. */
@@ -920,6 +1035,7 @@ async function openEach(list: ScrapedVideo[], max: number, deadline: number) {
       const cast = castOf(page.html);
       if (cast.length) v.people = [...new Set([...(v.people || []), ...cast])].slice(0, 10);
       if (!v.creator && v.people?.length) v.creator = v.people[0];
+      mergeDetails(v, pageDetails(page.html, page.finalUrl));
       const said = await captionsOf(page.html, page.finalUrl);
       v.text = (said || mainText(page.html)).slice(0, 4000) || undefined;
     } catch { /* keep what the list showed */ }
@@ -1086,6 +1202,7 @@ export async function scrapeUrl(input: string): Promise<ScrapeResult> {
       v.tags = [...new Set([...(v.tags || []), ...linked.tags])].slice(0, 30);
       v.people = [...new Set([...(v.people || []), ...linked.people, ...castOf(page.html)])].slice(0, 10);
       v.genres = [...new Set([...(v.genres || []), ...breadcrumbsOf(page.html), ...linked.genres])].slice(0, 10);
+      mergeDetails(v, pageDetails(page.html, page.finalUrl));
     }
     await bestThumbs(videos, 10);
     return { url, ok: true, source, videos };
