@@ -13,7 +13,7 @@
  * Sign-in, admin and API calls always go to the real server (they need it awake and are never remembered).
  */
 
-const ORIGIN = 'https://REPLACE-WITH-YOUR-SERVICE.onrender.com'; // your Render address (see edge/README.md)
+const ORIGIN = 'https://video-site-phzz.onrender.com'; // your Render address (see edge/README.md)
 const WAIT_MS = 8000;                    // how long a visitor waits for the server before the saved copy is used
 const KEEP_SECONDS = 60 * 60 * 24 * 30;  // saved pages are kept for 30 days
 const FRESH_SECONDS = 60 * 5;            // a saved copy younger than this is served without asking the server
