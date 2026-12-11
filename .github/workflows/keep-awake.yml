@@ -1,0 +1,42 @@
+name: Keep the site awake
+
+# Free Render web services sleep after 15 minutes without traffic, and the first visit after that
+# takes about a minute. Crawlers such as Googlebot can time out on that wait, and a request for
+# robots.txt made while the service sleeps can be answered by Render itself. This job calls the
+# site's health check every 10 minutes so it stays awake.
+#
+# Scheduled workflows run only from the default branch (main) and GitHub can start them a few
+# minutes late. A paid Render instance type does not sleep and makes this job unnecessary.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keep-awake
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Call the health check
+        env:
+          # Set the repository variable SITE_URL to change the site; this is the default.
+          SITE_URL: ${{ vars.SITE_URL || 'https://afroflix.site' }}
+        run: |
+          for attempt in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "$SITE_URL/api/health" || echo 000)
+            echo "attempt $attempt: HTTP $code"
+            if [ "$code" = "200" ]; then
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::$SITE_URL did not answer the health check with HTTP 200 after 3 tries"
+          exit 1

@@ -213,7 +213,7 @@ export function AccountForms({ notice }: { notice?: string }) {
         </form>
       </Section>
 
-      {!isAdmin && <PasskeysSection />}
+      <PasskeysSection />
       {!isAdmin && <HintSection />}
 
       <Section title="Change password">

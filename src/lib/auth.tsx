@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, tokenStore } from './api';
-import { signInWithPasskey } from './passkey';
+import { signInWithPasskey, verifyPasskeyPin, type PasskeySignIn } from './passkey';
 import type { User } from '../../shared/types';
 
 interface AuthState {
@@ -8,8 +8,10 @@ interface AuthState {
   loading: boolean;
   isAdmin: boolean;
   login: (email: string, password: string, pin?: string) => Promise<User>;
-  /** Signs in with a passkey saved on this device. */
-  loginWithPasskey: () => Promise<User>;
+  /** Signs in with a passkey saved on this device. An admin with a PIN gets `requiresPin` and then calls completePasskeyPin. */
+  loginWithPasskey: () => Promise<PasskeySignIn>;
+  /** The admin's PIN after a passkey sign-in. */
+  completePasskeyPin: (challengeId: string, pin: string) => Promise<User>;
   logout: () => Promise<void>;
   setSession: (user: User, token: string) => void;
   setUser: (user: User) => void;
@@ -55,6 +57,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginWithPasskey = useCallback(async () => {
     const r = await signInWithPasskey();
+    if ('token' in r) setSession(r.user, r.token);
+    return r;
+  }, [setSession]);
+
+  const completePasskeyPin = useCallback(async (challengeId: string, pin: string) => {
+    const r = await verifyPasskeyPin(challengeId, pin);
     setSession(r.user, r.token);
     return r.user;
   }, [setSession]);
@@ -71,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, isAdmin: user?.role === 'ADMIN', login, loginWithPasskey, logout, setSession, setUser }}
+      value={{ user, loading, isAdmin: user?.role === 'ADMIN', login, loginWithPasskey, completePasskeyPin, logout, setSession, setUser }}
     >
       {children}
     </AuthContext.Provider>
