@@ -262,7 +262,7 @@ function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail, onP
         type="button"
         onClick={() => setMore((m) => !m)}
         aria-expanded={more}
-        className="flex w-full items-center justify-between rounded-lg border border-zinc-800 px-3.5 py-3 text-sm font-medium text-zinc-300 hover:bg-zinc-900"
+        className="flex w-full items-center justify-between rounded-lg bg-zinc-900/50 px-3.5 py-3 text-sm font-medium text-zinc-300 hover:bg-zinc-900"
       >
         More details <span className="ml-1 mr-auto text-xs font-normal text-zinc-500">duration, studio, description</span><ChevronDown className={cx('h-4 w-4 transition-transform', more && 'rotate-180')} />
       </button>
@@ -286,7 +286,7 @@ function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail, onP
 
       {error && <Alert>{error}</Alert>}
       {/* Stays in view while scrolling, so saving is always one tap away */}
-      <div className="sticky bottom-0 -mx-5 -mb-5 flex items-center gap-2 border-t border-zinc-800 bg-zinc-950 px-5 py-3">
+      <div className="sticky bottom-0 -mx-5 -mb-5 flex items-center gap-2 border-t border-white/[.06] bg-zinc-950 px-5 py-3">
         {onDelete && (
           <Button variant="danger" onClick={onDelete} aria-label="Delete this video"><Trash2 className="h-4 w-4" /></Button>
         )}
@@ -330,6 +330,17 @@ export default function VideosAdmin() {
   const { data: categories } = useFetch(() => api.get<Category[]>('/admin/categories'), []);
 
   useEffect(() => setPage(1), [q, status, category, sort, limit, actor, needs]);
+  // The "More actions" menu closes when you tap anywhere else or press Escape.
+  useEffect(() => {
+    const away = (e: Event) => {
+      const menu = document.querySelector<HTMLDetailsElement>('details[data-testid="more-actions"]');
+      if (menu?.open && !(e.target instanceof Node && menu.contains(e.target))) menu.open = false;
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') document.querySelector<HTMLDetailsElement>('details[data-testid="more-actions"]')?.removeAttribute('open'); };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
+  }, []);
   useEffect(() => {
     if (params.get('new')) {
       setEditing({ ...EMPTY });
@@ -507,21 +518,21 @@ export default function VideosAdmin() {
       />
       <TidyUp open={tidyOpen} onClose={() => setTidyOpen(false)} onDone={reload} />
       <BulkLists open={listsOpen} count={selectionCount} onClose={() => setListsOpen(false)} onApply={(field, add, remove) => bulk(field, { add, remove })} />
-      <div className="flex items-end justify-between gap-3">
-        <div>
+      <div className="relative flex items-end justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold">Videos</h1>
           <p className="text-sm text-zinc-400">{data ? `${data.total.toLocaleString()} video${data.total === 1 ? '' : 's'}${filtersActive ? ' match' : ''}` : ' '}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Link to="/admin/videos/scrape" className="ripple hidden min-h-10 items-center gap-2 rounded-full border border-zinc-700/70 bg-zinc-800 px-5 py-2.5 text-sm text-zinc-100 transition-colors hover:bg-zinc-700 md:inline-flex">
+          <Link to="/admin/videos/scrape" className="ripple hidden min-h-10 items-center gap-2 rounded-full bg-zinc-800 px-5 py-2.5 text-sm text-zinc-100 transition-colors hover:bg-zinc-700 md:inline-flex">
             <Globe className="h-4 w-4" /> Add from URL
           </Link>
           {/* Less common actions live in one menu, on every screen size */}
-          <details className="relative" data-testid="more-actions">
-            <summary className="ripple flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full border border-zinc-700/70 bg-zinc-800 text-zinc-200 hover:bg-zinc-700 md:h-10 md:w-auto md:gap-2 md:px-4 md:text-sm [&::-webkit-details-marker]:hidden" aria-label="More actions">
+          <details className="md:relative" data-testid="more-actions">
+            <summary className="ripple flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full bg-zinc-800 text-zinc-200 hover:bg-zinc-700 md:h-10 md:w-auto md:gap-2 md:px-4 md:text-sm [&::-webkit-details-marker]:hidden" aria-label="More actions">
               <MoreHorizontal className="h-5 w-5 md:h-4 md:w-4" /><span className="hidden md:inline">More</span><ChevronDown className="hidden h-4 w-4 md:block" />
             </summary>
-            <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl shadow-black/50">
+            <div className="absolute right-0 top-full z-30 mt-2 w-64 max-w-full rounded-2xl bg-zinc-950 p-1.5 shadow-2xl shadow-black/50">
               <Link to="/admin/videos/scrape" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm min-h-11 hover:bg-zinc-900 sm:min-h-10 md:hidden"><Globe className="h-4 w-4 text-zinc-400" /> Add from URL</Link>
               <button type="button" onClick={(e) => { closeMenu(e); setTidyOpen(true); }} data-testid="open-tidy" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900"><Wand2 className="h-4 w-4 text-zinc-400" /><span>Tidy up<span className="block text-xs text-zinc-500">Categories, tags, names and duplicates</span></span></button>
               <button type="button" onClick={(e) => { closeMenu(e); autoSort(); }} disabled={sorting} data-testid="auto-categorise" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900 disabled:opacity-50"><Sparkles className="h-4 w-4 text-zinc-400" /><span>Auto-categorise<span className="block text-xs text-zinc-500">Sort videos that have no category</span></span></button>
@@ -533,7 +544,7 @@ export default function VideosAdmin() {
             onClick={() => { setSelectMode((m) => !m); setSelected(new Set()); setAllMatching(false); }}
             aria-pressed={selectMode}
             data-testid="select-mode"
-            className={cx('flex h-11 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium md:hidden', selectMode ? 'border-brand-500 bg-brand-500 text-[var(--on-accent)]' : 'border-zinc-700 bg-zinc-800 text-zinc-200')}
+            className={cx('flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium md:hidden', selectMode ? 'bg-brand-500 text-[var(--on-accent)]' : 'bg-zinc-800 text-zinc-200')}
           >
             {selectMode ? 'Done' : <><CheckSquare className="h-4 w-4" /> Select</>}
           </button>}
@@ -544,7 +555,7 @@ export default function VideosAdmin() {
       </div>
       <HdAllBar onDone={reload} />
 
-      <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:rounded-2xl md:border md:border-zinc-900 md:bg-zinc-950 md:p-2 2xl:flex-nowrap">
+      <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:rounded-2xl md:bg-zinc-900/50 md:p-2 2xl:flex-nowrap">
         <div className="flex flex-1 gap-2 md:min-w-[16rem]">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -555,7 +566,7 @@ export default function VideosAdmin() {
             onClick={() => setShowFilters((x) => !x)}
             aria-expanded={showFilters}
             aria-label="More filters"
-            className={cx('relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border md:hidden', showFilters ? 'border-brand-500 text-brand-400' : 'border-zinc-700 bg-zinc-800')}
+            className={cx('relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg md:hidden', showFilters ? 'bg-brand-500/15 text-brand-400' : 'bg-zinc-800')}
           >
             <SlidersHorizontal className="h-5 w-5" />
             {moreFiltersActive && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand-500" />}
@@ -638,7 +649,7 @@ export default function VideosAdmin() {
       )}
 
       {selectionCount > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 mb-0 flex flex-wrap items-center gap-2 border-t border-brand-500/40 bg-zinc-950 p-3 shadow-2xl md:sticky md:inset-x-auto md:bottom-auto md:top-14 md:mb-4 md:rounded-xl md:border md:shadow-lg lg:top-2 [&>*]:whitespace-nowrap" data-testid="bulk-bar">
+        <div className="fixed inset-x-0 bottom-0 z-30 mb-0 flex flex-wrap items-center gap-2 border-t border-brand-500/40 bg-zinc-950 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl md:pb-3 md:sticky md:inset-x-auto md:bottom-auto md:top-14 md:mb-4 md:rounded-xl md:border md:shadow-lg lg:top-2 [&>*]:whitespace-nowrap" data-testid="bulk-bar">
           <span className="text-sm font-medium">{selectionCount.toLocaleString()} selected</span>
           {/* Delete sits next to the count so it is always visible on a phone (the bar wraps, it never scrolls off-screen). */}
           <Button variant="danger" loading={busyBulk} onClick={() => bulk('delete')}><Trash2 className="h-4 w-4" /> Delete</Button>
@@ -646,8 +657,8 @@ export default function VideosAdmin() {
           <Button variant="secondary" loading={busyBulk} onClick={() => bulk('unpublish')}>Hide</Button>
           <Button variant="secondary" loading={busyBulk} onClick={() => setListsOpen(true)} data-testid="bulk-tags"><Tags className="h-4 w-4" /> Tags &amp; names</Button>
           <details className="relative md:hidden">
-            <summary className="flex h-11 cursor-pointer list-none items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 text-sm [&::-webkit-details-marker]:hidden">More <ChevronDown className="h-4 w-4" /></summary>
-            <div className="absolute bottom-full left-0 z-40 mb-2 w-56 rounded-xl border border-zinc-800 bg-zinc-950 p-1 shadow-2xl">
+            <summary className="flex h-11 cursor-pointer list-none items-center gap-1 rounded-lg bg-zinc-800 px-3 text-sm [&::-webkit-details-marker]:hidden">More <ChevronDown className="h-4 w-4" /></summary>
+            <div className="absolute bottom-full left-0 z-40 mb-2 w-56 rounded-xl bg-zinc-950 p-1 shadow-2xl">
               <button type="button" className="w-full rounded-lg px-3 py-3 text-left text-sm hover:bg-zinc-900" onClick={(e) => { closeMenu(e); bulk('pin'); }}>Add to Trending</button>
               <button type="button" className="w-full rounded-lg px-3 py-3 text-left text-sm hover:bg-zinc-900" onClick={(e) => { closeMenu(e); bulk('unpin'); }}>Remove from Trending</button>
               {(categories || []).map((c) => (
@@ -729,7 +740,7 @@ export default function VideosAdmin() {
             return (
               <li
                 key={r.id}
-                className={cx('flex items-center overflow-hidden rounded-2xl border', on ? 'border-brand-500/60 bg-brand-500/10' : 'border-zinc-900 bg-zinc-950')}
+                className={cx('flex items-center overflow-hidden rounded-2xl', on ? 'bg-brand-500/10' : 'bg-zinc-900/50')}
                 data-testid="admin-card"
               >
                 {/* One compact row: tap to edit (or select); the two icons change it in place */}
@@ -794,10 +805,10 @@ export default function VideosAdmin() {
             );
           })}
         </ul>
-        <div className={cx('hidden overflow-x-auto rounded-2xl border border-zinc-900 bg-zinc-950 md:block', loading && 'opacity-60')}>
+        <div className={cx('hidden overflow-x-auto rounded-2xl bg-zinc-900/50 md:block', loading && 'opacity-60')}>
           <table className="w-full min-w-[760px] table-fixed text-left text-sm">
             <colgroup><col className="w-12" /><col /><col className="w-40" /><col className="w-24" /><col className="w-44" /><col className="w-36" /></colgroup>
-            <thead className="border-b border-zinc-900 bg-zinc-900/50 text-xs uppercase tracking-wide text-zinc-500">
+            <thead className="border-b border-white/[.06] bg-zinc-900/50 text-xs uppercase tracking-wide text-zinc-500">
               <tr>
                 <th className="w-10 px-4 py-3">
                   <input type="checkbox" aria-label="Select all on this page" className="h-6 w-6 accent-brand-500 sm:h-4 sm:w-4" checked={allOnPage} onChange={(e) => {
@@ -812,7 +823,7 @@ export default function VideosAdmin() {
                 <th className="px-4 py-3 text-right font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-900">
+            <tbody className="divide-y divide-white/[.06]">
               {data.items.map((r) => {
                 const catName = (categories || []).find((c) => c.slug === r.category)?.name || r.category || '—';
                 return (

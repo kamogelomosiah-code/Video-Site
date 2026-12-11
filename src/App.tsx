@@ -4,6 +4,7 @@ import { useAuth } from './lib/auth';
 import { useSettings } from './lib/settings';
 import Layout from './components/Layout';
 import { Spinner } from './components/ui';
+import FingerprintOffer from './components/FingerprintOffer';
 import Home from './pages/Home';
 import { MaintenancePage, NotFoundPage } from './pages/Misc';
 
@@ -61,6 +62,8 @@ export default function App() {
   }
 
   return (
+    <>
+    <FingerprintOffer />
     <Routes>
       <Route
         path="/admin/*"
@@ -92,5 +95,6 @@ export default function App() {
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
+    </>
   );
 }

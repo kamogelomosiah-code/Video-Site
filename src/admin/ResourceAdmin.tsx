@@ -50,7 +50,7 @@ function ProductsEditor({ value, onChange }: { value: any[]; onChange: (v: any[]
   return (
     <div className="space-y-3">
       {value.map((p, i) => (
-        <div key={p.id || i} className="space-y-2 rounded-lg border border-zinc-800 p-3">
+        <div key={p.id || i} className="space-y-2 rounded-lg bg-zinc-900/50 p-3">
           <div className="flex gap-2">
             <Input placeholder="Name" value={p.name || ''} onChange={(e) => update(i, { name: e.target.value })} aria-label="Product name" />
             <Input placeholder="Price" type="number" min={0} value={p.price ?? ''} onChange={(e) => update(i, { price: e.target.value })} className="w-28" aria-label="Product price" />
@@ -266,8 +266,8 @@ export default function ResourceAdmin<T extends { id: string }>(p: Props<T>) {
           {!data?.length && <Button className="mt-4" onClick={openCreate}><Plus className="h-4 w-4" /> Add the first {p.noun}</Button>}
         </Empty>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-zinc-900">
-          <table className="w-full min-w-[640px] text-left text-sm">
+        <div className="overflow-x-auto rounded-xl bg-zinc-900/50">
+          <table className="table-cards w-full text-left text-sm md:min-w-[640px]">
             <thead className="bg-zinc-900/70 text-xs uppercase tracking-wide text-zinc-500">
               <tr>
                 {p.bulkBar && (
@@ -285,16 +285,16 @@ export default function ResourceAdmin<T extends { id: string }>(p: Props<T>) {
                 <th className="px-4 py-3 text-right font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-900">
+            <tbody className="divide-y divide-white/[.06]">
               {rows.map((row) => (
                 <tr key={row.id} className={selected.has(row.id) ? 'bg-brand-500/5' : 'hover:bg-zinc-900/40'} data-testid="admin-row">
                   {p.bulkBar && (
-                    <td className="px-4 py-3">
+                    <td className="cell-select px-4 py-3">
                       <input type="checkbox" aria-label="Select row" className="h-6 w-6 accent-brand-500 sm:h-4 sm:w-4" checked={selected.has(row.id)} onChange={() => toggleRow(row.id)} />
                     </td>
                   )}
-                  {p.columns.map((c) => <td key={c.label} className={`px-4 py-3 align-middle ${c.className || ''}`}>{c.render(row)}</td>)}
-                  <td className="px-4 py-3">
+                  {p.columns.map((c, i) => <td key={c.label} data-label={i ? c.label : undefined} className={`px-4 py-3 align-middle ${i ? '' : 'cell-title'} ${c.className || ''}`}>{c.render(row)}</td>)}
+                  <td className="cell-actions px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
                       {p.rowActions?.(row, reload)}
                       <Button variant="ghost" className="px-2.5" onClick={() => openEdit(row)} aria-label={`Edit ${p.noun}`}><Pencil className="h-4 w-4" /></Button>
@@ -313,7 +313,7 @@ export default function ResourceAdmin<T extends { id: string }>(p: Props<T>) {
         <form onSubmit={save} className="space-y-5">
           <FormFields fields={fields} draft={draft} set={(k, v) => setDraft((d) => ({ ...d, [k]: v }))} />
           {formError && <Alert>{formError}</Alert>}
-          <div className="flex justify-end gap-2 border-t border-zinc-900 pt-4">
+          <div className="flex justify-end gap-2 border-t border-white/[.06] pt-4">
             <Button variant="secondary" onClick={close}>Cancel</Button>
             <Button type="submit" loading={saving}>{editing ? 'Save changes' : `Add ${p.noun}`}</Button>
           </div>

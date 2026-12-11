@@ -41,7 +41,7 @@ export function SeoPanel() {
         <Button type="button" variant="ghost" onClick={load} loading={busy}><RefreshCw className="h-4 w-4" /> Check again</Button>
       </div>
 
-      <ul className="divide-y divide-zinc-900 overflow-hidden rounded-xl border border-zinc-900" data-testid="seo-checks">
+      <ul className="divide-y divide-white/[.06] overflow-hidden rounded-xl bg-zinc-900/50" data-testid="seo-checks">
         {r.checks.map((c) => (
           <li key={c.id} className="flex gap-3 px-3 py-2.5 text-sm" data-check={c.id} data-ok={String(c.ok)}>
             {c.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" /> : c.ok === false ? <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" /> : <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />}

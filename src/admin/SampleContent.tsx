@@ -36,7 +36,7 @@ export default function SampleContent({ compact, onChange }: { compact?: boolean
     );
   }
   return (
-    <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4" data-testid="sample-content">
+    <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-zinc-900/50 p-4" data-testid="sample-content">
       <div className="min-w-0">
         <p className="font-semibold">Sample content</p>
         <p className="text-sm text-zinc-400">

@@ -40,7 +40,7 @@ function CategorySuggestions({ data, onChanged }: { data: Suggestions | null; on
     }
   };
   return (
-    <section className="mb-6 rounded-2xl border border-zinc-900 bg-zinc-950 p-4 sm:p-6" data-testid="category-suggestions">
+    <section className="mb-6 rounded-2xl bg-zinc-900/50 p-4 sm:p-6" data-testid="category-suggestions">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="flex items-center gap-2 font-semibold"><Sparkles className="h-4 w-4 text-brand-400" /> From your videos’ details</h2>
@@ -57,7 +57,7 @@ function CategorySuggestions({ data, onChanged }: { data: Suggestions | null; on
         <div className="mt-4 flex flex-wrap gap-2">
           {data.suggestions.map((sg) => (
             <button key={sg.name} type="button" disabled={!!busy} onClick={() => create(sg.name)} title={`e.g. ${sg.examples.join(' · ')}`}
-              className="ripple inline-flex min-h-11 items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-3.5 text-sm hover:border-brand-500/60 sm:min-h-9 hover:bg-brand-500/10 disabled:opacity-50">
+              className="ripple inline-flex min-h-11 items-center gap-1.5 rounded-full bg-zinc-900/60 px-3.5 text-sm hover:border-brand-500/60 sm:min-h-9 hover:bg-brand-500/10 disabled:opacity-50">
               {busy === sg.name ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5 text-brand-400" />}
               {sg.name} <span className="text-xs text-zinc-500">{sg.count}</span>
             </button>
@@ -131,7 +131,7 @@ function AdHeadCodePanel() {
     } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
   return (
-    <section className="rounded-2xl border border-zinc-900 p-4 sm:p-6" data-testid="ad-head-code">
+    <section className="rounded-2xl bg-zinc-900/50 p-4 sm:p-6" data-testid="ad-head-code">
       <h2 className="flex items-center gap-2 font-semibold"><Plug className="h-4 w-4 text-brand-400" /> Any other script for every page</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-500">
         Paste the script(s) your ad network gives you (pop-unders, push, in-page, verification tags — anything meant for the page’s head). They are added to every public page while “Show ads” is on in Site settings.
@@ -176,7 +176,7 @@ function AdNetworkPanel() {
   };
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   return (
-    <section className="rounded-2xl border border-zinc-900 p-4 sm:p-6" data-testid="ad-network">
+    <section className="rounded-2xl bg-zinc-900/50 p-4 sm:p-6" data-testid="ad-network">
       <h2 className="flex items-center gap-2 font-semibold"><Plug className="h-4 w-4 text-brand-400" /> Code on every page</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-500">
         Codes that run on every page: pop-under, push and in-page ads. “Add an ad” → “Every page” adds to this box; edit or remove them here.
@@ -192,7 +192,7 @@ function AdNetworkPanel() {
         {zones.length > 0 && (
           <Toggle label="Fill empty ad spaces with the network’s ad spot" hint="A space with no ad of yours running shows this code’s ad spot instead of “Advertise here”." checked={sw.adNetworkFill} onChange={(v) => setSw({ ...sw, adNetworkFill: v })} />
         )}
-        <details className="rounded-xl border border-zinc-900 p-3">
+        <details className="rounded-xl bg-zinc-900/50 p-3">
           <summary className="min-h-10 cursor-pointer py-2 text-sm font-medium text-zinc-300">Web-push service worker (only if your network gave you a .js file)</summary>
           <div className="mt-3 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -209,14 +209,14 @@ function AdNetworkPanel() {
             <Toggle label="Serve the service worker (web-push)" checked={sw.adServiceWorkerOn} onChange={(v) => setSw({ ...sw, adServiceWorkerOn: v })} />
           </div>
         </details>
-        <details className="rounded-xl border border-zinc-900 p-3">
+        <details className="rounded-xl bg-zinc-900/50 p-3">
           <summary className="min-h-10 cursor-pointer py-2 text-sm font-medium text-zinc-300">Banner Format IDs (older network setup)</summary>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2 rounded-xl border border-zinc-900 p-3">
+            <div className="space-y-2 rounded-xl bg-zinc-900/50 p-3">
               <Toggle label="Banner 300×250 space" hint="Video pages (after “Up next”) and the home page." checked={sw.adBanner250On} onChange={(v) => setSw({ ...sw, adBanner250On: v })} />
               <Field label="Format ID"><Input value={sw.adBanner250Id} onChange={(e) => setSw({ ...sw, adBanner250Id: e.target.value })} inputMode="numeric" placeholder="2033006" /></Field>
             </div>
-            <div className="space-y-2 rounded-xl border border-zinc-900 p-3">
+            <div className="space-y-2 rounded-xl bg-zinc-900/50 p-3">
               <Toggle label="Banner 300×100 space" hint="Video pages, under the tags." checked={sw.adBanner100On} onChange={(v) => setSw({ ...sw, adBanner100On: v })} />
               <Field label="Format ID"><Input value={sw.adBanner100Id} onChange={(e) => setSw({ ...sw, adBanner100Id: e.target.value })} inputMode="numeric" placeholder="2033007" /></Field>
             </div>
@@ -258,7 +258,7 @@ function FeedTester({ onAdded }: { onAdded: () => void }) {
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   return (
-    <section className="rounded-2xl border border-zinc-900 p-4 sm:p-6" data-testid="feed-tester">
+    <section className="rounded-2xl bg-zinc-900/50 p-4 sm:p-6" data-testid="feed-tester">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="flex items-center gap-2 font-semibold"><Plug className="h-4 w-4 text-brand-400" /> Ads from your other websites</h2>
@@ -270,7 +270,7 @@ function FeedTester({ onAdded }: { onAdded: () => void }) {
         <Button variant="secondary" onClick={() => setOpen((o) => !o)} className="shrink-0">{open ? 'Close tester' : 'Test a partner feed'}</Button>
       </div>
       {open && (
-        <div className="mt-4 space-y-3 border-t border-zinc-900 pt-4">
+        <div className="mt-4 space-y-3 border-t border-white/[.06] pt-4">
           <div className="grid gap-3 md:grid-cols-2">
             <Input value={cfg.feedUrl} onChange={(e) => setCfg({ ...cfg, feedUrl: e.target.value })} placeholder="https://myothersite.com/api/ads" aria-label="Feed address" className="md:col-span-2" />
             <Input value={cfg.feedKeyHeader} onChange={(e) => setCfg({ ...cfg, feedKeyHeader: e.target.value })} placeholder="Key header (e.g. X-API-Key), optional" aria-label="API key header" />
@@ -284,14 +284,14 @@ function FeedTester({ onAdded }: { onAdded: () => void }) {
               <p className="mb-2 text-sm text-emerald-300">Works: {res.count} ad{res.count === 1 ? '' : 's'} found. First few:</p>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {res.items.map((it, i) => (
-                  <div key={i} className="overflow-hidden rounded-xl border border-zinc-800">
+                  <div key={i} className="overflow-hidden rounded-xl bg-zinc-900/50">
                     {it.imageUrl ? <img src={it.imageUrl} alt="" className="aspect-video w-full object-cover" /> : <div className="flex aspect-video items-center justify-center bg-zinc-900 text-xs text-zinc-500">HTML ad</div>}
                     <p className="truncate px-3 py-2 text-xs text-zinc-400">{it.title || it.targetUrl || '—'}</p>
                   </div>
                 ))}
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <select value={slot} onChange={(e) => setSlot(e.target.value)} aria-label="Ad space for this feed" className="h-11 rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-sm">
+                <select value={slot} onChange={(e) => setSlot(e.target.value)} aria-label="Ad space for this feed" className="h-11 rounded-xl bg-zinc-900 px-3 text-sm">
                   {AD_SLOTS.map((s) => <option key={s.id} value={s.id}>{s.label} — {adSlotSize(s.id, settings.adSizes, false).label}</option>)}
                 </select>
                 <Button onClick={addFeed} loading={busy}><Plus className="h-4 w-4" /> Add this feed as an ad</Button>
@@ -363,7 +363,7 @@ function SpaceMap({ ads }: { ads: AdUnit[] }) {
           const z = sizes[s.id];
           const isDefault = JSON.stringify(z) === JSON.stringify(defaultsOf(s.id));
           return (
-            <div key={s.id} className="rounded-xl border border-zinc-900 bg-zinc-950 p-4" data-testid={`space-${s.id}`}>
+            <div key={s.id} className="rounded-xl bg-zinc-900/50 p-4" data-testid={`space-${s.id}`}>
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="font-semibold">{s.label}</p>
@@ -445,13 +445,13 @@ function AdsOverview({ ads, onChanged, onEditSite }: { ads: AdUnit[]; onChanged:
   const siteHosts = [...new Set(site.scripts.map((x) => { try { return new URL(x.src).host; } catch { return x.src; } }))];
   return (
     <section className="mb-8 space-y-3" aria-label="Ads at a glance" data-testid="ads-overview">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-zinc-900 bg-zinc-950 p-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-zinc-900/50 p-4 sm:gap-x-6">
         <Switch on={settings.adsEnabled} onClick={() => allAds(!settings.adsEnabled)} busy={busy === 'all'} label="Ads on the site" testId="ads-master" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-40">
           <p className="font-semibold">{settings.adsEnabled ? 'Ads are on' : 'All ads are off'}</p>
           <p className="text-xs text-zinc-500">{settings.adsEnabled ? `${live.length} running · ${ads.length - live.length} paused or scheduled` : 'Visitors see no ads anywhere. Turn on to show them again.'}</p>
         </div>
-        <dl className="flex gap-6 text-sm">
+        <dl className="grid w-full grid-cols-3 gap-3 border-t border-white/[.06] pt-3 text-sm sm:flex sm:w-auto sm:gap-6 sm:border-0 sm:pt-0">
           <div><dt className="text-xs text-zinc-500">Shown</dt><dd className="font-semibold tabular-nums" data-testid="ads-shown">{shown.toLocaleString()}</dd></div>
           <div><dt className="text-xs text-zinc-500">Clicks</dt><dd className="font-semibold tabular-nums">{clicks.toLocaleString()}</dd></div>
           <div><dt className="text-xs text-zinc-500">Click rate</dt><dd className="font-semibold tabular-nums">{pct({ impressions: shown, clicks })}</dd></div>
@@ -461,7 +461,7 @@ function AdsOverview({ ads, onChanged, onEditSite }: { ads: AdUnit[]; onChanged:
         {AD_SLOTS.map((s) => {
           const here = ads.filter((a) => a.slot === s.id).sort((a, b) => Number(running(b)) - Number(running(a)) || (b.weight || 0) - (a.weight || 0));
           return (
-            <div key={s.id} className={cx('rounded-xl border bg-zinc-950 p-3', here.some(running) && settings.adsEnabled ? 'border-emerald-500/25' : 'border-zinc-900')} data-testid={`overview-${s.id}`}>
+            <div key={s.id} className={cx('min-w-0 rounded-xl p-3', here.some(running) && settings.adsEnabled ? 'bg-emerald-500/[.07]' : 'bg-zinc-900/50')} data-testid={`overview-${s.id}`}>
               <div className="mb-2 flex items-baseline justify-between gap-2">
                 <p className="truncate text-sm font-semibold">{s.label}</p>
                 <span className="shrink-0 text-[11px] text-zinc-500">{adSlotSize(s.id, settings.adSizes, false).label}</span>
@@ -484,10 +484,10 @@ function AdsOverview({ ads, onChanged, onEditSite }: { ads: AdUnit[]; onChanged:
             </div>
           );
         })}
-        <div className={cx('rounded-xl border bg-zinc-950 p-3', siteHosts.length && settings.adNetworkEnabled && settings.adsEnabled ? 'border-emerald-500/25' : 'border-zinc-900')} data-testid="overview-site">
+        <div className={cx('min-w-0 rounded-xl p-3', siteHosts.length && settings.adNetworkEnabled && settings.adsEnabled ? 'bg-emerald-500/[.07]' : 'bg-zinc-900/50')} data-testid="overview-site">
           <div className="mb-2 flex items-baseline justify-between gap-2">
             <p className="truncate text-sm font-semibold">Every page</p>
-            <button type="button" onClick={onEditSite} className="shrink-0 text-xs text-brand-300 underline hover:text-brand-200">Edit</button>
+            <button type="button" onClick={onEditSite} className="-my-3 -mr-3 inline-flex min-h-11 shrink-0 items-center px-3 text-xs text-brand-300 underline hover:text-brand-200 md:-my-2 md:min-h-8">Edit</button>
           </div>
           {siteHosts.length ? (
             <div className="flex items-center gap-2.5 text-sm">
@@ -509,10 +509,13 @@ function AdsOverview({ ads, onChanged, onEditSite }: { ads: AdUnit[]; onChanged:
 }
 
 function Switch({ on, onClick, busy, label, small, testId }: { on: boolean; onClick: () => void; busy?: boolean; label: string; small?: boolean; testId?: string }) {
+  // The button is a full-size tap target; the pill inside is what you see.
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={onClick} disabled={busy} data-testid={testId}
-      className={cx('relative shrink-0 rounded-full transition-colors disabled:opacity-60', small ? 'h-5 w-9' : 'h-7 w-12', on ? 'bg-emerald-500' : 'bg-zinc-700')}>
-      <span className={cx('absolute top-0.5 rounded-full bg-white shadow transition-[left]', small ? 'h-4 w-4' : 'h-6 w-6', on ? (small ? 'left-[18px]' : 'left-[22px]') : 'left-0.5')} />
+      className="-mx-1 flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-60 md:h-8">
+      <span className={cx('relative block rounded-full transition-colors', small ? 'h-5 w-9' : 'h-7 w-12', on ? 'bg-emerald-500' : 'bg-zinc-700')}>
+        <span className={cx('absolute top-0.5 rounded-full bg-white shadow transition-[left]', small ? 'h-4 w-4' : 'h-6 w-6', on ? (small ? 'left-[18px]' : 'left-[22px]') : 'left-0.5')} />
+      </span>
     </button>
   );
 }
@@ -556,7 +559,7 @@ function Choice({ on, onClick, title, sub, testId }: { on: boolean; onClick: () 
       aria-checked={on}
       onClick={onClick}
       data-testid={testId}
-      className={cx('min-h-11 rounded-xl border p-3 text-left', on ? 'border-brand-500 bg-brand-500/10' : 'border-zinc-800 hover:border-zinc-700')}
+      className={cx('min-h-11 rounded-xl p-3 text-left', on ? 'bg-brand-500/15' : 'bg-zinc-900/50')}
     >
       <span className="block text-sm font-semibold">{title}</span>
       <span className="block text-xs text-zinc-500">{sub}</span>
@@ -658,11 +661,11 @@ function QuickAdd({ onAdded }: { onAdded: () => void }) {
   );
 
   return (
-    <section className="mb-6 rounded-2xl border border-brand-500/30 bg-zinc-950 p-4 sm:p-6" data-testid="quick-add">
+    <section className="mb-6 rounded-2xl bg-brand-500/[.06] p-4 sm:p-6" data-testid="quick-add">
       <h2 className="flex items-center gap-2 text-lg font-semibold"><ClipboardPaste className="h-5 w-5 text-brand-400" /> Add an ad</h2>
       <p className="mt-1 text-sm text-zinc-400">Paste the code the ad network gave you, choose where it shows, and press Add.</p>
 
-      <div className="mt-4 inline-flex rounded-full border border-zinc-800 p-1" role="tablist" aria-label="Kind of ad">
+      <div className="mt-4 inline-flex rounded-full bg-zinc-900/50 p-1" role="tablist" aria-label="Kind of ad">
         {tab('code', 'Ad code', Code)}
         {tab('image', 'Image banner', ImageIcon)}
       </div>
@@ -806,14 +809,14 @@ export function AdsAdmin() {
         id="ads-more"
         open={more}
         onToggle={(e) => setMore((e.currentTarget as HTMLDetailsElement).open)}
-        className="mt-10 rounded-2xl border border-zinc-900 bg-zinc-950"
+        className="mt-10 rounded-2xl bg-zinc-900/50"
         data-testid="ads-more"
       >
         <summary className="flex min-h-12 cursor-pointer flex-wrap items-center gap-x-2 px-4 py-3 font-semibold sm:px-6">
           <Settings2 className="h-4 w-4 text-brand-400" /> More settings
           <span className="text-sm font-normal text-zinc-500">code on every page, web-push, ad space sizes, partner feeds, other scripts</span>
         </summary>
-        <div className="space-y-6 border-t border-zinc-900 p-4 sm:p-6">
+        <div className="space-y-6 border-t border-white/[.06] p-4 sm:p-6">
           <AdNetworkPanel />
           <AdHeadCodePanel />
           <section>

@@ -194,6 +194,7 @@ export function Modal({ open, onClose, title, children, wide, sheet }: {
   /** Fills the whole screen on phones (easier to type in), a normal window on larger screens. */
   sheet?: boolean;
 }) {
+  const backdropDown = useRef(false);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -209,8 +210,12 @@ export function Modal({ open, onClose, title, children, wide, sheet }: {
   // screen instead of being pushed above it. Its body scrolls on its own; the title and close button stay put.
   // Rendered at the end of <body>, so no animated or scrolled parent can move or clip it.
   return createPortal(
-    <div className="fixed inset-0 z-[200] overflow-y-auto overscroll-contain bg-black/75 animate-scrim" onMouseDown={onClose}>
-      <div className={cx('flex min-h-full', sheet ? 'p-0 sm:p-6' : 'p-4 sm:p-6')}>
+    <div className="fixed inset-0 z-[200] overflow-y-auto overscroll-contain bg-black/75 animate-scrim">
+      {/* Tapping the dark area closes it. A click counts only if it also started there, so dragging to select text or scroll never closes it. */}
+      <div
+        onPointerDown={(e) => { backdropDown.current = e.target === e.currentTarget; }}
+        onClick={(e) => { if (backdropDown.current && e.target === e.currentTarget) onClose(); backdropDown.current = false; }}
+        className={cx('flex min-h-full', sheet ? 'p-0 sm:p-6' : 'px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:p-6')}>
         <div
           role="dialog"
           aria-modal="true"
@@ -221,15 +226,14 @@ export function Modal({ open, onClose, title, children, wide, sheet }: {
             sheet ? 'min-h-[100dvh] rounded-none animate-sheet sm:min-h-0 sm:max-h-[calc(100dvh-3rem)] sm:rounded-3xl sm:animate-dialog' : 'max-h-[calc(100dvh-2rem)] rounded-3xl animate-dialog sm:max-h-[calc(100dvh-3rem)]',
             wide ? 'max-w-3xl' : 'max-w-lg',
           )}
-          onMouseDown={(e) => e.stopPropagation()}
         >
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 px-5 py-4 sm:px-6">
+          <div className={cx('flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 px-5 py-3 sm:px-6 sm:py-4', sheet && 'pt-[calc(0.75rem+env(safe-area-inset-top))] sm:pt-4')}>
             <h2 className="min-w-0 truncate text-lg font-semibold">{title}</h2>
-            <button type="button" onClick={onClose} className="ripple -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:bg-white/[.06] hover:text-white sm:h-10 sm:w-10" aria-label="Close">
+            <button type="button" onClick={onClose} className="ripple -mr-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/[.05] text-zinc-200 hover:bg-white/[.1] hover:text-white sm:h-10 sm:w-10 sm:bg-transparent sm:text-zinc-400" aria-label="Close">
               <X className="h-5 w-5" />
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">{children}</div>
+          <div className={cx('min-h-0 flex-1 overflow-y-auto p-5 sm:p-6', sheet && 'pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6')}>{children}</div>
         </div>
       </div>
     </div>,

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, tokenStore } from './api';
-import { signInWithPasskey, verifyPasskeyPin, type PasskeySignIn } from './passkey';
+import { markJustSignedIn, rememberFingerprint, signInWithPasskey, verifyPasskeyPin, type PasskeySignIn } from './passkey';
 import type { User } from '../../shared/types';
 
 interface AuthState {
@@ -52,18 +52,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string, pin?: string) => {
     const r = await api.post<{ user: User; token: string }>('/auth/login', { email, password, pin });
     setSession(r.user, r.token);
+    markJustSignedIn();
     return r.user;
   }, [setSession]);
 
   const loginWithPasskey = useCallback(async () => {
     const r = await signInWithPasskey();
-    if ('token' in r) setSession(r.user, r.token);
+    if ('token' in r) {
+      setSession(r.user, r.token);
+      rememberFingerprint();
+    }
     return r;
   }, [setSession]);
 
   const completePasskeyPin = useCallback(async (challengeId: string, pin: string) => {
     const r = await verifyPasskeyPin(challengeId, pin);
     setSession(r.user, r.token);
+    rememberFingerprint();
     return r.user;
   }, [setSession]);
 

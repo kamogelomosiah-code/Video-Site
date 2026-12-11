@@ -192,7 +192,7 @@ export default function SiteSearch({ variant = 'header', autoFocus, onDone }: { 
       data-testid={`site-search-${variant}`}
       className="fixed inset-0 z-[150] overflow-y-auto overscroll-contain bg-zinc-950 text-white"
     >
-      <div className="sticky top-0 z-10 border-b border-zinc-900 bg-zinc-950">
+      <div className="sticky top-0 z-10 border-b border-zinc-900 bg-zinc-950 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-3 py-3 sm:px-6">
           <div className="min-w-0 flex-1">{form}</div>
           <button type="button" onClick={close} className="ripple min-h-11 shrink-0 rounded-full px-3 text-sm font-semibold text-zinc-300 hover:text-white">
