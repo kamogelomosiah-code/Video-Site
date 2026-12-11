@@ -41,6 +41,8 @@ interface Props<T> {
   reloadKey?: number;
   /** Shown under the title, above the search box (e.g. an overview). */
   intro?: ReactNode;
+  /** Hide the "Add …" button (the page has its own way to add). Rows can still be edited. */
+  hideAdd?: boolean;
 }
 
 function ProductsEditor({ value, onChange }: { value: any[]; onChange: (v: any[]) => void }) {
@@ -241,7 +243,7 @@ export default function ResourceAdmin<T extends { id: string }>(p: Props<T>) {
         </div>
         <div className="flex shrink-0 gap-2 whitespace-nowrap">
           {typeof p.toolbar === 'function' ? p.toolbar(reload) : p.toolbar}
-          <Button onClick={openCreate}><Plus className="h-4 w-4" /> Add {p.noun}</Button>
+          {!p.hideAdd && <Button onClick={openCreate}><Plus className="h-4 w-4" /> Add {p.noun}</Button>}
         </div>
       </div>
       {p.intro}
