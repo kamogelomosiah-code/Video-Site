@@ -65,7 +65,7 @@ export default function AdminApp() {
           end={n.end}
           onClick={() => setOpen(false)}
           className={({ isActive }) =>
-            cx('ripple flex items-center gap-3 rounded-full px-4 py-2.5 text-sm transition-colors duration-200 ease-standard', isActive ? 'bg-brand-500/20 font-semibold text-brand-200' : 'text-zinc-400 hover:bg-white/[.05] hover:text-white')
+            cx('ripple flex items-center gap-3 rounded-full px-4 py-2.5 text-sm', isActive ? 'bg-brand-500/20 font-semibold text-brand-200' : 'text-zinc-400 hover:bg-white/[.05] hover:text-white')
           }
         >
           <n.icon className="h-4 w-4" /> {n.label}
@@ -88,16 +88,16 @@ export default function AdminApp() {
       </aside>
       <div className="min-w-0 flex-1">
         <div className="sticky top-0 z-40 lg:hidden">
-          <header className="relative flex h-14 items-center gap-3 border-b border-zinc-900 bg-zinc-950/90 px-4 backdrop-blur">
+          <header className="relative flex h-14 items-center gap-3 border-b border-zinc-900 bg-zinc-950 px-4">
             <button type="button" onClick={() => setOpen((o) => !o)} className="ripple flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/[.06] sm:h-10 sm:w-10" aria-label="Admin menu" aria-expanded={open}>
               {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
             <Logo />
             <span className="text-xs font-bold uppercase text-brand-400">Admin</span>
           </header>
-          {open && <div className="absolute inset-x-0 top-full max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-b border-zinc-900 bg-zinc-950 p-4 shadow-2xl animate-fade-in">{nav}</div>}
+          {open && <div className="absolute inset-x-0 top-full max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-b border-zinc-900 bg-zinc-950 p-4 shadow-2xl">{nav}</div>}
         </div>
-        <main key={loc.pathname} className="mx-auto max-w-6xl p-4 pb-28 animate-page sm:p-6 lg:p-8">
+        <main key={loc.pathname} className="mx-auto max-w-6xl p-4 pb-28 sm:p-6 lg:p-8">
           <Routes>
             <Route index element={<Overview />} />
             <Route path="analytics" element={<Analytics />} />

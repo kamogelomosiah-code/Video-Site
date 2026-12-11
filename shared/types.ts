@@ -138,6 +138,8 @@ export interface SiteSettings {
   adNetworkCode: string;
   /** Fill ad spaces that have no ad of yours running with the network's own ad spot from the AD Code. */
   adNetworkFill: boolean;
+  /** Any ad/analytics script or code pasted as given; added to the <head> of every public page. */
+  adHeadCode: string;
   /** Web-push service worker: its file name (served at the site's root, e.g. /abc123.js) and contents. */
   adServiceWorkerName: string;
   adServiceWorkerCode: string;
@@ -193,6 +195,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   // The ad network's AD Code: its script goes on every page, and its ad spot fills empty ad spaces (turn ads off with "Show ads").
   adNetworkCode: '<script async type="application/javascript" src="https://a.magsrv.com/ad-provider.js"></script><ins class="eas6a97888e10" data-zoneid="6130652" data-keywords="keywords" data-sub="123450000" data-block-ad-types="0" data-ex-av="name"></ins><script>(AdProvider = window.AdProvider || []).push({"serve": {}});</script>',
   adNetworkFill: true,
+  adHeadCode: '',
   adServiceWorkerName: '',
   adServiceWorkerCode: '',
   adNetworkEnabled: true,

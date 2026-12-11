@@ -61,7 +61,7 @@ export default function Drive() {
   };
 
   return (
-    <div className="animate-page" data-testid="drive">
+    <div data-testid="drive">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">Drive</h1>
         <p className="text-sm text-zinc-400">{isAdmin ? 'Your files in the cloud. Public files are shown to visitors; private ones only to you.' : 'Documents and media shared by Kamo.'}</p>

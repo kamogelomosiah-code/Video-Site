@@ -45,7 +45,7 @@ function Appearance({ mode, accent, onMode, onAccent }: { mode: ThemeMode; accen
             const on = accent.toLowerCase() === p.hex;
             return (
               <button key={p.hex} type="button" role="radio" aria-checked={on} aria-label={p.name} title={p.name} onClick={() => onAccent(p.hex)}
-                className={cx('flex h-11 w-11 items-center justify-center rounded-full ring-offset-2 sm:h-10 sm:w-10 ring-offset-[var(--color-zinc-950)] transition-transform hover:scale-110', on && 'ring-2 ring-zinc-200')}
+                className={cx('flex h-11 w-11 items-center justify-center rounded-full ring-offset-2 sm:h-10 sm:w-10 ring-offset-[var(--color-zinc-950)]', on && 'ring-2 ring-zinc-200')}
                 style={{ background: p.hex, color: textOn(p.hex) }}>
                 {on && <Check className="h-4 w-4" />}
               </button>

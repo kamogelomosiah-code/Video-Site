@@ -214,7 +214,7 @@ export function ThumbFinder({ video, onClose, onSaved }: { video: ThumbInfo | nu
                 <button key={c.url} type="button" onClick={() => !isNow && use(c)} disabled={!!busy && busy !== 'ai'} data-testid="thumb-option" data-source={c.source}
                   className={cx('group relative overflow-hidden rounded-xl bg-zinc-900 text-left ring-1 hover:ring-brand-500 disabled:opacity-60', isPick ? 'ring-2 ring-brand-400' : 'ring-white/5', isNow && 'cursor-default')}
                   title={[c.title, ...c.reasons].filter(Boolean).join(' · ')}>
-                  <img src={c.preview || c.url} alt={c.title || ''} loading="lazy" referrerPolicy="no-referrer" className="aspect-video w-full object-cover transition-transform group-hover:scale-105" />
+                  <img src={c.preview || c.url} alt={c.title || ''} loading="lazy" referrerPolicy="no-referrer" className="aspect-video w-full object-cover" />
                   <span className="absolute left-1 top-1 flex gap-1">
                     {!!c.w && <span className={cx('rounded px-1 text-[10px] font-bold leading-4 text-black', isHd(c) ? 'bg-emerald-500/90' : 'bg-amber-400/95')}>{isHd(c) ? 'HD' : 'SD'}</span>}
                     {isPick && <span className="rounded bg-brand-500 px-1 text-[10px] font-bold leading-4 text-white">AI pick</span>}
@@ -282,7 +282,7 @@ export function HdAllBar({ onDone }: { onDone: () => void }) {
       {s.running ? (
         <>
           <span className="flex-1">{s.replaceAll ? 'Replacing pictures from pornpics.com' : 'Making thumbnails HD'}… {s.done} of {s.total} · {s.replaced} replaced{s.kept ? ` · ${s.kept} already done` : ''}{s.noMatch ? ` · ${s.noMatch} no match` : ''}{s.upgraded ? ` · ${s.upgraded} enlarged` : ''}{s.queued ? ' · another run is queued' : ''}</span>
-          <span className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800 sm:w-48"><span className="block h-full bg-brand-500 transition-all" style={{ width: `${s.total ? (s.done / s.total) * 100 : 0}%` }} /></span>
+          <span className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800 sm:w-48"><span className="block h-full bg-brand-500" style={{ width: `${s.total ? (s.done / s.total) * 100 : 0}%` }} /></span>
         </>
       ) : (
         <>

@@ -69,7 +69,7 @@ function AccountMenu() {
         <span className="hidden max-w-32 truncate text-sm sm:block">{user.name}</span>
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950 py-1 shadow-xl animate-fade-in">
+        <div role="menu" className="absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950 py-1 shadow-xl">
           {isAdmin && (
             <Link role="menuitem" to="/admin" onClick={() => setOpen(false)} className="flex min-h-11 items-center gap-2 px-4 text-sm text-brand-400 hover:bg-zinc-900 sm:min-h-10">
               <Shield className="h-4 w-4" /> Admin panel
@@ -197,7 +197,7 @@ function BottomNav({ onSearch, searchOpen }: { onSearch: () => void; searchOpen:
       aria-label="Main"
       data-testid="bottom-nav"
       className={cx(
-        'fixed inset-x-0 bottom-0 z-[120] border-t border-white/5 bg-zinc-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl transition-transform duration-300 ease-emphasized md:hidden',
+        'fixed inset-x-0 bottom-0 z-[120] border-t border-white/5 bg-zinc-900 pb-[env(safe-area-inset-bottom)] md:hidden',
         hidden && !searchOpen && 'translate-y-full',
       )}
     >
@@ -205,8 +205,8 @@ function BottomNav({ onSearch, searchOpen }: { onSearch: () => void; searchOpen:
         {items.map(({ key, label, icon: Icon, to, active }) => {
           const inner = (
             <>
-              <span className={cx('flex h-8 w-16 items-center justify-center rounded-full transition-[background-color,width] duration-300 ease-emphasized', active ? 'bg-brand-500/20 text-brand-300' : 'text-zinc-400')}>
-                <Icon className={cx('h-[22px] w-[22px]', active && 'animate-pop')} strokeWidth={active ? 2.4 : 2} />
+              <span className={cx('flex h-8 w-16 items-center justify-center rounded-full', active ? 'bg-brand-500/20 text-brand-300' : 'text-zinc-400')}>
+                <Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.4 : 2} />
               </span>
               <span className={cx('text-xs', active ? 'font-semibold text-zinc-100' : 'text-zinc-400')}>{label}</span>
             </>
@@ -242,7 +242,7 @@ export default function Layout() {
     <div className="flex min-h-screen flex-col">
       <AgeGate />
       <Announcement />
-      <header className="sticky top-0 z-40 border-b border-white/5 bg-zinc-950/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-white/5 bg-zinc-950">
         <div className="mx-auto flex h-16 max-w-screen-2xl items-center gap-4 px-4">
           <Logo />
           <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
@@ -265,7 +265,7 @@ export default function Layout() {
           </div>
         </div>
         {searchOpen && (
-          <div className="flex items-center gap-2 border-t border-white/5 px-4 py-3 animate-fade-in md:hidden" data-testid="mobile-search">
+          <div className="flex items-center gap-2 border-t border-white/5 px-4 py-3 md:hidden" data-testid="mobile-search">
             <SiteSearch autoFocus onDone={() => setSearchOpen(false)} />
             <button type="button" onClick={() => setSearchOpen(false)} className="ripple flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:bg-white/[.06]" aria-label="Close search">
               <X className="h-5 w-5" />
@@ -274,7 +274,7 @@ export default function Layout() {
         )}
       </header>
       {/* Each page rises in as you arrive (keyed by the address, so search typing doesn't re-animate). */}
-      <main key={pageKey} className="mx-auto w-full max-w-screen-2xl flex-1 px-4 py-6 animate-page">
+      <main key={pageKey} className="mx-auto w-full max-w-screen-2xl flex-1 px-4 py-6">
         <Outlet />
       </main>
       <div className="mx-auto w-full max-w-3xl px-4">
@@ -283,7 +283,7 @@ export default function Layout() {
       <Footer />
       {/* room for the phone navigation bar */}
       <div className="h-[calc(80px+env(safe-area-inset-bottom))] md:hidden" aria-hidden />
-      <BottomNav searchOpen={searchOpen} onSearch={() => { setSearchOpen((o) => !o); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+      <BottomNav searchOpen={searchOpen} onSearch={() => { setSearchOpen((o) => !o); window.scrollTo({ top: 0 }); }} />
       <ConsentBar />
     </div>
   );

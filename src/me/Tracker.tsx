@@ -26,7 +26,7 @@ export default function Tracker() {
   const days = new Map<string, Ev[]>();
   for (const e of list) { const d = new Date(e.at).toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); days.set(d, [...(days.get(d) || []), e]); }
   return (
-    <div className="animate-page max-w-3xl" data-testid="tracker">
+    <div className="max-w-3xl" data-testid="tracker">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-2xl font-semibold tracking-tight">Tracker</h1><p className="text-sm text-zinc-400">Every change to your repositories: commits, releases, stars, issues, edits. Saved in your database; checked every 6 hours.</p></div>
         <button type="button" onClick={check} disabled={busy} className="ripple inline-flex h-11 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-zinc-950 sm:h-10 disabled:opacity-60" data-testid="check-now"><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />Check now</button>

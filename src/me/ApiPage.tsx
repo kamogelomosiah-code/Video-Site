@@ -47,7 +47,7 @@ export default function ApiPage() {
   };
 
   return (
-    <div className="animate-page max-w-4xl space-y-8" data-testid="api-page">
+    <div className="max-w-4xl space-y-8" data-testid="api-page">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Your API</h1>
         <p className="text-sm text-zinc-400">Store and read your own data from any project, plus your drive files and GitHub stats. Everything is kept in your MongoDB database.</p>

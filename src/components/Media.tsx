@@ -61,11 +61,11 @@ export function Thumb({ src, alt, className, focus, priority, sizes }: { src?: s
 export function VideoCard({ item, className, style }: { item: PublicVideo; className?: string; style?: CSSProperties }) {
   return (
     <Link style={style} to={videoPath(item)} className={cx('group block rounded-2xl outline-offset-4', className)} data-testid="video-card">
-      {/* Material card: lifts on hover, presses in on tap, ripple from the finger */}
-      <div className="ripple relative aspect-video overflow-hidden rounded-2xl bg-zinc-900 shadow-md shadow-black/30 transition-[transform,box-shadow] duration-300 ease-emphasized group-hover:-translate-y-1 group-hover:shadow-xl group-hover:shadow-black/50 group-active:scale-[.97]">
-        <Thumb src={item.thumbnailUrl} focus={item.thumbFocus} alt={item.title} sizes={CARD_SIZES} className="h-full w-full transition-[filter] duration-300 group-hover:brightness-110" />
-        <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition duration-300 ease-emphasized group-hover:bg-black/25 group-hover:opacity-100">
-          <span className="flex h-12 w-12 scale-75 items-center justify-center rounded-full bg-brand-500 text-[var(--on-accent)] shadow-lg transition-transform duration-300 ease-emphasized group-hover:scale-100">
+      {/* Card: a plain outline on hover, nothing moves */}
+      <div className="ripple relative aspect-video overflow-hidden rounded-2xl bg-zinc-900 shadow-md shadow-black/30 ring-0 group-hover:ring-2 group-hover:ring-brand-500/60">
+        <Thumb src={item.thumbnailUrl} focus={item.thumbFocus} alt={item.title} sizes={CARD_SIZES} className="h-full w-full" />
+        <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 group-hover:bg-black/25 group-hover:opacity-100">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-500 text-[var(--on-accent)] shadow-lg">
             <Play className="h-6 w-6 fill-current" />
           </span>
         </span>
@@ -97,8 +97,7 @@ export function VideoGrid({ items, insert }: { items: PublicVideo[]; insert?: { 
       {items.map((m, i) => (
         <Fragment key={m.id}>
           {insert && i === insert.at && insert.node}
-          {/* cards rise in one after another (only the first dozen wait, so long lists stay quick) */}
-          <VideoCard item={m} className="animate-card" style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }} />
+          <VideoCard item={m} />
         </Fragment>
       ))}
     </div>

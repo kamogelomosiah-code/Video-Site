@@ -27,7 +27,7 @@ export default function ProjectPage() {
   if (!p) return <div className="space-y-4"><div className="skeleton h-6 w-40 rounded-full" /><div className="skeleton aspect-[16/7] rounded-3xl" /></div>;
 
   return (
-    <div className="animate-page" data-testid="project-page">
+    <div data-testid="project-page">
       <Link to="/me" className="ripple -ml-2 inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm sm:h-9 text-zinc-400 hover:bg-white/[.05] hover:text-white"><ArrowLeft className="h-4 w-4" />All projects</Link>
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[1.4fr_1fr]">

@@ -83,7 +83,7 @@ function MeShell() {
     `ripple inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm transition-colors sm:h-10 ${active ? 'bg-brand-500/15 font-semibold text-brand-300' : 'text-zinc-400 hover:bg-white/[.05] hover:text-white'}`;
   return (
     <div className="min-h-[100svh] bg-zinc-950 text-zinc-100">
-      <header className="sticky top-0 z-30 border-b border-white/[.06] bg-zinc-950/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-white/[.06] bg-zinc-950">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
           <Link to="/me" className="flex items-center gap-2.5 font-semibold tracking-tight">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-500 text-sm font-bold sm:h-9 sm:w-9 text-[var(--on-accent)]">K</span>
@@ -124,7 +124,7 @@ function MeShell() {
       </main>
 
       {/* Phone navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[.06] bg-zinc-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden" aria-label="Sections">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[.06] bg-zinc-950 pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Sections">
         <div className="grid" style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}>
           {TABS.map((t) => (
             <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${isActive ? 'font-semibold text-brand-300' : 'text-zinc-400'}`}>

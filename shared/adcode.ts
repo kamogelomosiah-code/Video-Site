@@ -64,6 +64,8 @@ export function parseAdCode(raw: string | undefined): AdCode {
       else if (a.name === 'async') isAsync = true;
       else if (/^data-[a-z0-9-]{1,40}$/.test(a.name)) attrs.push([a.name, a.val.slice(0, 300)]);
     }
+    // Networks often give "//host/file.js"; on this https site that is the https address.
+    if (src.startsWith('//')) src = `https:${src}`;
     if (!/^https:\/\/[^\s"'<>]+$/i.test(src)) return none('The script address must start with https://');
     scripts.push({ src, attrs, async: isAsync });
   }

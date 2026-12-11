@@ -80,7 +80,7 @@ function ActorsRow({ actors }: { actors: Actor[] | undefined }) {
       <div className="scrollbar-none -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
         {actors.map((a) => (
           <Link key={a.slug} to={actorPath(a.name)} className="on-media ripple group relative aspect-[4/3] w-36 shrink-0 snap-start overflow-hidden rounded-2xl bg-zinc-900 sm:w-44">
-            {a.cover ? <Thumb src={a.cover} focus={a.coverFocus} alt="" className="absolute inset-0 h-full w-full transition-transform duration-500 ease-emphasized group-hover:scale-105" /> : <span className="absolute inset-0 grid place-items-center text-zinc-700"><UserRound className="h-10 w-10" /></span>}
+            {a.cover ? <Thumb src={a.cover} focus={a.coverFocus} alt="" className="absolute inset-0 h-full w-full" /> : <span className="absolute inset-0 grid place-items-center text-zinc-700"><UserRound className="h-10 w-10" /></span>}
             <span className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
             <span className="absolute inset-x-0 bottom-0 p-3">
               <span className="block truncate text-sm font-bold">{a.name}</span>
@@ -111,7 +111,7 @@ function TopicsRow({ topics }: { topics: Topic[] | undefined }) {
       <div className="scrollbar-none -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
         {topics.map((t) => (
           <Link key={t.tag} to={tagPath(t.tag)} className="on-media ripple group relative aspect-[4/3] w-36 shrink-0 snap-start overflow-hidden rounded-2xl bg-zinc-900 sm:w-44">
-            {t.cover && <Thumb src={t.cover.thumbnailUrl} focus={t.cover.thumbFocus} alt="" className="absolute inset-0 h-full w-full transition-transform duration-500 ease-emphasized group-hover:scale-105" />}
+            {t.cover && <Thumb src={t.cover.thumbnailUrl} focus={t.cover.thumbFocus} alt="" className="absolute inset-0 h-full w-full" />}
             <span className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
             <span className="absolute inset-x-0 bottom-0 p-3">
               <span className="block truncate text-sm font-bold">#{t.tag}</span>
@@ -175,7 +175,7 @@ function BackToTop() {
   return (
     <button
       type="button"
-      onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+      onClick={() => window.scrollTo({ top: 0 })}
       aria-label="Back to top"
       data-testid="back-to-top"
       className="ripple fixed bottom-[calc(96px+env(safe-area-inset-bottom))] right-4 z-[110] flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-800 text-zinc-100 shadow-xl shadow-black/50 animate-dialog hover:bg-zinc-700 md:bottom-8"
@@ -192,7 +192,7 @@ const fromVideo = (v: PublicVideo): Slide => ({ id: v.id, image: v.thumbnailUrl 
 
 /** The slide's button: pages on this site open in place, other websites in a new tab. */
 function SlideButton({ s }: { s: Slide }) {
-  const cls = 'ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold sm:h-10 text-zinc-950 shadow-lg transition-[background-color,transform] duration-200 ease-standard hover:bg-zinc-200 active:scale-95';
+  const cls = 'ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold sm:h-10 text-zinc-950 shadow-lg transition-colors hover:bg-zinc-200';
   const label = s.buttonLabel || 'Watch now';
   if (!s.link) return null;
   if (/^https?:\/\//i.test(s.link)) return <a href={s.link} target="_blank" rel="noopener noreferrer" className={cls} data-testid="hero-watch"><Play className="h-4 w-4 fill-current" /> {label}</a>;
@@ -236,16 +236,16 @@ function Slides({ items, callout }: { items: Slide[]; callout: string }) {
     >
       <div className="relative aspect-[16/10] max-h-[460px] w-full overflow-hidden min-[480px]:aspect-video lg:aspect-[21/9]">
         {items.map((v, k) => (
-          <div key={v.id} className={cx('absolute inset-0 transition-opacity duration-1000', k === i ? 'opacity-100' : 'opacity-0')} aria-hidden={k !== i}>
-            <Thumb src={v.image} focus={v.focus} alt="" priority={k === 0} className={cx('h-full w-full', k === i && !reduce && 'animate-[heroZoom_7s_ease-out_both]')} />
+          <div key={v.id} className={cx('absolute inset-0 transition-opacity duration-300', k === i ? 'opacity-100' : 'opacity-0')} aria-hidden={k !== i}>
+            <Thumb src={v.image} focus={v.focus} alt="" priority={k === 0} className="h-full w-full" />
           </div>
         ))}
         {/* The picture stays clear: only the small slide dots sit on it. */}
         {n > 1 && (
-          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/35 px-2 backdrop-blur-sm" role="tablist" aria-label="Choose a featured video">
+          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/55 px-2" role="tablist" aria-label="Choose a featured video">
             {items.map((v, k) => (
               <button key={v.id} type="button" role="tab" aria-selected={k === i} aria-label={`Show “${v.title}”`} onClick={() => go(k)} className="flex h-6 w-6 items-center justify-center">
-                <span className={cx('block h-1.5 rounded-full transition-all', k === i ? 'w-5 bg-white' : 'w-1.5 bg-white/55')} />
+                <span className={cx('block h-1.5 rounded-full', k === i ? 'w-5 bg-white' : 'w-1.5 bg-white/55')} />
               </button>
             ))}
           </div>
@@ -257,7 +257,7 @@ function Slides({ items, callout }: { items: Slide[]; callout: string }) {
           <span className="inline-flex items-center gap-1 rounded-full bg-brand-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand-300 sm:text-[11px]">
             <Flame className="h-3 w-3" /> {cur.callout || callout || 'Trending now'}
           </span>
-          <h2 key={cur.id} className="mt-1 line-clamp-1 text-[15px] font-bold leading-snug sm:text-lg animate-[fadeUp_.5s_ease-out_both]">{cur.title}</h2>
+          <h2 key={cur.id} className="mt-1 line-clamp-1 text-[15px] font-bold leading-snug sm:text-lg">{cur.title}</h2>
           {cur.text && <p className="line-clamp-1 text-xs text-zinc-400 sm:text-sm">{cur.text}</p>}
         </div>
         <div className="shrink-0"><SlideButton s={cur} /></div>
@@ -341,7 +341,7 @@ export default function Home() {
   const heroList = heroFetch.loading ? undefined : heroFetch.data || [];
   const loc = useLocation();
   useEffect(() => {
-    if (loc.hash === '#trending' && trending) document.getElementById('trending')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (loc.hash === '#trending' && trending) document.getElementById('trending')?.scrollIntoView({ block: 'start' });
   }, [loc.hash, loc.key, trending, items.length]);
 
   useEffect(() => {
@@ -422,7 +422,7 @@ export default function Home() {
         </section>
       )}
       {/* Returning visitors: what's new, where they left off, more like what they watched. */}
-      <ForYou onShowNewest={() => { setOrder('newest'); document.getElementById('list-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
+      <ForYou onShowNewest={() => { setOrder('newest'); document.getElementById('list-title')?.scrollIntoView({ block: 'start' }); }} />
       <AdSlot slot="home_top" className="mb-8" />
       <TopicsRow topics={topicList ?? undefined} />
       <ActorsRow actors={topActors ?? undefined} />
@@ -469,7 +469,7 @@ export default function Home() {
       </h2>
       {/* The category chips stay just under the top bar while you scroll, so switching is always one tap away. */}
       {!!categories?.length && !tag && !actor && (
-        <div className="sticky top-16 z-30 -mx-4 mb-4 bg-zinc-950/90 px-4 py-2.5 backdrop-blur-xl" data-testid="chip-bar">
+        <div className="sticky top-16 z-30 -mx-4 mb-4 bg-zinc-950 px-4 py-2.5" data-testid="chip-bar">
           <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4" role="tablist" aria-label="Categories">
             {[{ slug: 'all', name: 'All' }, ...categories].map((c) => (
               // Real links, so search engines can follow them to each category page.
@@ -480,11 +480,11 @@ export default function Home() {
                 aria-selected={category === c.slug}
                 className={cx(
                   // Material filter chip: a check appears when it's on
-                  'ripple flex h-11 shrink-0 items-center gap-1.5 rounded-lg border sm:h-9 px-3.5 text-sm transition-[background-color,border-color,color,padding] duration-200 ease-standard',
+                  'ripple flex h-11 shrink-0 items-center gap-1.5 rounded-lg border sm:h-9 px-3.5 text-sm',
                   category === c.slug ? 'border-transparent bg-brand-500/20 pl-2.5 font-semibold text-brand-200' : 'border-zinc-800 text-zinc-300 hover:bg-white/[.04]',
                 )}
               >
-                {category === c.slug && <Check className="h-4 w-4 animate-pop" strokeWidth={2.6} />}
+                {category === c.slug && <Check className="h-4 w-4" strokeWidth={2.6} />}
                 {c.name}
                 {(c as any).count > 0 && <span className="text-xs font-normal opacity-60">{(c as any).count}</span>}
               </Link>

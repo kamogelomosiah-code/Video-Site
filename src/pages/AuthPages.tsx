@@ -7,6 +7,7 @@ import { useSettings, usePageTitle } from '../lib/settings';
 import type { User } from '../../shared/types';
 import PasskeyButton from '../components/PasskeyButton';
 import PasswordField from '../components/PasswordField';
+import PinInput from '../components/PinInput';
 import SignupFlow from '../components/SignupFlow';
 import { Alert, Button, Field, Input } from '../components/ui';
 
@@ -33,23 +34,6 @@ const afterLogin = (u: User, from?: string) => (from && !AUTH_PATHS.includes(fro
 /** Carried between the sign-in, sign-up and forgot-password pages, so nothing has to be typed twice. */
 type AuthNav = { from?: string; email?: string; notice?: string };
 const useAuthNav = () => (useLocation().state || {}) as AuthNav;
-
-function PinInput({ value, onChange, inputRef }: { value: string; onChange: (v: string) => void; inputRef: Ref<HTMLInputElement> }) {
-  return (
-    <Input
-      ref={inputRef}
-      id="pin"
-      type="password"
-      value={value}
-      onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
-      inputMode="numeric"
-      autoComplete="off"
-      placeholder="••••••"
-      className="text-center font-mono text-lg tracking-[0.5em]"
-      required
-    />
-  );
-}
 
 export function LoginPage() {
   usePageTitle('Sign in');
@@ -161,7 +145,7 @@ export function RegisterPage() {
   }
 
   return (
-    <Card title={`Join ${settings.siteName}`} subtitle="You must be 18 or older to create an account. You’ll save a passkey on this device to finish.">
+    <Card title={`Join ${settings.siteName}`} subtitle="You must be 18 or older to create an account. A passkey is optional.">
       <SignupFlow />
       <p className="mt-6 text-center text-sm text-zinc-400">
         Already have an account? <Link to="/login" state={carry} className="text-brand-400 hover:underline">Sign in</Link>
