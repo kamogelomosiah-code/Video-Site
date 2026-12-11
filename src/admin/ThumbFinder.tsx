@@ -236,7 +236,7 @@ export function ThumbFinder({ video, onClose, onSaved }: { video: ThumbInfo | nu
             <Button type="submit" variant="secondary" className="shrink-0" disabled={!imageUrl.trim()} loading={!!imageUrl.trim() && busy === imageUrl.trim()}><ImageUp className="h-4 w-4" /> Use link</Button>
           </form>
 
-          <details className="rounded-xl border border-zinc-800 p-3" open={sites.length > 0}>
+          <details className="rounded-xl bg-zinc-900/50 p-3" open={sites.length > 0}>
             <summary className="cursor-pointer text-sm font-medium">Search other image websites</summary>
             <div className="mt-2 space-y-2">
               <form onSubmit={addSite} className="flex gap-2">
@@ -245,7 +245,7 @@ export function ThumbFinder({ video, onClose, onSaved }: { video: ThumbInfo | nu
               </form>
               {!!sites.length && <div className="flex flex-wrap gap-2">
                 {sites.map((site) => (
-                  <span key={site} className="inline-flex items-center gap-1 rounded-full border border-zinc-700 px-2.5 py-1 text-xs">
+                  <span key={site} className="inline-flex items-center gap-1 rounded-full bg-zinc-900/50 px-2.5 py-1 text-xs">
                     <button type="button" onClick={() => openSiteSearch(site)} className="inline-flex items-center gap-1 hover:text-brand-300">{site}<ExternalLink className="h-3 w-3" /></button>
                     <button type="button" onClick={() => removeSite(site)} className="ml-1 text-zinc-500 hover:text-white" aria-label={`Remove ${site}`}>×</button>
                   </span>
@@ -277,7 +277,7 @@ export function HdAllBar({ onDone }: { onDone: () => void }) {
   const { hd, low, unchecked, pornpics, total } = s.counts || {};
   if (!s.running && !(hd || low || unchecked)) return null; // no videos yet
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 px-4 py-3 text-sm" data-testid="hd-bar">
+    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-zinc-900/50 px-4 py-3 text-sm" data-testid="hd-bar">
       <ImageUp className="h-5 w-5 text-brand-400" />
       {s.running ? (
         <>
@@ -286,15 +286,20 @@ export function HdAllBar({ onDone }: { onDone: () => void }) {
         </>
       ) : (
         <>
-          <span className="min-w-[14rem] flex-1">
+          <span className="min-w-0 flex-1 basis-56">
             <b>{pornpics || 0}</b> of {total || 0} pictures from pornpics.com · {hd || 0} HD · <b className="text-amber-300">{low || 0} not HD</b>{unchecked ? ` · ${unchecked} not checked yet` : ''}
             {s.finishedAt && <span className="text-zinc-500"> · last run: {s.replaced} replaced{s.noMatch ? `, ${s.noMatch} with no match` : ''}{s.upgraded ? `, ${s.upgraded} enlarged` : ''}</span>}
-            <span className="block text-xs text-zinc-500">Make all HD enlarges every picture. Only pictures that can't be made HD are replaced with the best match on pornpics.com, found from each video's title, names, tags and category. The old picture is kept: open a video's picture button to put it back.</span>
-            <label className="mt-1 flex items-center gap-1.5 text-xs text-zinc-400"><input type="checkbox" className="h-6 w-6 shrink-0 accent-brand-500 sm:h-4 sm:w-4" checked={replaceAll} onChange={(e) => setReplaceAll(e.target.checked)} data-testid="hd-replace-all" /> Replace every picture with its pornpics.com match, even HD ones (loose matches: check the results)</label>
-            <label className="mt-1 flex items-center gap-1.5 text-xs text-zinc-400"><input type="checkbox" className="h-6 w-6 shrink-0 accent-brand-500 sm:h-4 sm:w-4" checked={redo} onChange={(e) => setRedo(e.target.checked)} data-testid="hd-redo" /> Also redo videos that already have a pornpics.com picture</label>
+            <details className="mt-1 text-xs text-zinc-400">
+              <summary className="inline-flex min-h-9 cursor-pointer list-none items-center text-brand-300 underline [&::-webkit-details-marker]:hidden">How it works and options</summary>
+              <span className="block text-zinc-500">Make all HD enlarges every picture. Only pictures that can't be made HD are replaced with the best match on pornpics.com, found from each video's title, names, tags and category. The old picture is kept: open a video's picture button to put it back.</span>
+              <label className="mt-1 flex items-start gap-2"><input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-brand-500 sm:h-4 sm:w-4" checked={replaceAll} onChange={(e) => setReplaceAll(e.target.checked)} data-testid="hd-replace-all" /> Replace every picture with its pornpics.com match, even HD ones (loose matches: check the results)</label>
+              <label className="mt-1 flex items-start gap-2"><input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-brand-500 sm:h-4 sm:w-4" checked={redo} onChange={(e) => setRedo(e.target.checked)} data-testid="hd-redo" /> Also redo videos that already have a pornpics.com picture</label>
+            </details>
           </span>
-          {!!unchecked && <Button variant="secondary" onClick={() => start(true)} data-testid="hd-unchecked">Check new ones</Button>}
-          <Button onClick={() => start(false)} data-testid="hd-all">Make all HD</Button>
+          <span className="flex w-full gap-2 sm:w-auto">
+          {!!unchecked && <Button variant="secondary" onClick={() => start(true)} data-testid="hd-unchecked" className="flex-1 sm:flex-none">Check new ones</Button>}
+          <Button onClick={() => start(false)} data-testid="hd-all" className="flex-1 sm:flex-none">Make all HD</Button>
+          </span>
         </>
       )}
     </div>

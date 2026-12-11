@@ -71,10 +71,10 @@ export function SitemapPanel() {
       </div>
       <p className="text-xs text-zinc-500">Other pages are the home page, each category, each topic with 2+ videos and the advertise page. Hidden videos are left out. Videos include their thumbnail so they can appear in Google Images.</p>
 
-      <div className="overflow-hidden rounded-xl border border-zinc-900">
+      <div className="overflow-hidden rounded-xl bg-zinc-900/50">
         <table className="w-full text-left text-sm">
           <thead className="bg-zinc-900/60 text-xs text-zinc-500"><tr><th className="px-3 py-2 font-medium">File</th><th className="px-3 py-2 text-right font-medium">Addresses</th><th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Size</th><th className="px-3 py-2" /></tr></thead>
-          <tbody className="divide-y divide-zinc-900" data-testid="sitemap-files">
+          <tbody className="divide-y divide-white/[.06]" data-testid="sitemap-files">
             <tr>
               <td className="px-3 py-2 font-mono text-xs">sitemap.xml <span className="font-sans text-zinc-500">(index: submit this one)</span></td>
               <td className="px-3 py-2 text-right tabular-nums text-zinc-400">{info.files.length} files</td>
@@ -83,7 +83,7 @@ export function SitemapPanel() {
             </tr>
             {info.files.map((f) => (
               <tr key={f.name}>
-                <td className="px-3 py-2 font-mono text-xs"><a href={pathOf(f.url)} target="_blank" rel="noopener noreferrer" className="hover:underline">{f.name}</a></td>
+                <td className="px-3 py-2 font-mono text-xs"><a href={pathOf(f.url)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center hover:underline">{f.name}</a></td>
                 <td className="px-3 py-2 text-right tabular-nums">{f.count.toLocaleString()}</td>
                 <td className="hidden px-3 py-2 text-right text-zinc-500 sm:table-cell">{size(f.bytes)}</td>
                 <td className="px-3 py-2 text-right"><a href={pathOf(f.url)} download className="inline-flex h-11 w-11 items-center justify-center rounded-full text-zinc-400 hover:text-zinc-200 sm:h-9 sm:w-9" aria-label={`Download ${f.name}`}><Download className="h-4 w-4" /></a></td>
@@ -127,9 +127,9 @@ export function SitemapPanel() {
         {note && <p className={cx('mt-2 text-sm', note.ok ? 'text-emerald-300' : 'text-amber-300')} data-testid="sitemap-note">{note.message}</p>}
       </div>
 
-      <details className="rounded-xl border border-zinc-900">
-        <summary className="cursor-pointer px-3 py-2 text-sm text-zinc-400 hover:text-zinc-200">Show sitemap.xml</summary>
-        <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all border-t border-zinc-900 p-3 text-[11px] leading-relaxed text-zinc-300" data-testid="sitemap-xml">{info.index.replace(/></g, '>\n<')}</pre>
+      <details className="rounded-xl bg-zinc-900/50">
+        <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm text-zinc-400 hover:text-zinc-200">Show sitemap.xml</summary>
+        <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all border-t border-white/[.06] p-3 text-[11px] leading-relaxed text-zinc-300" data-testid="sitemap-xml">{info.index.replace(/></g, '>\n<')}</pre>
       </details>
     </div>
   );

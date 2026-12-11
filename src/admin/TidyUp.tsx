@@ -101,7 +101,7 @@ export function TidyUp({ open, onClose, onDone }: { open: boolean; onClose: () =
               <Button onClick={apply} loading={busy} disabled={!!nothing || !(pick.cats || pick.tags || pick.actors)} data-testid="tidy-apply"><Check className="h-4 w-4" /> Apply</Button>
             </div>
 
-            <section className="space-y-2 rounded-xl border border-zinc-800 p-3" data-testid="tidy-dups">
+            <section className="space-y-2 rounded-xl bg-zinc-900/50 p-3" data-testid="tidy-dups">
               <div className="flex flex-wrap items-center gap-2">
                 <Copy className="h-4 w-4 text-zinc-400" />
                 <p className="flex-1 text-sm font-medium">{dups.length ? `${dups.length} group(s) of duplicates` : 'No duplicates found'}</p>
@@ -134,7 +134,7 @@ export function TidyUp({ open, onClose, onDone }: { open: boolean; onClose: () =
 
 function Section({ on, onToggle, icon, title, hint, disabled, children, testId }: { on: boolean; onToggle: (x: boolean) => void; icon: React.ReactNode; title: string; hint: string; disabled?: boolean; children: React.ReactNode; testId?: string }) {
   return (
-    <section className={cx('rounded-xl border p-3', disabled ? 'border-zinc-900 opacity-60' : on ? 'border-brand-500/40 bg-brand-500/5' : 'border-zinc-800')} data-testid={testId}>
+    <section className={cx('rounded-xl p-3', disabled ? 'bg-zinc-900/30 opacity-60' : on ? 'bg-brand-500/10' : 'bg-zinc-900/50')} data-testid={testId}>
       <label className="flex cursor-pointer items-start gap-2.5">
         <input type="checkbox" className="mt-1 accent-brand-500" checked={on && !disabled} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
         <span className="min-w-0 flex-1">

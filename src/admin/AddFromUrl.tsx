@@ -171,7 +171,7 @@ export default function AddFromUrl() {
         </p>
       </div>
 
-      <section className="space-y-4 rounded-2xl border border-zinc-900 bg-zinc-950 p-4 sm:p-6">
+      <section className="space-y-4 rounded-2xl bg-zinc-900/50 p-4 sm:p-6">
         <label className="block space-y-1.5">
           <span className="block text-sm font-medium text-zinc-300">Links <span className="font-normal text-zinc-500">· one per line</span></span>
           <Textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={'https://www.example.com/watch/123\nhttps://www.example.com/videos'} className="font-mono text-xs sm:text-sm" spellCheck={false} />
@@ -183,7 +183,7 @@ export default function AddFromUrl() {
         {scan && (
           <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-300">
             <span className="text-zinc-400">“Next” pages to follow</span>
-            <div className="inline-flex flex-wrap rounded-full border border-zinc-800 bg-zinc-900/70 p-1" role="radiogroup" aria-label="Pages to follow" data-testid="scan-pages">
+            <div className="inline-flex flex-wrap rounded-full bg-zinc-900/70 p-1" role="radiogroup" aria-label="Pages to follow" data-testid="scan-pages">
               {[1, 3, 5, 10, 20].map((n) => (
                 <button key={n} type="button" role="radio" aria-checked={pages === n} onClick={() => setPages(n)} className={cx('h-11 rounded-full px-4 text-sm font-medium transition-colors sm:h-8 sm:px-3 sm:text-xs', pages === n ? 'bg-brand-500 text-[var(--on-accent)]' : 'text-zinc-400 hover:text-white')}>
                   {n === 1 ? 'Just this one' : n}
@@ -192,7 +192,7 @@ export default function AddFromUrl() {
             </div>
           </div>
         )}
-        <div className="flex flex-col gap-3 border-t border-zinc-900 pt-4 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 border-t border-white/[.06] pt-4 sm:flex-row sm:items-center">
           <Button onClick={fetchAll} loading={busy} disabled={!urls.length} data-testid="fetch-urls" className="w-full sm:w-auto">
             {!busy && <Search className="h-4 w-4" />} {busy ? 'Searching…' : scan ? 'Find videos' : 'Read details'}{urls.length > 1 ? ` (${Math.min(urls.length, scan ? 10 : 25)} links)` : ''}
           </Button>
@@ -215,8 +215,8 @@ export default function AddFromUrl() {
       </section>
 
       {rows.length > 0 && (
-        <section className="overflow-hidden rounded-2xl border border-zinc-900 bg-zinc-950">
-          <div className="space-y-3 border-b border-zinc-900 p-4 sm:p-5">
+        <section className="overflow-hidden rounded-2xl bg-zinc-900/50">
+          <div className="space-y-3 border-b border-white/[.06] p-4 sm:p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-lg font-semibold" data-testid="found-count">Found {rows.length} video{rows.length === 1 ? '' : 's'}</h2>
               {via.length > 0 && <p className="text-xs text-zinc-500">Found using: {via.join(', ')}</p>}
@@ -240,13 +240,13 @@ export default function AddFromUrl() {
               </Select>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <button type="button" className="inline-flex min-h-11 items-center rounded-full border border-zinc-800 px-4 hover:bg-zinc-900 sm:min-h-9 sm:px-3" onClick={() => selectShown(true)} data-testid="select-all">Select all</button>
-              <button type="button" className="inline-flex min-h-11 items-center rounded-full border border-zinc-800 px-4 hover:bg-zinc-900 sm:min-h-9 sm:px-3" onClick={() => selectShown(false)} data-testid="select-none">Select none</button>
-              <label className="flex items-center min-h-9 gap-1.5 rounded-full border border-zinc-800 px-3 text-zinc-400"><input type="checkbox" className="accent-brand-500" checked={onlyUnsorted} onChange={(e) => setOnlyUnsorted(e.target.checked)} data-testid="only-unsorted" /> Needs a category ({rows.filter((r) => !r.category).length})</label>
+              <button type="button" className="inline-flex min-h-11 items-center rounded-full bg-zinc-900/50 px-4 hover:bg-zinc-900 sm:min-h-9 sm:px-3" onClick={() => selectShown(true)} data-testid="select-all">Select all</button>
+              <button type="button" className="inline-flex min-h-11 items-center rounded-full bg-zinc-900/50 px-4 hover:bg-zinc-900 sm:min-h-9 sm:px-3" onClick={() => selectShown(false)} data-testid="select-none">Select none</button>
+              <label className="flex items-center min-h-9 gap-1.5 rounded-full bg-zinc-900/50 px-3 text-zinc-400"><input type="checkbox" className="accent-brand-500" checked={onlyUnsorted} onChange={(e) => setOnlyUnsorted(e.target.checked)} data-testid="only-unsorted" /> Needs a category ({rows.filter((r) => !r.category).length})</label>
             </div>
           </div>
           {!shown.length && <p className="p-5 text-sm text-zinc-500">No found videos match “{filter}”.</p>}
-          <ul className="divide-y divide-zinc-900" data-testid="scraped-rows">
+          <ul className="divide-y divide-white/[.06]" data-testid="scraped-rows">
             {shown.map((r) => (
               <li key={r.key} className={cx('grid grid-cols-[auto_1fr] gap-3 p-4 transition-colors sm:grid-cols-[auto_auto_1fr] sm:p-5', r.selected ? 'bg-brand-500/[.04]' : '')}>
                 <input type="checkbox" className="mt-2 h-6 w-6 accent-brand-500 sm:h-4 sm:w-4" disabled={r.exists} checked={r.selected} onChange={(e) => update(r.key, { selected: e.target.checked })} aria-label={`Include ${r.title}`} />
@@ -308,7 +308,7 @@ export default function AddFromUrl() {
       )}
 
       {rows.length > 0 && (
-        <div className="sticky bottom-[calc(80px+env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-2xl border border-zinc-800 bg-zinc-950 p-3 shadow-2xl shadow-black/40 sm:flex-row sm:items-center sm:justify-between md:bottom-4">
+        <div className="sticky bottom-[calc(80px+env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-2xl bg-zinc-950 p-3 shadow-2xl shadow-black/40 sm:flex-row sm:items-center sm:justify-between md:bottom-4">
           <span className="text-sm text-zinc-400">{checked.length} selected · videos already on the site are skipped</span>
           <Button onClick={add} loading={saving} disabled={!checked.length} data-testid="add-scraped" className="w-full sm:w-auto"><Plus className="h-4 w-4" /> Add {checked.length} video{checked.length === 1 ? '' : 's'}</Button>
         </div>

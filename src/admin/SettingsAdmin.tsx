@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { SiteSettings } from '../../shared/types';
 import { api } from '../lib/api';
 import { useSettings, usePageTitle } from '../lib/settings';
 import { useFetch } from '../lib/utils';
-import { Check, Monitor, Moon, Sun } from 'lucide-react';
+import { Check, ChevronDown, Monitor, Moon, Sun } from 'lucide-react';
 import { Alert, Button, Field, Input, Spinner, Textarea, Toggle, cx, useToast } from '../components/ui';
 import { SitemapPanel } from './SitemapPanel';
 import { SeoPanel } from './SeoPanel';
@@ -30,7 +30,7 @@ function Appearance({ mode, accent, onMode, onAccent }: { mode: ThemeMode; accen
               role="radio"
               aria-checked={mode === m.id}
               onClick={() => onMode(m.id)}
-              className={cx('ripple flex items-center gap-3 rounded-xl border p-3.5 text-left transition-colors', mode === m.id ? 'border-brand-500 bg-brand-500/10' : 'border-zinc-800 hover:border-zinc-700 hover:bg-white/[.03]')}
+              className={cx('ripple flex items-center gap-3 rounded-xl p-3.5 text-left transition-colors', mode === m.id ? 'bg-brand-500/15 ring-1 ring-brand-500/60' : 'bg-zinc-900/50 hover:bg-zinc-900')}
             >
               <span className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-full', mode === m.id ? 'bg-brand-500 text-[var(--on-accent)]' : 'bg-zinc-900 text-zinc-400')}><m.icon className="h-4 w-4" /></span>
               <span className="min-w-0"><span className="block text-sm font-semibold">{m.label}</span><span className="block text-xs text-zinc-500">{m.hint}</span></span>
@@ -51,13 +51,13 @@ function Appearance({ mode, accent, onMode, onAccent }: { mode: ThemeMode; accen
               </button>
             );
           })}
-          <label className="ml-1 flex items-center gap-2 rounded-full border border-zinc-800 py-1 pl-1 pr-3 text-sm text-zinc-300">
+          <label className="ml-1 flex items-center gap-2 rounded-full bg-zinc-900/50 py-1 pl-1 pr-3 text-sm text-zinc-300">
             <input type="color" value={accent} onChange={(e) => onAccent(e.target.value)} className="h-11 w-11 cursor-pointer rounded-full border-0 bg-transparent p-0 sm:h-8 sm:w-8" aria-label="Custom accent colour" />
             <input value={hex} onChange={(e) => { setHex(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) onAccent(e.target.value.toLowerCase()); }} className="min-h-11 w-24 bg-transparent font-mono text-sm uppercase sm:min-h-8 sm:w-20 sm:text-xs outline-none" aria-label="Accent colour code" maxLength={7} />
           </label>
         </div>
       </div>
-      <div className="rounded-xl border border-zinc-800 bg-[var(--page-bg)] p-4" aria-label="Preview">
+      <div className="rounded-xl bg-[var(--page-bg)] p-4" aria-label="Preview">
         <p className="mb-3 text-xs font-medium uppercase tracking-wide text-zinc-500">Preview</p>
         <div className="flex flex-wrap items-center gap-3">
           <Button>Primary button</Button>
@@ -71,12 +71,24 @@ function Appearance({ mode, accent, onMode, onAccent }: { mode: ThemeMode; accen
   );
 }
 
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+/** On a phone every section starts closed (except the first) so the page is short; on a computer they all start open. */
+const wide = () => typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 768px)').matches;
+
+function Section({ title, description, children, first }: { title: string; description?: string; children: ReactNode; first?: boolean }) {
+  const [open, setOpen] = useState(() => !!first || wide());
+  const id = useId();
   return (
-    <section className="rounded-2xl border border-zinc-900 bg-zinc-950 p-5 sm:p-6">
-      <h2 className="font-semibold">{title}</h2>
-      {description && <p className="mt-0.5 text-sm text-zinc-500">{description}</p>}
-      <div className="mt-4 space-y-4">{children}</div>
+    <section className="rounded-2xl bg-zinc-900/50">
+      <h2>
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls={id} className="flex min-h-14 w-full items-center gap-3 rounded-2xl p-5 text-left sm:px-6" data-testid="settings-section">
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{title}</span>
+            {description && <span className="mt-0.5 block text-sm font-normal text-zinc-500">{description}</span>}
+          </span>
+          <ChevronDown className={cx('h-5 w-5 shrink-0 text-zinc-500 transition-transform', open && 'rotate-180')} aria-hidden />
+        </button>
+      </h2>
+      <div id={id} hidden={!open} className="space-y-4 px-5 pb-5 sm:px-6 sm:pb-6">{children}</div>
     </section>
   );
 }
@@ -129,15 +141,15 @@ export default function SettingsAdmin() {
   return (
     <form onSubmit={save} className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold">Site settings</h1>
           <p className="text-sm text-zinc-400">Everything here updates the live site as soon as you save.</p>
         </div>
-        <Button type="submit" loading={saving}>Save settings</Button>
+        <Button type="submit" loading={saving} className="max-sm:hidden">Save settings</Button>
       </div>
       {error && <Alert>{error}</Alert>}
 
-      <Section title="General">
+      <Section title="General" first>
         {text('siteName', 'Site name', 'Shown in the header, browser tab and emails.')}
         {text('contactEmail', 'Contact email', 'Shown in the footer and legal pages.', 'hello@yoursite.com')}
         {text('footerText', 'Footer text', 'Leave blank for “© year Site name”.')}
@@ -211,8 +223,9 @@ export default function SettingsAdmin() {
         {area('termsOfService', 'Terms of service', undefined, 8)}
       </Section>
 
-      <div className="flex justify-end">
-        <Button type="submit" loading={saving}>Save settings</Button>
+      {/* One Save button, always in reach: pinned above the bottom edge on a phone. */}
+      <div className="sticky bottom-0 -mx-4 border-t border-white/[.06] bg-black/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:flex sm:justify-end sm:border-0 sm:bg-transparent sm:p-0">
+        <Button type="submit" loading={saving} className="w-full sm:w-auto">Save settings</Button>
       </div>
     </form>
   );
