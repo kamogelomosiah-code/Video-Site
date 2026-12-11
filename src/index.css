@@ -86,8 +86,26 @@ body,
   min-height: 100%;
 }
 
+/* Phones scroll up and down only: nothing may push the page sideways, whatever device or text size. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overflow-x: clip;
+  max-width: 100%;
+}
+img, video, canvas, svg, iframe, table { max-width: 100%; }
+img, video { height: auto; }
+h1, h2, h3, h4, p, li, a, td, th, label { overflow-wrap: anywhere; }
+pre, textarea, input, select { max-width: 100%; }
+@media (max-width: 639px) {
+  /* Inputs at 16px stop iPhones zooming the page in (and so sideways) when one is tapped. */
+  input, select, textarea { font-size: 16px; }
+}
+
 body {
   margin: 0;
+  max-width: 100vw;
+  overflow-x: clip;
   background: var(--page-bg);
   color: var(--color-zinc-50);
   -webkit-font-smoothing: antialiased;

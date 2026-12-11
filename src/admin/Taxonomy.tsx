@@ -357,13 +357,13 @@ function SpaceMap({ ads }: { ads: AdUnit[] }) {
   );
   return (
     <section aria-label="Ad spaces" data-testid="ad-spaces">
-      <div className="mb-6 grid gap-3 sm:grid-cols-2">
+      <div className="mb-6 grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
         {AD_SLOTS.map((s) => {
           const live = ads.filter((a) => a.slot === s.id && running(a));
           const z = sizes[s.id];
           const isDefault = JSON.stringify(z) === JSON.stringify(defaultsOf(s.id));
           return (
-            <div key={s.id} className="rounded-xl border border-zinc-900 bg-zinc-950 p-4" data-testid={`space-${s.id}`}>
+            <div key={s.id} className="min-w-0 rounded-xl border border-zinc-900 bg-zinc-950 p-4" data-testid={`space-${s.id}`}>
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="font-semibold">{s.label}</p>
@@ -375,7 +375,7 @@ function SpaceMap({ ads }: { ads: AdUnit[] }) {
                 <Outline w={z.w || 1} h={z.h || 1} label="Computer" max={Math.max(z.w, z.mw * 2, 1)} />
                 <Outline w={z.mw || 1} h={z.mh || 1} label="Phone" max={Math.max(z.w, z.mw * 2, 1)} />
               </div>
-              <div className="mt-3 grid gap-3 min-[420px]:grid-cols-2">
+              <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3 min-[420px]:grid-cols-2">
                 <div>
                   <p className="mb-1 text-xs font-medium text-zinc-300">Computer &amp; tablet</p>
                   <div className="flex items-center gap-1">{num(s.id, 'w', `${s.label} width on computers`, minW, maxW)}<span className="text-zinc-500">×</span>{num(s.id, 'h', `${s.label} height on computers`, minH, maxH)}</div>
@@ -457,11 +457,11 @@ function AdsOverview({ ads, onChanged, onEditSite }: { ads: AdUnit[]; onChanged:
           <div><dt className="text-xs text-zinc-500">Click rate</dt><dd className="font-semibold tabular-nums">{pct({ impressions: shown, clicks })}</dd></div>
         </dl>
       </div>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 xl:grid-cols-3">
         {AD_SLOTS.map((s) => {
           const here = ads.filter((a) => a.slot === s.id).sort((a, b) => Number(running(b)) - Number(running(a)) || (b.weight || 0) - (a.weight || 0));
           return (
-            <div key={s.id} className={cx('rounded-xl border bg-zinc-950 p-3', here.some(running) && settings.adsEnabled ? 'border-emerald-500/25' : 'border-zinc-900')} data-testid={`overview-${s.id}`}>
+            <div key={s.id} className={cx('min-w-0 rounded-xl border bg-zinc-950 p-3', here.some(running) && settings.adsEnabled ? 'border-emerald-500/25' : 'border-zinc-900')} data-testid={`overview-${s.id}`}>
               <div className="mb-2 flex items-baseline justify-between gap-2">
                 <p className="truncate text-sm font-semibold">{s.label}</p>
                 <span className="shrink-0 text-[11px] text-zinc-500">{adSlotSize(s.id, settings.adSizes, false).label}</span>
@@ -484,7 +484,7 @@ function AdsOverview({ ads, onChanged, onEditSite }: { ads: AdUnit[]; onChanged:
             </div>
           );
         })}
-        <div className={cx('rounded-xl border bg-zinc-950 p-3', siteHosts.length && settings.adNetworkEnabled && settings.adsEnabled ? 'border-emerald-500/25' : 'border-zinc-900')} data-testid="overview-site">
+        <div className={cx('min-w-0 rounded-xl border bg-zinc-950 p-3', siteHosts.length && settings.adNetworkEnabled && settings.adsEnabled ? 'border-emerald-500/25' : 'border-zinc-900')} data-testid="overview-site">
           <div className="mb-2 flex items-baseline justify-between gap-2">
             <p className="truncate text-sm font-semibold">Every page</p>
             <button type="button" onClick={onEditSite} className="shrink-0 text-xs text-brand-300 underline hover:text-brand-200">Edit</button>
