@@ -471,7 +471,7 @@ export function htmlHandler(template: (url: string) => Promise<string>) {
         res.setHeader('Clear-Site-Data', '"cache"');
         res.append('Set-Cookie', `ac_v=2; Path=/; Max-Age=31536000; SameSite=Lax${req.secure ? '; Secure' : ''}`);
       }
-      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate, stale-if-error=604800');
       // The admin area is never listed in search results (it is protected by sign-in on the server too).
       if (req.path.startsWith('/admin') || req.path === '/me' || req.path.startsWith('/me/')) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       sendCompressed(req, res, hit.html, 'text/html; charset=utf-8');
