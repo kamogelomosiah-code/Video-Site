@@ -10,6 +10,7 @@ import { db, type Filter } from './db';
 import { toPublic, videoFilter } from './videos';
 import { foldText } from '../shared/video';
 import type { PublicVideo } from '../shared/types';
+import { suggestActors } from './actors';
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -74,13 +75,13 @@ function score(m: any, terms: string[], phrase: string, cats: any[]): number {
 
 export async function searchVideos(
   q: string,
-  o: { category?: string; tag?: string; page?: number; limit?: number; sort?: string } = {},
+  o: { category?: string; tag?: string; actor?: string; page?: number; limit?: number; sort?: string } = {},
 ): Promise<{ items: PublicVideo[]; total: number; page: number; pages: number; loose: boolean }> {
   const page = Math.max(1, o.page || 1);
   const limit = Math.min(60, Math.max(1, o.limit || 24));
   const terms = queryTerms(q);
   const cats = await categories();
-  const base = await videoFilter({ category: o.category, tag: o.tag, publicOnly: true });
+  const base = await videoFilter({ category: o.category, tag: o.tag, actor: o.actor, publicOnly: true });
   const strict: Filter = { ...base, $and: terms.map((t) => termFilter(t, cats)) };
   const phrase = terms.join(' ');
   const rank = (list: any[]) => list.map((m) => ({ m, s: score(m, terms, phrase, cats) })).sort((a, b) => b.s - a.s).map((x) => x.m);
@@ -136,14 +137,14 @@ export const clearSearchCaches = () => { tagIndex = null; catCache = null; };
 
 export async function suggest(q: string) {
   const terms = queryTerms(q);
-  if (!terms.length) return { videos: [], tags: [], categories: [] };
+  if (!terms.length) return { videos: [], tags: [], categories: [], actors: [] };
   const last = terms[terms.length - 1];
   const cats = await categories();
-  const [found, tags] = await Promise.all([searchVideos(q, { limit: 5 }), allTags()]);
+  const [found, tags, actors] = await Promise.all([searchVideos(q, { limit: 5 }), allTags(), suggestActors(q, 4)]);
   const tagHits = tags
     .filter(([t]) => { const f = foldText(t); return terms.every((x) => variants(x).some((v) => f.includes(v)) || f.startsWith(last)); })
     .slice(0, 6)
     .map(([t, count]) => ({ tag: t, count }));
   const catHits = cats.filter((c) => terms.some((t) => catsFor(t, cats).includes(c.slug))).slice(0, 3).map((c) => ({ slug: c.slug, name: c.name }));
-  return { videos: found.items, tags: tagHits, categories: catHits };
+  return { videos: found.items, tags: tagHits, categories: catHits, actors };
 }

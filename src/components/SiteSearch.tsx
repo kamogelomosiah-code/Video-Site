@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Hash, LayoutGrid, Search, X } from 'lucide-react';
+import { Hash, LayoutGrid, Search, X, UserRound } from 'lucide-react';
 import type { PublicVideo } from '../../shared/types';
 import { api } from '../lib/api';
 import { useDebounced } from '../lib/utils';
@@ -8,8 +8,8 @@ import { categoryPath, tagPath, videoPath } from '../../shared/seo';
 import { Thumb } from './Media';
 import { cx } from './ui';
 
-type Suggest = { videos: PublicVideo[]; tags: { tag: string; count: number }[]; categories: { slug: string; name: string }[] };
-type Option = { key: string; to: string; kind: 'search' | 'video' | 'tag' | 'category'; label: string; video?: PublicVideo; extra?: string };
+type Suggest = { videos: PublicVideo[]; tags: { tag: string; count: number }[]; categories: { slug: string; name: string }[]; actors?: { slug: string; name: string; count: number }[] };
+type Option = { key: string; to: string; kind: 'search' | 'video' | 'tag' | 'category' | 'actor'; label: string; video?: PublicVideo; extra?: string };
 
 /**
  * The site search box. As you type it suggests videos, tags and categories; Enter (or the button)
@@ -44,6 +44,8 @@ export default function SiteSearch({ variant = 'header', autoFocus, onDone }: { 
   const options: Option[] = [];
   if (q.trim()) options.push({ key: 's', to: `/?q=${encodeURIComponent(q.trim())}`, kind: 'search', label: `Search for “${q.trim()}”` });
   if (data && q.trim().length >= 2) {
+    // Performers and categories first: they lead to whole lists of videos.
+    (data.actors || []).forEach((a) => options.push({ key: `a${a.slug}`, to: `/actor/${a.slug}`, kind: 'actor', label: a.name, extra: `Performer · ${a.count} video${a.count === 1 ? '' : 's'}` }));
     data.videos.forEach((v) => options.push({ key: `v${v.id}`, to: videoPath(v), kind: 'video', label: v.title, video: v }));
     data.tags.forEach((t) => options.push({ key: `t${t.tag}`, to: tagPath(t.tag), kind: 'tag', label: `#${t.tag}`, extra: `${t.count} video${t.count === 1 ? '' : 's'}` }));
     data.categories.forEach((c) => options.push({ key: `c${c.slug}`, to: categoryPath(c.slug), kind: 'category', label: c.name, extra: 'Category' }));
@@ -78,7 +80,7 @@ export default function SiteSearch({ variant = 'header', autoFocus, onDone }: { 
             else if (e.key === 'ArrowUp' && show) { e.preventDefault(); setActive((a) => Math.max(-1, a - 1)); }
             else if (e.key === 'Escape') { setOpen(false); setActive(-1); }
           }}
-          placeholder="Search videos, tags, creators…"
+          placeholder="Search videos, performers, categories…"
           aria-label="Search the site"
           role="combobox"
           aria-expanded={show}
@@ -119,7 +121,7 @@ export default function SiteSearch({ variant = 'header', autoFocus, onDone }: { 
                   <Thumb src={o.video.thumbnailUrl} focus={o.video.thumbFocus} alt="" className="h-9 w-16 shrink-0 rounded-md" />
                 ) : (
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-900 text-zinc-400">
-                    {o.kind === 'search' ? <Search className="h-4 w-4" /> : o.kind === 'tag' ? <Hash className="h-4 w-4" /> : <LayoutGrid className="h-4 w-4" />}
+                    {o.kind === 'search' ? <Search className="h-4 w-4" /> : o.kind === 'tag' ? <Hash className="h-4 w-4" /> : o.kind === 'actor' ? <UserRound className="h-4 w-4" /> : <LayoutGrid className="h-4 w-4" />}
                   </span>
                 )}
                 <span className="min-w-0 flex-1">

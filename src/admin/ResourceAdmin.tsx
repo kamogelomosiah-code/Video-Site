@@ -37,6 +37,10 @@ interface Props<T> {
   bulkBar?: (selectedIds: string[], done: () => void) => ReactNode;
   /** Called whenever the list is (re)loaded — lets a page show a summary above the table. */
   onLoaded?: (rows: T[]) => void;
+  /** Change this number to reload the list (after the page changed rows itself). */
+  reloadKey?: number;
+  /** Shown under the title, above the search box (e.g. an overview). */
+  intro?: ReactNode;
 }
 
 function ProductsEditor({ value, onChange }: { value: any[]; onChange: (v: any[]) => void }) {
@@ -133,7 +137,7 @@ export function FormFields({ fields, draft, set }: { fields: FieldDef[]; draft: 
 export default function ResourceAdmin<T extends { id: string }>(p: Props<T>) {
   const { toast, confirm } = useToast();
   const [params, setParams] = useSearchParams();
-  const { data, loading, error, reload } = useFetch(() => api.get<T[]>(`/admin/${p.endpoint}`), [p.endpoint]);
+  const { data, loading, error, reload } = useFetch(() => api.get<T[]>(`/admin/${p.endpoint}`), [p.endpoint, p.reloadKey]);
   const onLoaded = p.onLoaded;
   useEffect(() => {
     if (data) onLoaded?.(data);
@@ -235,11 +239,12 @@ export default function ResourceAdmin<T extends { id: string }>(p: Props<T>) {
           <h1 className="text-2xl font-bold">{p.title}</h1>
           {p.description && <p className="text-sm text-zinc-400">{p.description}</p>}
         </div>
-        <div className="flex gap-2">
+        <div className="flex shrink-0 gap-2 whitespace-nowrap">
           {typeof p.toolbar === 'function' ? p.toolbar(reload) : p.toolbar}
           <Button onClick={openCreate}><Plus className="h-4 w-4" /> Add {p.noun}</Button>
         </div>
       </div>
+      {p.intro}
       <div className="relative mb-4 max-w-sm">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${p.title.toLowerCase()}…`} className="pl-9" aria-label={`Search ${p.title}`} />

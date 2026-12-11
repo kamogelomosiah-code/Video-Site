@@ -5,7 +5,7 @@ import type { PublicVideo, VideoDetail } from '../../shared/types';
 import { api } from '../lib/api';
 import { useSeo } from '../lib/seo';
 import { useSettings } from '../lib/settings';
-import { categoryPath, summary, tagPath, videoPath } from '../../shared/seo';
+import { actorPath, categoryPath, summary, tagPath, videoPath } from '../../shared/seo';
 import { formatViews, timeAgo } from '../lib/utils';
 import { visitorId } from '../lib/visitor';
 import { remember, trackGate } from '../lib/track';
@@ -263,7 +263,7 @@ export default function VideoPage() {
               </Link>
             ))}
             {actors.map((actor) => (
-              <Link key={actor} to={`/?q=${encodeURIComponent(actor)}`} className="ripple shrink-0 rounded-lg border border-brand-500/30 px-3 py-1.5 text-sm text-brand-200 transition-colors hover:bg-brand-500/10">
+              <Link key={actor} to={actorPath(actor)} data-testid="actor-link" className="ripple shrink-0 rounded-lg border border-brand-500/30 px-3 py-1.5 text-sm text-brand-200 transition-colors hover:bg-brand-500/10">
                 {actor}
               </Link>
             ))}

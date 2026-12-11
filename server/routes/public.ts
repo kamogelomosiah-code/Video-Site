@@ -12,6 +12,7 @@ import { bump, bumpVideo, isBot, trackSearch } from '../analytics';
 import { videoPath } from '../../shared/seo';
 
 import { readFeed, type FeedAd } from '../adFeed';
+import { actorDetails, listActors } from '../actors';
 export const publicRouter = Router();
 
 /** Saved settings on top of the defaults. A blank text box means "use the default". */
@@ -45,21 +46,21 @@ publicRouter.get('/topics', async (req, res) => {
 // --- Videos ---
 
 publicRouter.get('/videos', async (req, res) => {
-  const { category, q, sort, tag } = req.query as Record<string, string>;
+  const { category, q, sort, tag, actor } = req.query as Record<string, string>;
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(60, Math.max(1, Number(req.query.limit) || 24));
   // A search uses the site search (relevance, plurals, accents, categories, close matches).
   if (q && q.trim()) {
-    const r = await searchVideos(q, { category, tag, page, limit, sort });
+    const r = await searchVideos(q, { category, tag, actor, page, limit, sort });
     if (page === 1 && !isBot(req)) trackSearch(q, r.total);
     return res.json(r);
   }
   // "smart": what's good right now, tuned to the tags the visitor likes (?for=tag1,tag2).
   if (sort === 'smart') {
     const likes = String(req.query.for || '').split(',').map((t) => t.trim()).filter(Boolean).slice(0, 10);
-    return res.json(await smartPage({ category, tag, page, limit, likes }));
+    return res.json(await smartPage({ category, tag, actor, page, limit, likes }));
   }
-  const filter = await videoFilter({ q, category, tag, publicOnly: true });
+  const filter = await videoFilter({ q, category, tag, actor, publicOnly: true });
   // ?since=<date>: only videos added after it ("new since your last visit").
   const since = String(req.query.since || '');
   if (/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(since)) filter.createdAt = { $gt: since };
@@ -68,6 +69,21 @@ publicRouter.get('/videos', async (req, res) => {
     db.count('media', filter),
   ]);
   res.json({ items: items.map(toPublic), total, page, pages: Math.ceil(total / limit) });
+});
+
+// --- Performers ---
+
+/** ?q= (name), ?sort=videos|name|views, ?page, ?limit: performers on shown videos. */
+publicRouter.get('/actors', async (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=120');
+  const sort = ['videos', 'name', 'views'].includes(String(req.query.sort)) ? (String(req.query.sort) as 'videos' | 'name' | 'views') : 'videos';
+  res.json(await listActors({ q: String(req.query.q || '').slice(0, 60), page: Number(req.query.page) || 1, limit: Number(req.query.limit) || 60, sort }));
+});
+publicRouter.get('/actors/:slug', async (req, res) => {
+  const a = await actorDetails(String(req.params.slug).toLowerCase());
+  if (!a) return res.status(404).json({ error: 'No videos with this performer' });
+  res.setHeader('Cache-Control', 'public, max-age=120');
+  res.json(a);
 });
 
 publicRouter.get('/search/suggest', async (req, res) => {

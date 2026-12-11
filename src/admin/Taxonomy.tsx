@@ -3,7 +3,7 @@ import { AD_SIZE_LIMITS, AD_SLOTS, adSlotSize, parseAdSizes, type AdSize, type A
 import { api } from '../lib/api';
 import { usePageTitle, useSettings } from '../lib/settings';
 import { Loader2, Plug, Plus, Sparkles } from 'lucide-react';
-import { Badge, Button, Field, Input, Textarea, Toggle, useToast } from '../components/ui';
+import { Badge, Button, Field, Input, Textarea, Toggle, cx, useToast } from '../components/ui';
 import { parseAdCode } from '../../shared/adcode';
 import ResourceAdmin from './ResourceAdmin';
 
@@ -345,10 +345,95 @@ function SpaceMap({ ads }: { ads: AdUnit[] }) {
   );
 }
 
+const pct = (a: { impressions?: number; clicks?: number }) => (a.impressions ? `${(((a.clicks || 0) / a.impressions) * 100).toFixed(1)}%` : '–');
+
+/** One look at every ad space: what's showing, one tap to pause or resume an ad, and a switch for all ads. */
+function AdsOverview({ ads, onChanged }: { ads: AdUnit[]; onChanged: (next: AdUnit[], reload?: boolean) => void }) {
+  const { settings, refresh } = useSettings();
+  const { toast } = useToast();
+  const [busy, setBusy] = useState('');
+  const live = ads.filter(running);
+  const shown = ads.reduce((n, a) => n + (a.impressions || 0), 0);
+  const clicks = ads.reduce((n, a) => n + (a.clicks || 0), 0);
+  const flip = async (a: AdUnit) => {
+    setBusy(a.id);
+    const next = ads.map((x) => (x.id === a.id ? { ...x, enabled: !a.enabled } : x));
+    onChanged(next);
+    try {
+      await api.put(`/admin/ads/${a.id}`, { enabled: !a.enabled });
+      toast(`${a.name} ${a.enabled ? 'paused' : 'turned on'}`);
+      onChanged(next, true);
+    } catch (e: any) {
+      toast(e.message, 'error');
+      onChanged(ads, true);
+    } finally { setBusy(''); }
+  };
+  const allAds = async (on: boolean) => {
+    setBusy('all');
+    try { await api.put('/admin/settings', { adsEnabled: on }); await refresh(); toast(on ? 'Ads are on' : 'All ads are off: the site shows none'); }
+    catch (e: any) { toast(e.message, 'error'); }
+    finally { setBusy(''); }
+  };
+  return (
+    <section className="mb-8 space-y-3" aria-label="Ads at a glance" data-testid="ads-overview">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-zinc-900 bg-zinc-950 p-4">
+        <Switch on={settings.adsEnabled} onClick={() => allAds(!settings.adsEnabled)} busy={busy === 'all'} label="Ads on the site" testId="ads-master" />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">{settings.adsEnabled ? 'Ads are on' : 'All ads are off'}</p>
+          <p className="text-xs text-zinc-500">{settings.adsEnabled ? `${live.length} running · ${ads.length - live.length} paused or scheduled` : 'Visitors see no ads anywhere. Turn on to show them again.'}</p>
+        </div>
+        <dl className="flex gap-6 text-sm">
+          <div><dt className="text-xs text-zinc-500">Shown</dt><dd className="font-semibold tabular-nums" data-testid="ads-shown">{shown.toLocaleString()}</dd></div>
+          <div><dt className="text-xs text-zinc-500">Clicks</dt><dd className="font-semibold tabular-nums">{clicks.toLocaleString()}</dd></div>
+          <div><dt className="text-xs text-zinc-500">Click rate</dt><dd className="font-semibold tabular-nums">{pct({ impressions: shown, clicks })}</dd></div>
+        </dl>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {AD_SLOTS.map((s) => {
+          const here = ads.filter((a) => a.slot === s.id).sort((a, b) => Number(running(b)) - Number(running(a)) || (b.weight || 0) - (a.weight || 0));
+          return (
+            <div key={s.id} className={cx('rounded-xl border bg-zinc-950 p-3', here.some(running) && settings.adsEnabled ? 'border-emerald-500/25' : 'border-zinc-900')} data-testid={`overview-${s.id}`}>
+              <div className="mb-2 flex items-baseline justify-between gap-2">
+                <p className="truncate text-sm font-semibold">{s.label}</p>
+                <span className="shrink-0 text-[11px] text-zinc-500">{adSlotSize(s.id, settings.adSizes, false).label}</span>
+              </div>
+              {here.length ? (
+                <ul className="space-y-1.5">
+                  {here.map((a) => (
+                    <li key={a.id} className="flex items-center gap-2.5 text-sm">
+                      <Switch on={a.enabled} onClick={() => flip(a)} busy={busy === a.id} label={`${a.name} on or off`} small testId="ad-switch" />
+                      <span className="min-w-0 flex-1">
+                        <span className={cx('block truncate', !running(a) && 'text-zinc-500')}>{a.name}</span>
+                        <span className="block truncate text-[11px] text-zinc-500">{schedule(a)} · {(a.impressions || 0).toLocaleString()} shown · {(a.clicks || 0).toLocaleString()} clicks · {pct(a)}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-zinc-500">Empty — {settings.adsEnabled && settings.adsShowPlaceholders ? `shows “${settings.adsPlaceholderText || 'Advertise here'}”` : 'nothing shows'}</p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Switch({ on, onClick, busy, label, small, testId }: { on: boolean; onClick: () => void; busy?: boolean; label: string; small?: boolean; testId?: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={onClick} disabled={busy} data-testid={testId}
+      className={cx('relative shrink-0 rounded-full transition-colors disabled:opacity-60', small ? 'h-5 w-9' : 'h-7 w-12', on ? 'bg-emerald-500' : 'bg-zinc-700')}>
+      <span className={cx('absolute top-0.5 rounded-full bg-white shadow transition-[left]', small ? 'h-4 w-4' : 'h-6 w-6', on ? (small ? 'left-[18px]' : 'left-[22px]') : 'left-0.5')} />
+    </button>
+  );
+}
+
 export function AdsAdmin() {
   usePageTitle('Admin · Ads');
   const { settings } = useSettings();
   const [ads, setAds] = useState<AdUnit[]>([]);
+  const [ver, setVer] = useState(0);
   const slotLabel = (id: string) => {
     const s = AD_SLOTS.find((x) => x.id === id);
     return s ? `${s.label} (${adSlotSize(s.id, settings.adSizes, false).label})` : `${id} — not used any more`;
@@ -356,6 +441,7 @@ export function AdsAdmin() {
   return (
     <>
       <ResourceAdmin<AdUnit>
+        reloadKey={ver}
         title="Ads"
         description="Fixed ad spaces on the site. Several ads in one space take turns (by weight). Empty spaces can show “Advertise here” — see Site settings → Ads."
         endpoint="ads"
@@ -364,6 +450,7 @@ export function AdsAdmin() {
         defaults={{ name: '', slot: 'home_top', type: 'image', enabled: true, weight: 10 }}
         searchText={(a) => `${a.name} ${a.slot}`}
         toolbar={null}
+        intro={<AdsOverview ads={ads} onChanged={(next, reload) => { setAds(next); if (reload) setVer((n) => n + 1); }} />}
         fields={(draft) => {
           const slotOk = AD_SLOTS.some((s) => s.id === draft.slot);
           const size = slotOk ? adSlotSize(draft.slot, settings.adSizes, false).label : undefined;

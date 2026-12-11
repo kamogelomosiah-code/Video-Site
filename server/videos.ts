@@ -4,6 +4,7 @@
  */
 import { db, type Filter, type Sort } from './db';
 import { hit } from './auth';
+import { clearActorIndex } from './actors';
 import { actorSlug, foldText, linkKey, searchTextOf, slugify, type CleanVideo } from '../shared/video';
 
 /** "goals" also matches "goal" (same rule as the public search). */
@@ -269,6 +270,7 @@ export async function similarTo(m: any, limit = 8): Promise<PublicVideo[]> {
 let trendCache: { at: number; value: { items: PublicVideo[]; tags: string[] } } | null = null;
 export const clearTrendingCache = () => {
   trendCache = null;
+  clearActorIndex(); // performers' counts and pictures change with the videos
 };
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 

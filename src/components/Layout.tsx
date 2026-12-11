@@ -14,7 +14,7 @@ import { useFetch } from '../lib/utils';
 import { categoryPath } from '../../shared/seo';
 import type { Category } from '../../shared/types';
 
-const NAV = [{ to: '/', label: 'Videos', end: true }];
+const NAV = [{ to: '/', label: 'Videos', end: true }, { to: '/actors', label: 'Performers', end: false }];
 
 export function Logo() {
   const { settings } = useSettings();
@@ -139,6 +139,7 @@ function Footer() {
             {cats.map((c) => (
               <li key={c.slug}><Link to={categoryPath(c.slug)} className="hover:text-zinc-300">{c.name} videos</Link></li>
             ))}
+            <li><Link to="/actors" className="font-medium text-zinc-400 hover:text-zinc-300">All performers</Link></li>
           </ul>
         </nav>
       )}

@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowUp, Check, ChevronRight, Hash, History, Search, SearchX, Film, Flame, Play, Sparkles } from 'lucide-react';
+import { ArrowUp, Check, ChevronRight, Hash, History, Search, SearchX, Film, Flame, Play, Sparkles, UserRound } from 'lucide-react';
 import type { Category, PublicVideo } from '../../shared/types';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { useSeo } from '../lib/seo';
-import { categoryPath, tagLabel, tagPath, videoPath } from '../../shared/seo';
+import { actorPath, categoryPath, tagLabel, tagPath, videoPath } from '../../shared/seo';
+import type { Actor } from './Actors';
 import { useDebounced, useFetch } from '../lib/utils';
 import { AdSlot, GridSkeleton, Thumb, VideoGrid, VideoRow } from '../components/Media';
 import SiteSearch from '../components/SiteSearch';
@@ -64,6 +65,33 @@ function GroupRow({ group }: { group: Group }) {
 }
 
 type Topic = { tag: string; label: string; count: number; cover?: PublicVideo };
+
+type ActorDetails = Actor & { related: Actor[]; tags: string[]; categories: string[] };
+
+/** The performers in the most videos, as picture cards you swipe through (home page). */
+function ActorsRow({ actors }: { actors: Actor[] | undefined }) {
+  if (!actors || actors.length < 3) return null;
+  return (
+    <section className="mb-8" aria-labelledby="actors-title" data-testid="actors-row">
+      <h2 id="actors-title" className="mb-3 flex items-center gap-2 text-lg font-bold">
+        <UserRound className="h-5 w-5 text-brand-400" /> Popular performers
+        <Link to="/actors" className="ml-auto flex items-center gap-0.5 text-sm font-medium text-zinc-400 hover:text-white">See all <ChevronRight className="h-4 w-4" /></Link>
+      </h2>
+      <div className="scrollbar-none -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
+        {actors.map((a) => (
+          <Link key={a.slug} to={actorPath(a.name)} className="on-media ripple group relative aspect-[4/3] w-36 shrink-0 snap-start overflow-hidden rounded-2xl bg-zinc-900 sm:w-44">
+            {a.cover ? <Thumb src={a.cover} focus={a.coverFocus} alt="" className="absolute inset-0 h-full w-full transition-transform duration-500 ease-emphasized group-hover:scale-105" /> : <span className="absolute inset-0 grid place-items-center text-zinc-700"><UserRound className="h-10 w-10" /></span>}
+            <span className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
+            <span className="absolute inset-x-0 bottom-0 p-3">
+              <span className="block truncate text-sm font-bold">{a.name}</span>
+              <span className="text-xs text-zinc-300">{a.count} video{a.count === 1 ? '' : 's'}</span>
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 /** Topics made from the videos' tags: picture cards you swipe through. */
 function TopicsRow({ topics }: { topics: Topic[] | undefined }) {
@@ -297,6 +325,7 @@ export default function Home() {
   const legacyCategory = params.get('category');
   const category = route.slug || 'all';
   const tag = (route.tag || '').toLowerCase();
+  const actor = (route.actor || '').toLowerCase();
   const q = urlQ.trim(); // the search box sends people to /?q=…
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<PublicVideo[]>([]);
@@ -307,11 +336,13 @@ export default function Home() {
   // Lists use the smart order (good right now + what this visitor likes); "Show newest" switches to date order.
   const [order, setOrder] = useState<'smart' | 'newest'>('smart');
   const [liked] = useState(() => likedTags());
-  useEffect(() => setPage(1), [q, category, tag, order]);
+  useEffect(() => setPage(1), [q, category, tag, actor, order]);
 
   const { data: categories } = useFetch(() => api.get<Category[]>('/categories'), []);
   const { data: trending } = useFetch(() => api.get<Trending>('/trending'), []);
   const { data: topicList } = useFetch(() => api.get<Topic[]>('/topics'), []);
+  const { data: topActors } = useFetch(() => api.get<{ items: Actor[] }>('/actors?limit=16').then((r) => r.items).catch(() => [] as Actor[]), []);
+  const { data: actorInfo, loading: actorLoading } = useFetch(() => (actor ? api.get<ActorDetails>(`/actors/${encodeURIComponent(actor)}`).catch(() => null) : Promise.resolve(null)), [actor]);
   const heroFetch = useFetch(() => api.get<Slide[]>('/hero').catch(() => [] as Slide[]), []);
   const heroList = heroFetch.loading ? undefined : heroFetch.data || [];
   const loc = useLocation();
@@ -327,9 +358,10 @@ export default function Home() {
     if (q) qs.set('q', q);
     if (category !== 'all') qs.set('category', category);
     if (tag) qs.set('tag', tag);
+    if (actor) qs.set('actor', actor);
     if (!q) {
       qs.set('sort', order);
-      if (order === 'smart' && liked.length && category === 'all' && !tag) qs.set('for', liked.join(','));
+      if (order === 'smart' && liked.length && category === 'all' && !tag && !actor) qs.set('for', liked.join(','));
     }
     api
       .get<Page>(`/videos?${qs}`)
@@ -343,7 +375,7 @@ export default function Home() {
     return () => {
       alive = false;
     };
-  }, [q, category, tag, page, order]);
+  }, [q, category, tag, actor, page, order]);
 
 
 
@@ -368,11 +400,14 @@ export default function Home() {
     io.observe(el);
     return () => io.disconnect();
   }, [loading, page, meta.pages]);
-  const listing = category !== 'all' || !!tag; // a category or tag landing page
-  const heading = tag ? `${tagLabel(tag)} videos` : cat ? `${cat.name} videos` : '';
+  const listing = category !== 'all' || !!tag || !!actor; // a category, tag or performer landing page
+  const actorName = actorInfo?.name || (actorLoading ? '' : actor.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
+  const heading = actor ? actorName : tag ? `${tagLabel(tag)} videos` : cat ? `${cat.name} videos` : '';
   useSeo(
     q
       ? { title: `${q} – search`, noindex: true }
+      : actor
+        ? { title: `${actorName} videos`, description: `${actorInfo?.count ?? meta.total} videos with ${actorName} on ${settings.siteName}.`, path: `/actor/${actor}`, noindex: !actorLoading && (actorInfo?.count || 0) < 2, image: actorInfo?.cover }
       : tag
         ? { title: `${tagLabel(tag)} videos`, description: `${meta.total} ${tagLabel(tag)} videos on ${settings.siteName}. Browse and watch the best ${tag} videos.`, path: tagPath(tag), noindex: !loading && meta.total < 2 }
         : cat
@@ -388,10 +423,21 @@ export default function Home() {
       {listing ? (
         <header className="mb-6" data-testid="listing-header">
           <nav className="mb-2 text-xs text-zinc-500" aria-label="Breadcrumb">
-            <Link to="/" className="hover:text-zinc-300">Home</Link> <span aria-hidden>›</span> <span className="text-zinc-400">{tag ? tagLabel(tag) : cat?.name || category}</span>
+            <Link to="/" className="hover:text-zinc-300">Home</Link> <span aria-hidden>›</span> {actor && <><Link to="/actors" className="hover:text-zinc-300">Performers</Link> <span aria-hidden>›</span> </>}<span className="text-zinc-400">{actor ? actorName : tag ? tagLabel(tag) : cat?.name || category}</span>
           </nav>
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{heading || `${category} videos`}</h1>
           {!loading && <p className="mt-1 text-sm text-zinc-400">{meta.total.toLocaleString()} video{meta.total === 1 ? '' : 's'}</p>}
+          {actor && !!actorInfo?.related.length && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm" data-testid="actor-related">
+              <span className="text-zinc-500">Often with</span>
+              {actorInfo.related.slice(0, 8).map((r) => <Link key={r.slug} to={actorPath(r.name)} className="ripple rounded-lg border border-brand-500/30 px-2.5 py-1 text-brand-200 hover:bg-brand-500/10">{r.name}</Link>)}
+            </div>
+          )}
+          {actor && !!actorInfo?.tags.length && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
+              {actorInfo.tags.slice(0, 8).map((t) => <Link key={t} to={tagPath(t)} className="ripple rounded-lg border border-zinc-800 px-2.5 py-1 text-zinc-300 hover:bg-white/[.06]">#{t}</Link>)}
+            </div>
+          )}
         </header>
       ) : q ? (
         // Search results: just the search bar (already holding the words), then the results.
@@ -424,12 +470,13 @@ export default function Home() {
       {/* The first ad comes after something worth watching, not before it (home page only). */}
       {!q && !listing && <AdSlot slot="home_top" className="mb-8" />}
       {!q && !listing && <TopicsRow topics={topicList ?? undefined} />}
+      {!q && !listing && <ActorsRow actors={topActors ?? undefined} />}
 
       <h2 className="mb-1 scroll-mt-24 text-lg font-bold" id="list-title">
         {q ? <>Results for “{q}” <span className="text-sm font-normal text-zinc-500">({meta.total})</span></> : order === 'newest' ? 'Newest' : listing ? 'Top picks' : liked.length ? 'Picked for you' : 'Fresh picks'}
       </h2>
       {/* The category chips stay just under the top bar while you scroll, so switching is always one tap away. */}
-      {!!categories?.length && !tag && (
+      {!!categories?.length && !tag && !actor && (
         <div className="sticky top-16 z-30 -mx-4 mb-4 bg-zinc-950/90 px-4 py-2.5 backdrop-blur-xl" data-testid="chip-bar">
           <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4" role="tablist" aria-label="Categories">
             {[{ slug: 'all', name: 'All' }, ...categories].map((c) => (
@@ -450,10 +497,12 @@ export default function Home() {
                 {(c as any).count > 0 && <span className="text-xs font-normal opacity-60">{(c as any).count}</span>}
               </Link>
             ))}
+            {/* Performers are one tap away too (phones have no header menu). */}
+            {!!topActors?.length && <Link to="/actors" className="ripple flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-zinc-800 px-3.5 text-sm text-zinc-300 hover:bg-white/[.04]" data-testid="chip-actors"><UserRound className="h-4 w-4" /> Performers</Link>}
           </div>
         </div>
       )}
-      {(!categories?.length || tag) && <div className="mb-4" />}
+      {(!categories?.length || tag || actor) && <div className="mb-4" />}
 
       {q && meta.loose && !loading && (
         <p className="mb-4 rounded-xl bg-zinc-900/60 px-4 py-3 text-sm text-zinc-300" data-testid="close-matches">

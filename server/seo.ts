@@ -17,7 +17,9 @@ import { getSettings, heroSlides } from './routes/public';
 import { linkOf, similarTo, toPublic, trending, videoFilter } from './videos';
 import { clearSearchCaches, searchVideos } from './search';
 import { categoriesWithCounts, clearDiscoverCache } from './discover';
-import { categoryPath, embedUrlFor, isMediaFile, isoDuration, pageTitle, summary, tagLabel, tagPath, videoPath } from '../shared/seo';
+import { actorPath, categoryPath, embedUrlFor, isMediaFile, isoDuration, pageTitle, summary, tagLabel, tagPath, videoPath } from '../shared/seo';
+import { actorDetails, actorIndex, listActors } from './actors';
+import { actorSlug } from '../shared/video';
 import { CARD_SIZES, pictureSet } from '../shared/image';
 import type { SiteSettings } from '../shared/types';
 
@@ -35,7 +37,7 @@ interface Page {
   canonical?: string;
   robots: string;
   image?: string;
-  type?: 'website' | 'video.other';
+  type?: 'website' | 'video.other' | 'profile';
   jsonld: object[];
   body: string;
   preloadImage?: string;
@@ -212,6 +214,56 @@ async function tagPage(tag: string, s: SiteSettings, origin: string): Promise<Pa
   };
 }
 
+/** A performer's page: every shown video with them, who they appear with, and their topics. */
+async function actorPage(slug: string, s: SiteSettings, origin: string): Promise<Page | null> {
+  const a = await actorDetails(slug);
+  if (!a) return null;
+  const filter = await videoFilter({ actor: slug, publicOnly: true });
+  const items = await latest(filter, 48);
+  const path = actorPath(a.name);
+  const description = summary(`${a.count.toLocaleString('en')} ${a.count === 1 ? 'video' : 'videos'} with ${a.name} on ${s.siteName}${items[0]?.title ? `, like ${items[0].title}` : ''}. ${a.related.length ? `Also with ${a.related.slice(0, 3).map((r) => r.name).join(', ')}.` : ''}`);
+  return {
+    status: 200,
+    title: pageTitle(s.siteName, `${a.name} videos`),
+    description,
+    canonical: origin + path,
+    // A name on a single video is a thin page: crawlable, not listed.
+    robots: a.count >= 2 ? 'index,follow,max-image-preview:large' : 'noindex,follow',
+    image: abs(origin, a.cover),
+    type: 'profile',
+    jsonld: [
+      { '@context': 'https://schema.org', '@type': 'ProfilePage', name: `${a.name} videos`, url: origin + path, description, mainEntity: { '@type': 'Person', name: a.name, url: origin + path } },
+      breadcrumbs(origin, [['Home', '/'], ['Performers', '/actors'], [a.name, path]]),
+      itemList(origin, items),
+    ],
+    body:
+      `<nav aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/actors">Performers</a> › ${esc(a.name)}</nav><h1>${esc(a.name)}</h1><p>${esc(description)}</p>${videoList(origin, items, 2)}` +
+      (a.related.length ? `<h2>Often with</h2>${chips(a.related.map((r) => [actorPath(r.name), r.name]))}` : '') +
+      (a.tags.length ? `<h2>Topics</h2>${chips(a.tags.map((t) => [tagPath(t), tagLabel(t)]))}` : ''),
+    preloadImage: abs(origin, items[0]?.thumbnailUrl),
+    preloadSizes: CARD_SIZES,
+  };
+}
+
+/** Every performer, most videos first. */
+async function actorsPage(s: SiteSettings, origin: string): Promise<Page> {
+  const { items, total } = await listActors({ limit: 120 });
+  const description = summary(`Browse ${total.toLocaleString('en')} performers on ${s.siteName}${items.length ? `, like ${items.slice(0, 4).map((a) => a.name).join(', ')}` : ''}.`);
+  return {
+    status: 200,
+    title: pageTitle(s.siteName, 'Performers'),
+    description,
+    canonical: origin + '/actors',
+    robots: total ? 'index,follow' : 'noindex,follow',
+    type: 'website',
+    jsonld: [
+      { '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Performers', url: origin + '/actors', description },
+      breadcrumbs(origin, [['Home', '/'], ['Performers', '/actors']]),
+    ],
+    body: `<nav aria-label="Breadcrumb"><a href="/">Home</a> › Performers</nav><h1>Performers</h1><p>${esc(description)}</p>${chips(items.map((a) => [actorPath(a.name), `${a.name} (${a.count})`]))}`,
+  };
+}
+
 async function videoPage(req: Request, id: string, s: SiteSettings, origin: string): Promise<Page | null> {
   const m: any = await db.get('media', id);
   if (!m || m.published === false) return null;
@@ -252,6 +304,7 @@ async function videoPage(req: Request, id: string, s: SiteSettings, origin: stri
     isAccessibleForFree: true,
     keywords: tags.length ? tags.join(', ') : undefined,
     genre: catName || undefined,
+    actor: (m.actors || []).length ? (m.actors as string[]).slice(0, 10).map((n) => ({ '@type': 'Person', name: n, url: origin + actorPath(n) })) : undefined,
     publisher: { '@type': 'Organization', name: s.siteName, url: `${origin}/`, logo: { '@type': 'ImageObject', url: `${origin}/site-icon` } },
     isFamilyFriendly: s.ageGateEnabled ? false : undefined,
     // Where the video is from: the site that hosts it (not a person).
@@ -278,6 +331,7 @@ async function videoPage(req: Request, id: string, s: SiteSettings, origin: stri
       `<p>${[site ? `From ${site}` : '', m.duration, `${(m.views || 0).toLocaleString('en')} views`].filter(Boolean).map(esc).join(' · ')}</p>` +
       (m.description ? `<p>${esc(m.description)}</p>` : '') +
       `<p><a href="/go/${esc(encodeURIComponent(m.id))}" rel="nofollow noopener" target="_blank">Watch on ${esc(site || 'the original site')}</a></p>` +
+      ((m.actors || []).length ? `<p>With ${(m.actors as string[]).slice(0, 10).map((n) => `<a href="${esc(actorPath(n))}">${esc(n)}</a>`).join(', ')}</p>` : '') +
       (tagLinks.length ? chips(tagLinks) : '') +
       `</article>` +
       (similar.length ? `<h2>More like this</h2>${videoList(origin, similar)}` : '') +
@@ -311,6 +365,14 @@ async function pageFor(req: Request): Promise<Page> {
     if (raw !== raw.toLowerCase()) return { status: 301, redirect: tagPath(raw), title: '', description: '', robots: '', jsonld: [], body: '' };
     return (await tagPage(raw, s, origin)) || notFound();
   }
+  if ((m = /^\/actor\/([^/]+)$/.exec(p))) {
+    const raw = decodeURIComponent(m[1]);
+    // One address per performer: /actor/Jane%20Doe and /actor/jane_doe move to /actor/jane-doe.
+    const slug = actorSlug(raw);
+    if (slug && slug !== raw) return { status: 301, redirect: `/actor/${slug}`, title: '', description: '', robots: '', jsonld: [], body: '' };
+    return (await actorPage(slug, s, origin)) || notFound();
+  }
+  if (p === '/actors') return actorsPage(s, origin);
   if (p === '/me' || p.startsWith('/me/')) {
     // Kamo's projects are behind a password: nothing about them in the page, and never in search results.
     return { status: 200, title: 'Projects · Locked', description: '', robots: 'noindex,nofollow', jsonld: [], body: '<h1>This section is locked</h1>' };
@@ -445,7 +507,7 @@ async function buildSitemaps(origin: string): Promise<Map<string, string>> {
   if (siteCache && Date.now() - siteCache.at < 10 * 60_000) return siteCache.files;
   const files = new Map<string, string>();
   const videos: any[] = (await db.find('media', { filter: { published: { $ne: false } }, sort: { createdAt: -1 }, limit: 200_000 })).filter((v: any) => !v.sample);
-  const cats = await activeCategories();
+  const [cats, actors] = await Promise.all([activeCategories(), actorIndex()]);
   const tagCount = new Map<string, number>();
   for (const v of videos) for (const t of v.tagKeys || []) tagCount.set(t, (tagCount.get(t) || 0) + 1);
   const newest = day(videos[0]?.updatedAt || videos[0]?.createdAt);
@@ -454,6 +516,9 @@ async function buildSitemaps(origin: string): Promise<Map<string, string>> {
     url('/', newest),
     ...cats.map((c) => url(categoryPath(c.slug), newest)),
     ...[...tagCount.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 2000).map(([t]) => url(tagPath(t), newest)),
+    // Performers in two videos or more (a single video is a thin page).
+    ...(actors.length ? [url('/actors', newest)] : []),
+    ...actors.filter((a) => a.count >= 2).slice(0, 5000).map((a) => url(`/actor/${a.slug}`, newest)),
     url('/advertise'),
   ];
   files.set('sitemap-pages.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.join('')}</urlset>\n`);

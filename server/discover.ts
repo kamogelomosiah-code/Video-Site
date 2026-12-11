@@ -150,8 +150,8 @@ export function smartOrder(docs: any[], recent: Map<string, number>, likes: stri
 }
 
 /** A page of videos in smart order (the best 400 are ordered; the rest follow, newest first). */
-export async function smartPage(o: { category?: string; tag?: string; page: number; limit: number; likes?: string[] }) {
-  const filter: Filter = await videoFilter({ category: o.category, tag: o.tag, publicOnly: true });
+export async function smartPage(o: { category?: string; tag?: string; actor?: string; page: number; limit: number; likes?: string[] }) {
+  const filter: Filter = await videoFilter({ category: o.category, tag: o.tag, actor: o.actor, publicOnly: true });
   const total = await db.count('media', filter);
   const start = (o.page - 1) * o.limit;
   const POOL = 400;
