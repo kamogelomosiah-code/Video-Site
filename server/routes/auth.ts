@@ -221,7 +221,6 @@ authRouter.post('/passkey/finish', async (req, res) => {
   if (!pk || !user || user.disabled) {
     return res.status(401).json({ error: 'That passkey isn’t set up for an account on this site.' });
   }
-  if (user.role === 'ADMIN') return res.status(403).json({ error: 'Admins sign in with a password and PIN.' });
 
   let verified: any = null;
   try {
@@ -243,6 +242,35 @@ authRouter.post('/passkey/finish', async (req, res) => {
   if (!verified?.verified) return res.status(401).json({ error: 'The passkey wasn’t accepted. Please try again.' });
   await db.put('passkeys', { ...pk, counter: verified.authenticationInfo.newCounter, lastUsedAt: new Date().toISOString() });
   await finishChallenge(row.id);
+  // An admin with a PIN also enters it after the passkey, the same as after a password.
+  if (user.role === 'ADMIN' && user.pin) {
+    const pinChallenge = await newChallenge('pin', '', { userId: user.id });
+    return res.json({ requiresPin: true, challengeId: pinChallenge });
+  }
+  res.json({ user: publicUser(user), token: await createSession(user.id, 'passkey') });
+});
+
+// --- The admin's PIN after a passkey sign-in (checked the same way, with the same limits, as after a password) ---
+
+authRouter.post('/passkey/pin', async (req, res) => {
+  const wait = hit(`passkey-ip:${clientIp(req)}`, 60, 15 * 60 * 1000);
+  if (wait) return tooMany(res, wait);
+  const row: any = await getChallenge(req.body?.challengeId, 'pin');
+  if (!row) return res.status(400).json({ error: 'That sign-in took too long. Please sign in with your passkey again.' });
+  const user: any = await db.get('users', row.userId);
+  if (!user || user.role !== 'ADMIN' || user.disabled || !user.pin) {
+    await finishChallenge(row.id);
+    return res.status(401).json({ error: 'That sign-in can’t be completed. Please sign in again.' });
+  }
+  const pinKey = `login-pin:${user.id}`;
+  const pinWait = lockedFor(pinKey, 5);
+  if (pinWait) return tooMany(res, pinWait);
+  if (String(req.body?.pin ?? '').trim() !== String(user.pin)) {
+    hit(pinKey, 5, 15 * 60 * 1000);
+    return res.status(401).json({ error: 'Incorrect PIN', requiresPin: true });
+  }
+  clearLimit(pinKey);
+  await finishChallenge(row.id);
   res.json({ user: publicUser(user), token: await createSession(user.id, 'passkey') });
 });
 
@@ -254,7 +282,6 @@ authRouter.get('/passkeys', requireUser, async (req, res) => {
 
 authRouter.post('/passkeys/start', requireUser, async (req, res) => {
   const user = (req as any).user;
-  if (user.role === 'ADMIN') return res.status(403).json({ error: 'Admin accounts sign in with a password and PIN.' });
   let rp: Rp;
   try {
     rp = relyingParty(req, (await getSettings()).siteName);

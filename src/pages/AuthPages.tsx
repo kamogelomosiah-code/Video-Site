@@ -7,6 +7,7 @@ import { useSettings, usePageTitle } from '../lib/settings';
 import type { User } from '../../shared/types';
 import PasskeyButton from '../components/PasskeyButton';
 import PasswordField from '../components/PasswordField';
+import PinInput from '../components/PinInput';
 import SignupFlow from '../components/SignupFlow';
 import { Alert, Button, Field, Input } from '../components/ui';
 
@@ -33,23 +34,6 @@ const afterLogin = (u: User, from?: string) => (from && !AUTH_PATHS.includes(fro
 /** Carried between the sign-in, sign-up and forgot-password pages, so nothing has to be typed twice. */
 type AuthNav = { from?: string; email?: string; notice?: string };
 const useAuthNav = () => (useLocation().state || {}) as AuthNav;
-
-function PinInput({ value, onChange, inputRef }: { value: string; onChange: (v: string) => void; inputRef: Ref<HTMLInputElement> }) {
-  return (
-    <Input
-      ref={inputRef}
-      id="pin"
-      type="password"
-      value={value}
-      onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
-      inputMode="numeric"
-      autoComplete="off"
-      placeholder="••••••"
-      className="text-center font-mono text-lg tracking-[0.5em]"
-      required
-    />
-  );
-}
 
 export function LoginPage() {
   usePageTitle('Sign in');

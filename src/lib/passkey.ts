@@ -17,9 +17,16 @@ export function passkeyError(e: unknown): string {
 /** Creates a passkey on this device for the given options (from the server), and returns the browser's answer. */
 export const createPasskey = (optionsJSON: any) => startRegistration({ optionsJSON });
 
+/** A passkey sign-in either gives the session, or (for an admin with a PIN) asks for the PIN first. */
+export type PasskeySignIn = { user: User; token: string } | { requiresPin: true; challengeId: string };
+
 /** Signs in with a passkey saved on this device. No account name is needed. */
-export async function signInWithPasskey(): Promise<{ user: User; token: string }> {
+export async function signInWithPasskey(): Promise<PasskeySignIn> {
   const start = await api.post<{ challengeId: string; options: any }>('/auth/passkey/start');
   const response = await startAuthentication({ optionsJSON: start.options });
-  return api.post<{ user: User; token: string }>('/auth/passkey/finish', { challengeId: start.challengeId, response });
+  return api.post<PasskeySignIn>('/auth/passkey/finish', { challengeId: start.challengeId, response });
 }
+
+/** The admin's PIN, after a passkey sign-in that asked for it. */
+export const verifyPasskeyPin = (challengeId: string, pin: string) =>
+  api.post<{ user: User; token: string }>('/auth/passkey/pin', { challengeId, pin });

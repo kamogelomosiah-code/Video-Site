@@ -6,7 +6,7 @@ import { config } from './config';
 /** How long a sign-up, sign-in or "add a passkey" step may wait for the device. */
 const CHALLENGE_MS = 10 * 60 * 1000;
 
-export type Kind = 'signup' | 'login' | 'add';
+export type Kind = 'signup' | 'login' | 'add' | 'pin';
 
 /**
  * Passkeys only work on the site's own address. On the live site that is APP_URL.
