@@ -121,12 +121,13 @@ function AdNetworkPanel() {
   const [code, setCode] = useState(settings.adNetworkCode);
   const [swName, setSwName] = useState(settings.adServiceWorkerName);
   const [swCode, setSwCode] = useState(settings.adServiceWorkerCode);
-  const keys = ['adNetworkEnabled', 'adServiceWorkerOn', 'adBanner250On', 'adBanner250Id', 'adBanner100On', 'adBanner100Id'] as const;
+  const keys = ['adNetworkEnabled', 'adNetworkFill', 'adServiceWorkerOn', 'adBanner250On', 'adBanner250Id', 'adBanner100On', 'adBanner100Id'] as const;
   const [sw, setSw] = useState(() => Object.fromEntries(keys.map((k) => [k, settings[k]])) as Record<(typeof keys)[number], any>);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setSw(Object.fromEntries(keys.map((k) => [k, settings[k]])) as any); }, [settings.adNetworkEnabled, settings.adServiceWorkerOn, settings.adBanner250On, settings.adBanner250Id, settings.adBanner100On, settings.adBanner100Id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSw(Object.fromEntries(keys.map((k) => [k, settings[k]])) as any); }, [settings.adNetworkEnabled, settings.adNetworkFill, settings.adServiceWorkerOn, settings.adBanner250On, settings.adBanner250Id, settings.adBanner100On, settings.adBanner100Id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setCode(settings.adNetworkCode); setSwName(settings.adServiceWorkerName); setSwCode(settings.adServiceWorkerCode); }, [settings.adNetworkCode, settings.adServiceWorkerName, settings.adServiceWorkerCode]);
-  const { scripts, problem } = parseAdCode(code);
+  const { scripts, zones, problem } = parseAdCode(code);
+  const zoneIds = zones.map((z) => z.attrs.find(([k]) => k === 'data-zoneid')?.[1]).filter(Boolean);
   const dirty = keys.some((k) => sw[k] !== settings[k]) || code !== settings.adNetworkCode || swName !== settings.adServiceWorkerName || swCode !== settings.adServiceWorkerCode;
   const save = async () => {
     setBusy(true);
@@ -147,18 +148,20 @@ function AdNetworkPanel() {
     <section className="mt-10 rounded-2xl border border-zinc-900 bg-zinc-950 p-4 sm:p-6" data-testid="ad-network">
       <h2 className="flex items-center gap-2 font-semibold"><Plug className="h-4 w-4 text-brand-400" /> Ad network (AD Code, banners, web-push)</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-500">
-        Paste the <b className="text-zinc-300">AD Code</b> from your ad network. It is added to every public page, which turns on web-push and in-page formats.
+        Paste the whole <b className="text-zinc-300">AD Code</b> from your ad network, exactly as given: its script, its ad spot and its start-up call.
+        The script is added to every public page, which turns on web-push and in-page formats. The ad spot fills empty ad spaces (see below).
         For banners, add an ad below, choose <b className="text-zinc-300">Ad network banner</b>, pick the space and enter the banner’s Format ID.
         Visitors only see ads while “Show ads” is on in Site settings.
       </p>
       <div className="mt-4 space-y-4">
         <Toggle label="Use the AD Code on the site" hint="Off removes the script from every page (this also stops web-push and in-page ads)." checked={sw.adNetworkEnabled} onChange={(v) => setSw({ ...sw, adNetworkEnabled: v })} />
-        <Field label="AD Code" hint="Exactly as the network gives it, e.g. <script async src=&quot;https://…/scripts.js&quot; data-admpid=&quot;…&quot;></script>">
-          <Textarea rows={3} value={code} onChange={(e) => setCode(e.target.value)} placeholder='<script async src="https://…" data-…></script>' spellCheck={false} />
+        <Field label="AD Code" hint="Paste it exactly as the network gives it. Each piece is checked and rebuilt safely before it goes on the site.">
+          <Textarea rows={5} value={code} onChange={(e) => setCode(e.target.value)} placeholder='<script async src="https://…"></script><ins class="…" data-zoneid="…"></ins><script>(AdProvider = window.AdProvider || []).push({"serve": {}});</script>' spellCheck={false} />
         </Field>
         {code.trim() && (problem
           ? <p className="text-sm text-red-300" role="alert">{problem}</p>
-          : <p className="text-sm text-emerald-300">Looks right: {scripts.length} script{scripts.length === 1 ? '' : 's'} from {[...new Set(scripts.map((x) => new URL(x.src).host))].join(', ')}.</p>)}
+          : <p className="text-sm text-emerald-300">Looks right: {scripts.length} script{scripts.length === 1 ? '' : 's'} from {[...new Set(scripts.map((x) => new URL(x.src).host))].join(', ')}{zones.length ? `, and ${zones.length} ad spot${zones.length === 1 ? '' : 's'}${zoneIds.length ? ` (zone ${zoneIds.join(', ')})` : ''}` : ''}.</p>)}
+        <Toggle label="Fill empty ad spaces with the network’s ad spot" hint="A space with no ad of yours running shows the network’s ad from the AD Code instead of “Advertise here”." checked={sw.adNetworkFill} onChange={(v) => setSw({ ...sw, adNetworkFill: v })} />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Service worker file name" hint={swName ? `Will be served at ${origin}/${swName.replace(/^\/+/, '')}` : 'Use the name the network gave you, e.g. abc123.js. Served from the site’s root.'}>
             <Input value={swName} onChange={(e) => setSwName(e.target.value)} placeholder="abc123.js" />
@@ -328,7 +331,7 @@ function SpaceMap({ ads }: { ads: AdUnit[] }) {
                 {live.length ? (
                   <span className="text-emerald-300">Showing: {live.map((a) => a.name).join(', ')}</span>
                 ) : (
-                  <span className="text-zinc-400">Empty — {settings.adsEnabled && settings.adsShowPlaceholders ? 'visitors see “' + (settings.adsPlaceholderText || 'Advertise here') + '”' : 'hidden'}</span>
+                  <span className="text-zinc-400">Empty — {settings.adsEnabled && settings.adNetworkFill && settings.adNetworkEnabled && parseAdCode(settings.adNetworkCode).zones.length > 0 ? 'visitors see the network’s ad' : settings.adsEnabled && settings.adsShowPlaceholders ? 'visitors see “' + (settings.adsPlaceholderText || 'Advertise here') + '”' : 'hidden'}</span>
                 )}
               </p>
             </div>
@@ -410,7 +413,7 @@ function AdsOverview({ ads, onChanged }: { ads: AdUnit[]; onChanged: (next: AdUn
                   ))}
                 </ul>
               ) : (
-                <p className="text-xs text-zinc-500">Empty — {settings.adsEnabled && settings.adsShowPlaceholders ? `shows “${settings.adsPlaceholderText || 'Advertise here'}”` : 'nothing shows'}</p>
+                <p className="text-xs text-zinc-500">Empty — {settings.adsEnabled && settings.adNetworkFill && settings.adNetworkEnabled && parseAdCode(settings.adNetworkCode).zones.length > 0 ? 'shows the network’s ad' : settings.adsEnabled && settings.adsShowPlaceholders ? `shows “${settings.adsPlaceholderText || 'Advertise here'}”` : 'nothing shows'}</p>
               )}
             </div>
           );

@@ -71,6 +71,8 @@ export interface AdUnit {
   type: 'image' | 'html' | 'adsense' | 'feed' | 'network';
   /** Ad network banner (type "network"): the Format ID, e.g. 2033006. Uses the AD Code in Admin → Ads. */
   bannerId?: string;
+  /** Ad network spot (type "network", zone true): the AD Code's own ad spot fills this space when no ad of yours runs. */
+  zone?: boolean;
   /** Partner feed (type "feed"): a JSON address on one of your other sites, read on the server. */
   feedUrl?: string;
   feedPath?: string;
@@ -132,8 +134,10 @@ export interface SiteSettings {
   adsEnabled: boolean;
   adsenseClientId: string;
   adsTxtContent: string;
-  /** The ad network's AD Code: <script async src="https://…" data-…></script>. Added to every public page. */
+  /** The ad network's AD Code, pasted as the network gives it: its script (added to every public page), and its ad spot(s) and start-up call. */
   adNetworkCode: string;
+  /** Fill ad spaces that have no ad of yours running with the network's own ad spot from the AD Code. */
+  adNetworkFill: boolean;
   /** Web-push service worker: its file name (served at the site's root, e.g. /abc123.js) and contents. */
   adServiceWorkerName: string;
   adServiceWorkerCode: string;
@@ -186,8 +190,9 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   adsEnabled: true,
   adsenseClientId: '',
   adsTxtContent: '',
-  // The AD Code that used to be fixed in the page, so ads keep running until the admin changes it (turn ads off with "Show ads").
-  adNetworkCode: '<script async src="https://js.mbidadm.com/static/scripts.js" data-admpid="475225"></script>',
+  // The ad network's AD Code: its script goes on every page, and its ad spot fills empty ad spaces (turn ads off with "Show ads").
+  adNetworkCode: '<script async type="application/javascript" src="https://a.magsrv.com/ad-provider.js"></script><ins class="eas6a97888e10" data-zoneid="6130652" data-keywords="keywords" data-sub="123450000" data-block-ad-types="0" data-ex-av="name"></ins><script>(AdProvider = window.AdProvider || []).push({"serve": {}});</script>',
+  adNetworkFill: true,
   adServiceWorkerName: '',
   adServiceWorkerCode: '',
   adNetworkEnabled: true,

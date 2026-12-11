@@ -1,24 +1,30 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Clock, Flame, Play, Search as SearchIcon, Tags, Trash2, UserRound } from 'lucide-react';
+import { Clock, Flame, Play, Search as SearchIcon, Sparkles, Tags, Trash2, UserRound } from 'lucide-react';
 import type { PublicVideo } from '../../shared/types';
 import { api } from '../lib/api';
 import { useSeo } from '../lib/seo';
 import { videoPath } from '../../shared/seo';
-import { useFetch, timeAgo } from '../lib/utils';
+import { shuffle, useFetch, timeAgo } from '../lib/utils';
 import { AdSlot, GridSkeleton, Thumb, VideoGrid } from '../components/Media';
 import { forgetHistory, history, places, type Place, type Seen } from '../lib/track';
 import { Empty, useToast } from '../components/ui';
 
 type WeekVideo = PublicVideo & { weekViews: number };
 
+/** How many videos from this browser's history are recommended at the top of the trending list. */
+const PICK_COUNT = 6;
+
 /**
  * The Trending page: where the visitor left off (from this browser's history), what they watched
- * recently, and the videos everyone is watching this week.
+ * recently, some of those videos picked again for them, and the videos everyone is watching this week,
+ * shuffled so the order changes on every visit.
  */
 export default function TrendingPage() {
   const { toast, confirm } = useToast();
   const [seen, setSeen] = useState<Seen[]>(() => history());
+  // Picked at random from what was watched, once per visit (they stay put while the page is open).
+  const [picks, setPicks] = useState<Seen[]>(() => shuffle(history()).slice(0, PICK_COUNT));
   const [spots, setSpots] = useState<Place[]>(() => places());
   const { data: week, loading } = useFetch(() => api.get<{ items: WeekVideo[] }>('/trending/week?limit=24').then((r) => r.items), []);
 
@@ -29,14 +35,26 @@ export default function TrendingPage() {
     if (!ok) return;
     forgetHistory();
     setSeen([]);
+    setPicks([]);
     setSpots([]);
     toast('History cleared');
   };
 
-  // Videos watched this week come first. If few were, the most watched overall fill the list.
-  const weekly = (week || []).filter((v) => v.weekViews > 0);
-  const featured = weekly.length >= 6;
-  const weekList = featured ? weekly : week || [];
+  // Videos watched this week make up the list. If few were, the most watched overall fill it.
+  // The whole list is shuffled each time it loads, so its order is different on every visit.
+  const trending = useMemo(() => {
+    const all = week || [];
+    const weekly = all.filter((v) => v.weekViews > 0);
+    const featured = weekly.length >= 6;
+    return { featured, items: shuffle(featured ? weekly : all) };
+  }, [week]);
+  // Videos already picked from history are left out of the list, so none shows twice.
+  const trendingList = useMemo(() => {
+    const picked = new Set(picks.map((p) => p.id));
+    const rest = trending.items.filter((v) => !picked.has(v.id));
+    return rest.length ? rest : trending.items;
+  }, [trending, picks]);
+  const { featured } = trending;
   const last = seen[0];
 
   return (
@@ -107,12 +125,20 @@ export default function TrendingPage() {
         </h2>
         <p className="mb-4 text-sm text-zinc-500">
           {featured
-            ? 'The videos watched most in the last 7 days.'
-            : weekly.length
-              ? 'Watched most this week come first, then the most watched overall.'
-              : 'Not much has been watched this week yet, so here are the most watched videos overall.'}
+            ? 'The videos watched most in the last 7 days, shuffled on every visit.'
+            : trending.items.length
+              ? 'The most watched videos, shuffled on every visit.'
+              : 'Not much has been watched yet. Check back soon.'}
         </p>
-        {loading && !week ? <GridSkeleton /> : weekList.length ? <VideoGrid items={weekList} /> : <Empty title="No videos yet" icon={<Flame className="h-10 w-10" />}>Check back soon.</Empty>}
+        {picks.length > 0 && (
+          <div className="mb-8" data-testid="recommended">
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-zinc-400">
+              <Sparkles className="h-4 w-4 text-brand-400" /> Picked from what you’ve watched
+            </h3>
+            <VideoGrid items={picks as unknown as PublicVideo[]} />
+          </div>
+        )}
+        {loading && !week ? <GridSkeleton /> : trendingList.length ? <VideoGrid items={trendingList} /> : <Empty title="No videos yet" icon={<Flame className="h-10 w-10" />}>Check back soon.</Empty>}
       </section>
     </div>
   );

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Eye, Play } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { adCodeHtml } from '../../shared/adcode';
+import { adCodeHtml, adUnitHtml } from '../../shared/adcode';
 import { AD_SLOTS, adSlotSize, type AdSlotId, type AdUnit, type PublicVideo } from '../../shared/types';
 import { useSettings } from '../lib/settings';
 import { api } from '../lib/api';
@@ -222,14 +222,17 @@ export function AdSlot({ slot, className, variant = 'banner' }: { slot: AdSlotId
           className="absolute inset-0 h-full w-full border-0"
         />,
       );
-    } else if (ad.type === 'network' && ad.bannerId && settings.adNetworkCode && settings.adNetworkEnabled) {
-      // The network's banner: its AD Code plus the banner div, inside a sandboxed frame so it renders
-      // the same wherever (and whenever) the space appears in the app.
+    } else if (ad.type === 'network' && (ad.zone || ad.bannerId) && settings.adNetworkCode && settings.adNetworkEnabled) {
+      // The network's own ad from the AD Code (a "zone" filling an empty space), or its banner. Either way it
+      // runs inside a sandboxed frame so it renders the same wherever (and whenever) the space appears in the app.
+      const inner = ad.zone
+        ? `<div style="width:100%;height:100%;overflow:hidden">${adUnitHtml(settings.adNetworkCode)}</div>`
+        : `<div data-banner-id="${ad.bannerId!.replace(/\D/g, '')}"></div>${adCodeHtml(settings.adNetworkCode)}`;
       body = box(
         <iframe
           title={ad.name}
           sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-          srcDoc={`<!doctype html><body style="margin:0;background:transparent"><div data-banner-id="${ad.bannerId.replace(/\D/g, '')}"></div>${adCodeHtml(settings.adNetworkCode)}</body>`}
+          srcDoc={`<!doctype html><meta charset="utf-8"><body style="margin:0;background:transparent">${inner}</body>`}
           className="absolute inset-0 h-full w-full border-0"
         />,
       );
