@@ -19,6 +19,7 @@ export interface CleanVideo {
   tags: string[];
   duration: string;
   creatorName: string;
+  actors: string[];
   views?: number;
   published: boolean;
   featured: boolean;
@@ -39,6 +40,7 @@ const KEYS = {
   tags: ['tags', 'tag', 'keywords'],
   duration: ['duration', 'length', 'runtime'],
   creator: ['creatorname', 'creator', 'author', 'channel', 'uploader', 'studio'],
+  actors: ['actors', 'actor', 'performers', 'people', 'cast'],
   views: ['views', 'viewcount', 'view_count', 'plays'],
   published: ['published', 'active', 'enabled', 'visible', 'live'],
   featured: ['featured', 'trending', 'pinned'],
@@ -183,6 +185,7 @@ export function normalizeVideo(raw: unknown): NormalizeResult {
   has('tags', KEYS.tags);
   has('duration', KEYS.duration);
   has('creatorName', KEYS.creator);
+  has('actors', KEYS.actors);
   has('views', KEYS.views);
   has('published', KEYS.published, published !== undefined);
   has('featured', KEYS.featured);
@@ -203,6 +206,7 @@ export function normalizeVideo(raw: unknown): NormalizeResult {
       tags: parseTags(pick(KEYS.tags)),
       duration: formatDuration(pick(KEYS.duration)),
       creatorName: str(pick(KEYS.creator), 100),
+      actors: parseTags(pick(KEYS.actors)),
       views: isFinite(viewsRaw) && viewsRaw > 0 ? Math.floor(viewsRaw) : undefined,
       published: published ?? true,
       featured: parseBool(pick(KEYS.featured)) ?? false,
@@ -216,8 +220,8 @@ export function normalizeVideo(raw: unknown): NormalizeResult {
 export const foldText = (s: string) =>
   String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9#]+/g, ' ').trim();
 
-export const searchTextOf = (v: { title: string; tags?: string[]; creatorName?: string; description?: string }) =>
-  foldText([v.title, (v.tags || []).join(' '), v.creatorName, (v.description || '').slice(0, 600)].filter(Boolean).join(' '));
+export const searchTextOf = (v: { title: string; tags?: string[]; actors?: string[]; creatorName?: string; description?: string }) =>
+  foldText([v.title, (v.tags || []).join(' '), (v.actors || []).join(' '), v.creatorName, (v.description || '').slice(0, 600)].filter(Boolean).join(' '));
 
 /**
  * Reads a file's text as a list of videos. Accepts a JSON array, an object holding one

@@ -13,11 +13,11 @@ import { Alert, Badge, Button, Empty, Field, FocusPicker, ImageInput, Input, Mod
 
 type Row = {
   id: string; title: string; externalUrl: string; thumbnailUrl: string; thumbFocus?: Focus | null; description: string; category: string;
-  tags: string[]; duration: string; creatorName: string; thumbW?: number; thumbH?: number; thumbHd?: boolean | null; thumbSource?: string; thumbOriginal?: string; thumbMatch?: string; thumbFrom?: string; views: number; published: boolean; featured: boolean; createdAt?: string;
+  tags: string[]; actors: string[]; duration: string; creatorName: string; thumbW?: number; thumbH?: number; thumbHd?: boolean | null; thumbSource?: string; thumbOriginal?: string; thumbMatch?: string; thumbFrom?: string; views: number; published: boolean; featured: boolean; createdAt?: string;
 };
 type Page = { items: Row[]; total: number; page: number; pages: number };
 
-const EMPTY: Partial<Row> = { title: '', externalUrl: '', thumbnailUrl: '', description: '', category: '', tags: [], duration: '', creatorName: '', published: true, featured: false };
+const EMPTY: Partial<Row> = { title: '', externalUrl: '', thumbnailUrl: '', description: '', category: '', tags: [], actors: [], duration: '', creatorName: '', published: true, featured: false };
 
 const hostOf = (u: string) => {
   try {
@@ -27,18 +27,19 @@ const hostOf = (u: string) => {
   }
 };
 
-function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial<Row>; categories: Category[]; onDone: () => void; onDelete?: () => void }) {
+function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail }: { initial: Partial<Row>; categories: Category[]; onDone: () => void; onDelete?: () => void; onFindThumbnail?: (video: ThumbInfo, onSaved: (video: Row) => void) => void }) {
   const { toast } = useToast();
-  const [v, setV] = useState<any>({ ...initial, tags: (initial.tags || []).join(', ') });
+  const [v, setV] = useState<any>({ ...initial, tags: (initial.tags || []).join(', '), actors: (initial.actors || []).join(', ') });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k: string, val: any) => setV((x: any) => ({ ...x, [k]: val }));
   const isNew = !initial.id;
   const [fetching, setFetching] = useState(false);
   const [cleaning, setCleaning] = useState(false);
+  const [replaceScraped, setReplaceScraped] = useState(false);
   const lastFetched = useRef('');   // the last link we read, so leaving the field twice doesn't read it twice
   // The form starts with just the essentials; the rest is one tap away (open when editing a video that has them).
-  const [more, setMore] = useState(() => !!(initial.description || initial.duration));
+  const [more, setMore] = useState(() => !!(initial.description || initial.duration || initial.actors?.length));
 
   /** Reads the link's page and fills in any empty fields. */
   const fetchDetails = async (url: string = v.externalUrl) => {
@@ -50,16 +51,17 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
       if (!r?.ok) throw new Error(r?.error || 'No details found');
       const d = r.videos[0];
       const dur = typeof d.duration === 'number' ? `${Math.floor(d.duration / 60)}:${String(d.duration % 60).padStart(2, '0')}` : d.duration || '';
+      const scrapedTags = [...new Set([...(d.tags || []), ...(d.genres || [])])];
       setV((x: any) => ({
         ...x,
-        title: x.title || d.title || '',
-        thumbnailUrl: x.thumbnailUrl || d.thumbnail || '',
-        description: x.description || d.description || '',
-        duration: x.duration || dur,
-        creatorName: x.creatorName || d.creator || '',
-        tags: x.tags || (d.tags || []).join(', '),
+        title: replaceScraped ? d.title || x.title : x.title || d.title || '',
+        thumbnailUrl: replaceScraped ? d.thumbnail || x.thumbnailUrl : x.thumbnailUrl || d.thumbnail || '',
+        description: replaceScraped ? d.description || x.description : x.description || d.description || '',
+        duration: replaceScraped ? dur || x.duration : x.duration || dur,
+        actors: replaceScraped ? (d.people || []).join(', ') || x.actors : x.actors || (d.people || []).join(', '),
+        tags: replaceScraped ? scrapedTags.join(', ') || x.tags : x.tags || scrapedTags.join(', '),
       }));
-      if (d.description || dur) setMore(true); // show what was found
+      if (d.description || dur || d.people?.length) setMore(true);
       toast('Details filled in from the page');
     } catch (x: any) {
       setError(`Couldn't fetch details: ${x.message}`);
@@ -72,11 +74,12 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
     setCleaning(true);
     setError('');
     try {
-      const suggestion = await api.post<{ title: string; description: string; tags: string[]; category: string }>('/admin/videos/ai-cleanup', {
+      const suggestion = await api.post<{ title: string; description: string; tags: string[]; actors: string[]; category: string }>('/admin/videos/ai-cleanup', {
         title: v.title,
         description: v.description,
         tags: String(v.tags || '').split(',').map((tag: string) => tag.trim()).filter(Boolean),
         creatorName: v.creatorName,
+        actors: String(v.actors || '').split(',').map((actor: string) => actor.trim()).filter(Boolean),
         category: v.category,
       });
       setV((x: any) => ({
@@ -84,6 +87,7 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
         title: suggestion.title,
         description: suggestion.description,
         tags: suggestion.tags.join(', '),
+        actors: suggestion.actors.join(', '),
         category: suggestion.category,
       }));
       setMore(true);
@@ -98,7 +102,11 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
     e.preventDefault();
     setBusy(true);
     setError('');
-    const body = { ...v, tags: String(v.tags || '').split(',').map((t: string) => t.trim()).filter(Boolean) };
+    const body = {
+      ...v,
+      tags: String(v.tags || '').split(',').map((t: string) => t.trim()).filter(Boolean),
+      actors: String(v.actors || '').split(',').map((actor: string) => actor.trim()).filter(Boolean),
+    };
     try {
       if (isNew) await api.post('/admin/videos', body);
       else await api.put(`/admin/videos/${initial.id}`, body);
@@ -140,18 +148,37 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
             {!fetching && <Globe className="h-4 w-4" />} Fetch details
           </Button>
         </div>
+        <label className="flex items-center gap-2 text-xs text-zinc-500">
+          <input type="checkbox" className="accent-brand-500" checked={replaceScraped} onChange={(e) => setReplaceScraped(e.target.checked)} />
+          Replace existing details when fetching from the page
+        </label>
       </Field>
       <Field label="Title *">
         <Input value={v.title} onChange={(e) => set('title', e.target.value)} required maxLength={200} />
       </Field>
       <div>
         <Button variant="secondary" loading={cleaning} onClick={cleanWithAi} disabled={fetching}>
-          {!cleaning && <Sparkles className="h-4 w-4" />} Clean up metadata with AI
+          {!cleaning && <Sparkles className="h-4 w-4" />} Improve details and suggest a category with AI
         </Button>
         <p className="mt-1.5 text-xs text-zinc-500">Sends the text details to OpenRouter to create an editable suggestion. Review it before saving; nothing is saved automatically.</p>
       </div>
       <Field label="Thumbnail" group>
         <ImageInput value={v.thumbnailUrl} onChange={(url) => set('thumbnailUrl', url)} label="Thumbnail" />
+        {initial.id && onFindThumbnail && <Button variant="secondary" onClick={() => onFindThumbnail({
+          id: initial.id!, title: v.title, thumbnailUrl: v.thumbnailUrl || '', thumbW: v.thumbW, thumbH: v.thumbH,
+          thumbHd: v.thumbHd, thumbSource: v.thumbSource, thumbOriginal: v.thumbOriginal, thumbMatch: v.thumbMatch, thumbFrom: v.thumbFrom,
+        }, (saved) => setV((current: any) => ({
+          ...current,
+          thumbnailUrl: saved.thumbnailUrl,
+          thumbFocus: saved.thumbFocus,
+          thumbW: saved.thumbW,
+          thumbH: saved.thumbH,
+          thumbHd: saved.thumbHd,
+          thumbSource: saved.thumbSource,
+          thumbOriginal: saved.thumbOriginal,
+          thumbMatch: saved.thumbMatch,
+          thumbFrom: saved.thumbFrom,
+        })))}><ImageUp className="h-4 w-4" /> Find online</Button>}
       </Field>
       {v.thumbnailUrl && (
         <Field label="Thumbnail crop" hint="Drag to choose the part that shows on the video card, then zoom if you want it closer." group>
@@ -168,6 +195,9 @@ function VideoForm({ initial, categories, onDone, onDelete }: { initial: Partial
         </Field>
         <Field label="Tags" hint="Separate with commas — shown on the video page">
           <Input value={v.tags} onChange={(e) => set('tags', e.target.value)} placeholder="funny, live, football" />
+        </Field>
+        <Field label="Actors / performers" hint="Separate names with commas. Scraped names can be reviewed and edited here.">
+          <Input value={v.actors} onChange={(e) => set('actors', e.target.value)} placeholder="Name One, Name Two" />
         </Field>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -233,6 +263,7 @@ export default function VideosAdmin() {
   const [showFilters, setShowFilters] = useState(false);
   const [busyBulk, setBusyBulk] = useState(false);
   const [version, setVersion] = useState(0);
+  const thumbSaved = useRef<((video: Row) => void) | null>(null);
   const { data: categories } = useFetch(() => api.get<Category[]>('/admin/categories'), []);
 
   useEffect(() => setPage(1), [q, status, category, sort, limit]);
@@ -379,7 +410,16 @@ export default function VideosAdmin() {
 
   return (
     <div className={cx('space-y-4', selectionCount > 0 && 'pb-24 md:pb-0')}>
-      <ThumbFinder video={finding} onClose={() => setFinding(null)} onSaved={() => reload()} />
+      <ThumbFinder
+        video={finding}
+        onClose={() => setFinding(null)}
+        onSaved={(saved) => {
+          reload();
+          setEditing((current) => current?.id === saved.id ? { ...current, ...saved } : current);
+          thumbSaved.current?.(saved);
+          thumbSaved.current = null;
+        }}
+      />
       <div className="flex items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Videos</h1>
@@ -725,6 +765,10 @@ export default function VideosAdmin() {
             key={editing.id || 'new'}
             initial={editing}
             categories={categories || []}
+            onFindThumbnail={(video, onSaved) => {
+              thumbSaved.current = onSaved;
+              setFinding(video);
+            }}
             onDelete={editing.id ? () => { const row = editing as Row; setEditing(null); remove(row); } : undefined}
             onDone={() => {
               setEditing(null);

@@ -188,7 +188,7 @@ async function build(): Promise<Model> {
       vocab.add(w);
     }
     learned.set(c, m);
-    for (const p of peopleOf(d)) {
+    for (const p of [...peopleOf(d), ...(d.actors || []).map((actor: string) => foldText(actor))]) {
       const pm = people.get(p) || new Map<string, number>();
       pm.set(c, (pm.get(c) || 0) + 1);
       people.set(p, pm);
@@ -340,7 +340,7 @@ export async function autoCategoriseAll(opts: { all?: boolean; dryRun?: boolean 
     const updates: any[] = [];
     for (const d of batch) {
       checked++;
-      const g = await guessCategory(d, undefined, { allowNew: true });
+      const g = await guessCategory({ ...d, people: [...(d.people || []), ...(d.actors || [])] }, undefined, { allowNew: true });
       if (g && g.slug !== d.categoryKey) {
         changed++;
         if (examples.length < 8) examples.push({ title: d.title, category: g.name + (g.isNew ? ' (new)' : '') });

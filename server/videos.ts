@@ -39,6 +39,7 @@ export function prepareVideo(doc: any): any {
   doc.categoryKey = String(doc.category).toLowerCase();
   doc.tags = Array.isArray(doc.tags) ? doc.tags : [];
   doc.tagKeys = doc.tags.map((t: string) => String(t).toLowerCase());
+  doc.actors = Array.isArray(doc.actors) ? doc.actors : [];
   doc.searchText = searchTextOf(doc);
   doc.searchV = 2; // version of the search text format (lets old videos be re-indexed once)
   doc.published = doc.published !== false;
@@ -61,6 +62,7 @@ export function applyClean(doc: any, v: CleanVideo, categorySlug: string, presen
   if (has('tags')) doc.tags = v.tags;
   if (has('duration')) doc.duration = v.duration;
   if (has('creatorName')) doc.creatorName = v.creatorName;
+  if (has('actors')) doc.actors = v.actors;
   if (has('published')) doc.published = v.published;
   if (has('featured')) doc.featured = v.featured;
   return doc;
@@ -74,6 +76,7 @@ export function toPublic(m: any): PublicVideo {
     thumbFocus: m.thumbFocus || undefined,
     category: m.category || '',
     tags: m.tags || [],
+    actors: m.actors || [],
     duration: m.duration || '',
     views: m.views || 0,
     likes: Math.max(0, m.likes || 0),
@@ -95,6 +98,7 @@ export function toAdmin(m: any) {
     description: m.description || '',
     category: m.category || '',
     tags: m.tags || [],
+    actors: m.actors || [],
     duration: m.duration || '',
     creatorName: siteOf(linkOf(m)),
     views: m.views || 0,

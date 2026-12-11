@@ -1,10 +1,20 @@
-import { useEffect, useState } from 'react';
-import { ImageUp, Loader2, RotateCcw, Search, Wand2 } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { ExternalLink, ImageUp, Loader2, RotateCcw, Search, Wand2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { Alert, Button, Input, Modal, cx, useToast } from '../components/ui';
 
 export type ThumbInfo = { id: string; title: string; thumbnailUrl: string; thumbW?: number; thumbH?: number; thumbHd?: boolean | null; thumbSource?: string; thumbOriginal?: string; thumbMatch?: string; thumbFrom?: string };
 type Found = { url: string; preview: string; title: string; source: string };
+const IMAGE_SITES_KEY = 'elysian_admin_image_search_sites';
+
+function savedImageSites(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(IMAGE_SITES_KEY) || '[]');
+    return Array.isArray(saved) ? saved.filter((site): site is string => typeof site === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 /** "HD" / "SD" label for a thumbnail. Nothing while it hasn't been checked yet. */
 export function HdBadge({ v, onClick }: { v: ThumbInfo; onClick?: () => void }) {
@@ -24,6 +34,9 @@ export function ThumbFinder({ video, onClose, onSaved }: { video: ThumbInfo | nu
   const [images, setImages] = useState<Found[] | null>(null);
   const [busy, setBusy] = useState<'' | 'search' | 'hd' | string>('');
   const [error, setError] = useState('');
+  const [sites, setSites] = useState<string[]>(savedImageSites);
+  const [siteInput, setSiteInput] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
 
   const search = async (words?: string) => {
     if (!video) return;
@@ -72,6 +85,39 @@ export function ThumbFinder({ video, onClose, onSaved }: { video: ThumbInfo | nu
     finally { setBusy(''); }
   };
 
+  const addSite = (e: FormEvent) => {
+    e.preventDefault();
+    let hostname: string;
+    try {
+      hostname = new URL(siteInput.includes('://') ? siteInput : `https://${siteInput}`).hostname.toLowerCase().replace(/^www\./, '');
+    } catch {
+      setError('Enter a valid website address, such as example.com.');
+      return;
+    }
+    if (!hostname || !/^[a-z0-9.-]+$/.test(hostname)) {
+      setError('Enter a valid website address, such as example.com.');
+      return;
+    }
+    const next = [...new Set([...sites, hostname])];
+    setSites(next);
+    let saveError = '';
+    try { localStorage.setItem(IMAGE_SITES_KEY, JSON.stringify(next)); } catch { saveError = 'Could not save your image-search sites in this browser.'; }
+    setSiteInput('');
+    setError(saveError);
+  };
+
+  const removeSite = (site: string) => {
+    const next = sites.filter((item) => item !== site);
+    setSites(next);
+    try { localStorage.setItem(IMAGE_SITES_KEY, JSON.stringify(next)); setError(''); } catch { setError('Could not update your saved image-search sites.'); }
+  };
+
+  const openSiteSearch = (site: string) => {
+    const words = q || video?.title || '';
+    const url = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`${words} site:${site}`)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   return (
     <Modal open={!!video} onClose={onClose} title="Find a better picture" wide sheet>
       {video && (
@@ -92,6 +138,26 @@ export function ThumbFinder({ video, onClose, onSaved }: { video: ThumbInfo | nu
             <Button type="submit" loading={busy === 'search'}><Search className="h-4 w-4" /> Search</Button>
           </form>
           <p className="text-xs text-zinc-500">Pictures from pornpics.com, used at their full size. Tap one to make it this video's thumbnail.</p>
+          <section className="space-y-2 rounded-xl border border-zinc-800 p-3" aria-label="Search other image websites">
+            <p className="text-sm font-medium">Search other image websites</p>
+            <form onSubmit={addSite} className="flex gap-2">
+              <Input value={siteInput} onChange={(e) => setSiteInput(e.target.value)} placeholder="Add a website, e.g. example.com" aria-label="Website to search" />
+              <Button type="submit" variant="secondary" disabled={!siteInput.trim()}>Add site</Button>
+            </form>
+            {!!sites.length && <div className="flex flex-wrap gap-2">
+              {sites.map((site) => (
+                <span key={site} className="inline-flex items-center gap-1 rounded-full border border-zinc-700 px-2.5 py-1 text-xs">
+                  <button type="button" onClick={() => openSiteSearch(site)} className="inline-flex items-center gap-1 hover:text-brand-300">{site}<ExternalLink className="h-3 w-3" /></button>
+                  <button type="button" onClick={() => removeSite(site)} className="ml-1 text-zinc-500 hover:text-white" aria-label={`Remove ${site}`}>×</button>
+                </span>
+              ))}
+            </div>}
+            <p className="text-xs text-zinc-500">Searches Google Images for this video title restricted to each site. Open a result and paste its image address below.</p>
+            <form onSubmit={(e) => { e.preventDefault(); if (imageUrl.trim()) use({ url: imageUrl.trim(), preview: imageUrl.trim(), title: video.title, source: 'manual' }); }} className="flex gap-2">
+              <Input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="Paste an image URL from a search result" aria-label="Image URL from another site" inputMode="url" />
+              <Button type="submit" variant="secondary" disabled={!imageUrl.trim()} loading={busy === imageUrl.trim()}><ImageUp className="h-4 w-4" /> Use image</Button>
+            </form>
+          </section>
           {busy === 'search' && !images?.length && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton aspect-[3/4] rounded-xl" />)}</div>}
           {images && !images.length && busy !== 'search' && <p className="py-6 text-center text-sm text-zinc-500">No pictures found. Try other words.</p>}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="thumb-results">

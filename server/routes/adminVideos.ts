@@ -72,10 +72,12 @@ adminVideos.post('/ai-cleanup', async (req, res) => {
     tags: (Array.isArray(b.tags) ? b.tags : String(b.tags || '').split(','))
       .map((tag: unknown) => String(tag).trim().slice(0, 50)).filter(Boolean).slice(0, 30),
     creatorName: String(b.creatorName || '').trim().slice(0, 120),
+    actors: (Array.isArray(b.actors) ? b.actors : String(b.actors || '').split(','))
+      .map((actor: unknown) => String(actor).trim().slice(0, 80)).filter(Boolean).slice(0, 20),
     category: String(b.category || '').trim().slice(0, 100),
   };
-  if (!input.title && !input.description && !input.tags.length && !input.creatorName) {
-    return res.status(400).json({ error: 'Add a title, description, tags or creator before asking AI to help.' });
+  if (!input.title && !input.description && !input.tags.length && !input.creatorName && !input.actors.length) {
+    return res.status(400).json({ error: 'Add a title, description, tags, creator or actors before asking AI to help.' });
   }
   const categories = (await db.list('categories'))
     .filter((category: any) => category.active !== false)
@@ -97,7 +99,7 @@ adminVideos.post('/ai-cleanup', async (req, res) => {
         messages: [
           {
             role: 'system',
-            content: 'You help an administrator clean up video directory metadata. Return only a JSON object with title (string), description (string), tags (array of short strings), and category (one supplied category slug or empty string). Improve spelling, clarity, and searchability. You may write a concise neutral description from the supplied information, but never invent people, events, dates, locations, claims, or other factual details. If a detail is uncertain, omit it. Use only the supplied category slugs; do not make new categories.',
+            content: 'You help an administrator clean up video directory metadata. Return only a JSON object with title (string), description (string), tags (array of short strings), actors (array of names), and category (one supplied category slug or empty string). Improve spelling, clarity, and searchability. You may write a concise neutral description from supplied information, but never invent people, events, dates, locations, claims, or other factual details. Only return actors explicitly named in the supplied details; do not guess identities. Use only the supplied category slugs; do not make new categories.',
           },
           {
             role: 'user',
@@ -118,10 +120,14 @@ adminVideos.post('/ai-cleanup', async (req, res) => {
     const tags = Array.isArray(suggestion.tags)
       ? suggestion.tags.map((tag: unknown) => String(tag).trim().slice(0, 50)).filter(Boolean).slice(0, 20)
       : [];
+    const actors = Array.isArray(suggestion.actors)
+      ? suggestion.actors.map((actor: unknown) => String(actor).trim().slice(0, 80)).filter(Boolean).slice(0, 20)
+      : [];
     res.json({
       title: String(suggestion.title || '').trim().slice(0, 200) || input.title,
       description: String(suggestion.description || '').trim().slice(0, 2000) || input.description,
       tags: tags.length ? tags : input.tags,
+      actors: actors.length ? actors : input.actors,
       category: validCategories.has(String(suggestion.category || ''))
         ? String(suggestion.category)
         : validCategories.has(input.category) ? input.category : '',
@@ -135,7 +141,7 @@ adminVideos.post('/ai-cleanup', async (req, res) => {
   }
 });
 
-const rank = async (v: any) => { const r = await rankCategories({ title: v.title, tags: v.tags, description: v.description, creatorName: v.creator, people: v.people, genres: v.genres, text: v.text }); return { suggested: r.guess, candidates: r.candidates }; };
+const rank = async (v: any) => { const r = await rankCategories({ title: v.title, tags: v.tags, description: v.description, creatorName: v.creator, people: [...(Array.isArray(v.people) ? v.people : []), ...(Array.isArray(v.actors) ? v.actors : [])], genres: v.genres, text: v.text }); return { suggested: r.guess, candidates: r.candidates }; };
 /** Body: { url }: finds every video on one page and returns them as a list, each with a suggested category. */
 adminVideos.post('/scan', async (req, res) => {
   const url = String(req.body?.url || '').trim();
@@ -237,7 +243,7 @@ adminVideos.post('/', async (req, res) => {
   const { map } = await resolveCategories([n.video.category], { create: false });
   const now = new Date().toISOString();
   let slug = map.get(n.video.category) || (n.video.category ? slugify(n.video.category) : '');
-  const guess = slug ? null : await guessCategory(n.video, undefined, { allowNew: true });
+  const guess = slug ? null : await guessCategory({ ...n.video, people: n.video.actors }, undefined, { allowNew: true });
   if (guess) { slug = await ensureCategory(guess); n.video.tags = withAlso(n.video.tags, guess); }
   const doc = prepareVideo(
     applyClean({ id: newId(), views: 0, createdAt: now, updatedAt: now, uploadedBy: user.id, userId: user.id, ...(guess ? { autoCategory: true } : {}) }, n.video, slug),
@@ -265,6 +271,7 @@ adminVideos.put('/:id', async (req, res) => {
   if (thumbChanged) { delete doc.thumbW; delete doc.thumbH; delete doc.thumbHd; delete doc.thumbChecked; }
   await db.put('media', doc);
   clearTrendingCache();
+  clearAutoCategoryModel();
   await logActivity('update', `Edited video: ${doc.title}`, user.id);
   notifySearchEngines(doc.published !== false ? [videoPath(doc)] : []);
   res.json(toAdmin(doc));
@@ -345,7 +352,7 @@ adminVideos.post('/import', async (req, res) => {
     let slug = catMap.get(video.category) || (video.category ? slugify(video.category) : '');
     // No category given: place it automatically from its title, tags, description and the person in it.
     if (!slug && !(existing && mode !== 'add' && existing.categoryKey && !present.includes('category'))) {
-      const g = await guessCategory(video, undefined, { allowNew: true });
+      const g = await guessCategory({ ...video, people: video.actors }, undefined, { allowNew: true });
       if (g) {
         slug = await ensureCategory(g);
         if (g.isNew && !newCategories.includes(g.name)) newCategories.push(g.name);

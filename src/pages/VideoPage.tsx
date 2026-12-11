@@ -120,6 +120,7 @@ export default function VideoPage() {
 
   const { video: v, similar, mine } = data;
   const tags = v.tags || [];
+  const actors = v.actors || [];
   const watch = `/go/${encodeURIComponent(v.id)}`;
   const site = v.source || 'the original site';
 
@@ -249,7 +250,7 @@ export default function VideoPage() {
           </a>
         </div>
 
-        {(v.categoryName || tags.length > 0) && (
+        {(v.categoryName || tags.length > 0 || actors.length > 0) && (
           <div className="scrollbar-none -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" aria-label="Tags">
             {v.categoryName && (
               <Link to={categoryPath(v.category || '')} className="ripple shrink-0 rounded-lg bg-brand-500/15 px-3 py-1.5 text-sm font-medium text-brand-300 transition-colors hover:bg-brand-500/25">
@@ -259,6 +260,11 @@ export default function VideoPage() {
             {tags.slice(0, 12).map((t) => (
               <Link key={t} to={tagPath(t)} className="ripple shrink-0 rounded-lg border border-zinc-700/80 px-3 py-1.5 text-sm text-zinc-300 transition-colors hover:bg-white/[.06] hover:text-white">
                 #{t}
+              </Link>
+            ))}
+            {actors.map((actor) => (
+              <Link key={actor} to={`/?q=${encodeURIComponent(actor)}`} className="ripple shrink-0 rounded-lg border border-brand-500/30 px-3 py-1.5 text-sm text-brand-200 transition-colors hover:bg-brand-500/10">
+                {actor}
               </Link>
             ))}
           </div>

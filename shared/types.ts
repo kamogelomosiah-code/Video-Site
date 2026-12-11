@@ -28,6 +28,7 @@ export interface Video {
   description?: string;
   category?: string;
   tags?: string[];
+  actors?: string[];
   duration?: string;
   creatorName?: string;
   views?: number;
@@ -41,7 +42,7 @@ export interface Video {
 }
 
 /** What the public site is allowed to see (no outgoing link — visitors go through /go/:id). */
-export type PublicVideo = Pick<Video, 'id' | 'title' | 'thumbnailUrl' | 'thumbFocus' | 'likes' | 'dislikes' | 'category' | 'tags' | 'duration' | 'views' | 'creatorName' | 'featured' | 'createdAt'>;
+export type PublicVideo = Pick<Video, 'id' | 'title' | 'thumbnailUrl' | 'thumbFocus' | 'likes' | 'dislikes' | 'category' | 'tags' | 'actors' | 'duration' | 'views' | 'creatorName' | 'featured' | 'createdAt'>;
 
 /** Everything the video page shows. */
 export type VideoDetail = PublicVideo & {

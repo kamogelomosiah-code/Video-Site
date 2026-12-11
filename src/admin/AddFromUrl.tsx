@@ -111,6 +111,7 @@ export default function AddFromUrl() {
       const items = checked.filter((r) => !problems.get(r.key)).map(({ key, selected, from, exists, suggested, candidates, maybe, people, genres, text, ...v }) => ({
         ...v,
         category: newCats.has(v.category) ? newCats.get(v.category)! : v.category,
+        actors: people || [],
         // The other categories it clearly fits go in as tags, so it is listed on those pages too.
         tags: [...new Set([...(v.tags || []), ...(genres || []), ...(people || []), ...(suggested && suggested.slug === v.category ? (suggested.also || []).map((a) => a.toLowerCase()) : [])].map((t) => t.trim()).filter(Boolean))].slice(0, 40),
       }));

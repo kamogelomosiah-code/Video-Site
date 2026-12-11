@@ -396,5 +396,5 @@ export async function searchPornpics(q: string, limit = 24): Promise<FoundImage[
 }
 
 /** Words to search for a video: its title without site names and filler. */
-export const searchWordsFor = (v: { title?: string; tags?: string[] }) =>
-  String(v.title || '').replace(/\s*[-|–—]\s*[^-|–—]{2,30}$/, '').replace(/\b(hd|full|video|free|new|xxx|porn|\d{3,4}p)\b/gi, ' ').replace(/\s+/g, ' ').trim() || (v.tags || []).slice(0, 3).join(' ');
+export const searchWordsFor = (v: { title?: string; tags?: string[]; actors?: string[] }) =>
+  [String(v.title || '').replace(/\s*[-|–—]\s*[^-|–—]{2,30}$/, '').replace(/\b(hd|full|video|free|new|xxx|porn|\d{3,4}p)\b/gi, ' ').replace(/\s+/g, ' ').trim(), ...(v.actors || []).slice(0, 2), ...(v.tags || []).slice(0, 3)].filter(Boolean).join(' ');
