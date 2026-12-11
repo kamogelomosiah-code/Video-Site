@@ -45,10 +45,15 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
     }
     setBusy(true);
     try {
-      const r = await api.post<{ challengeId: string; options: any }>('/auth/register', {
-        name, email, password: form.password, role: form.role, hint: form.hint.trim(), source,
+      const r = await api.post<{ challengeId?: string; options?: any; user?: User; token?: string }>('/auth/register', {
+        name, email, password: form.password, role: form.role, hint: form.hint.trim(), source, passkey: canPasskey,
       });
-      setPending(r);
+      if (r.token && r.user) {
+        setSession(r.user, r.token);
+        onDone?.(r.user);
+        return;
+      }
+      setPending({ challengeId: r.challengeId!, options: r.options });
       setStep('passkey');
     } catch (x: any) {
       setError(x.message);
@@ -83,6 +88,22 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
     }
   };
 
+  const skipPasskey = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api.post<{ user: User; token: string }>('/auth/register', {
+        name: form.name.trim(), email: form.email.trim().toLowerCase(), password: form.password, role: form.role, hint: form.hint.trim(), source, passkey: false,
+      });
+      setSession(r.user, r.token);
+      onDone?.(r.user);
+    } catch (x: any) {
+      setError(x.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (step === 'passkey') {
     return (
       <div className="space-y-5" data-testid="passkey-step">
@@ -93,7 +114,7 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
               <p className="font-semibold">Save a passkey on this device</p>
               <p className="mt-1 text-sm text-zinc-300">
                 A passkey signs you in with your fingerprint, face or screen lock. If you ever forget your password, it gets you back in.
-                Your account is created once the passkey is saved.
+                You can also skip this and use just your password.
               </p>
             </div>
           </div>
@@ -103,6 +124,9 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
         <Button onClick={createAccount} loading={busy} className="h-12 w-full text-base" data-testid="create-passkey">
           <Fingerprint className="h-5 w-5" /> Save passkey and create account
         </Button>
+        <button type="button" onClick={skipPasskey} disabled={busy} className="block w-full text-center text-sm text-zinc-300 hover:text-white">
+          Skip — create my account with just a password
+        </button>
         <button type="button" onClick={() => { setStep('details'); setError(''); }} className="block w-full text-center text-sm text-zinc-400 hover:text-white">
           ← Change my details
         </button>
@@ -112,9 +136,6 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
 
   return (
     <form onSubmit={sendDetails} className="space-y-4" data-testid="signup-form">
-      {!canPasskey && (
-        <Alert>This browser can’t create passkeys, and every account needs one. Try a recent Chrome, Edge, Safari or Firefox.</Alert>
-      )}
       <Field label="Your name">
         <Input value={form.name} onChange={(e) => set('name')(e.target.value)} autoComplete="name" required maxLength={80} />
       </Field>
@@ -152,7 +173,7 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
           {!!failures.length && <ul className="mt-1 list-disc pl-4">{failures.map((f) => <li key={f}>{f}</li>)}</ul>}
         </Alert>
       )}
-      <Button type="submit" loading={busy} disabled={!canPasskey} className="h-12 w-full text-base">Continue to passkey</Button>
+      <Button type="submit" loading={busy} className="h-12 w-full text-base">{canPasskey ? 'Continue' : 'Create account'}</Button>
       <p className="text-center text-xs text-zinc-500">
         By joining you confirm you’re 18+ and agree to the terms and privacy policy.
       </p>

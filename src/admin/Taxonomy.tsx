@@ -114,6 +114,37 @@ function schedule(a: AdUnit) {
   return a.endsAt ? `Running until ${a.endsAt}` : 'Running';
 }
 
+
+/** The simplest way to add an ad network: paste whatever script it gives you, and it goes on every page. */
+function AdHeadCodePanel() {
+  const { settings, refresh } = useSettings();
+  const { toast } = useToast();
+  const [code, setCode] = useState(settings.adHeadCode || '');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setCode(settings.adHeadCode || ''); }, [settings.adHeadCode]);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.put('/admin/settings', { adHeadCode: code });
+      await refresh();
+      toast('Ad scripts saved');
+    } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+  return (
+    <section className="rounded-2xl border border-zinc-900 p-4 sm:p-6" data-testid="ad-head-code">
+      <h2 className="flex items-center gap-2 font-semibold"><Plug className="h-4 w-4 text-brand-400" /> Any other script for every page</h2>
+      <p className="mt-1 max-w-2xl text-sm text-zinc-500">
+        Paste the script(s) your ad network gives you (pop-unders, push, in-page, verification tags — anything meant for the page’s head). They are added to every public page while “Show ads” is on in Site settings.
+        Added exactly as pasted, with no checks. For a banner in one spot, use <b className="text-zinc-300">Add an ad</b> at the top instead.
+      </p>
+      <div className="mt-4 space-y-3">
+        <Textarea rows={7} value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} placeholder={'<script async src="https://…"></script>'} />
+        <Button onClick={save} loading={busy} disabled={code === (settings.adHeadCode || '')}>Save ad scripts</Button>
+      </div>
+    </section>
+  );
+}
+
 /** The ad network's AD Code, and its web-push service worker (served from the site's root). */
 function AdNetworkPanel() {
   const { settings, refresh } = useSettings();
@@ -780,10 +811,11 @@ export function AdsAdmin() {
       >
         <summary className="flex min-h-12 cursor-pointer flex-wrap items-center gap-x-2 px-4 py-3 font-semibold sm:px-6">
           <Settings2 className="h-4 w-4 text-brand-400" /> More settings
-          <span className="text-sm font-normal text-zinc-500">code on every page, web-push, ad space sizes, partner feeds</span>
+          <span className="text-sm font-normal text-zinc-500">code on every page, web-push, ad space sizes, partner feeds, other scripts</span>
         </summary>
         <div className="space-y-6 border-t border-zinc-900 p-4 sm:p-6">
           <AdNetworkPanel />
+          <AdHeadCodePanel />
           <section>
             <h2 className="mb-3 font-semibold">Ad space sizes</h2>
             <SpaceMap ads={ads} />

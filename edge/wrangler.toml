@@ -1,0 +1,9 @@
+name = "afroflix-front-door"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# After the domain is on Cloudflare, send all traffic for it through this Worker.
+routes = [{ pattern = "afroflix.site/*", zone_name = "afroflix.site" }, { pattern = "www.afroflix.site/*", zone_name = "afroflix.site" }]
+
+[vars]
+ORIGIN = "https://video-site-phzz.onrender.com"

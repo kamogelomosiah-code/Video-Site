@@ -89,13 +89,6 @@ authRouter.post('/register', async (req, res) => {
   if (cleanEmail === config.admin.email || (await db.findOne('users', { email: cleanEmail }))) {
     return res.status(409).json({ error: 'An account with this email already exists' });
   }
-  let rp: Rp;
-  try {
-    rp = relyingParty(req, (await getSettings()).siteName);
-  } catch (e) {
-    return noPasskeys(res, e);
-  }
-
   const user = {
     id: newId(),
     name: cleanName,
@@ -109,6 +102,21 @@ authRouter.post('/register', async (req, res) => {
     passwordHash: await hashPassword(password),
     createdAt: new Date().toISOString(),
   };
+  // A passkey is a bonus, not a requirement: without one the account is created straight away.
+  let rp: Rp | null = null;
+  if (req.body?.passkey !== false) {
+    try {
+      rp = relyingParty(req, (await getSettings()).siteName);
+    } catch {
+      rp = null;
+    }
+  }
+  if (!rp) {
+    await db.put('users', user);
+    await logActivity('signup', `New ${user.role.toLowerCase()} account: ${user.email}`, user.id);
+    bump({ signups: 1, signupsGate: source === 'gate' ? 1 : 0 });
+    return res.status(201).json({ user: publicUser(user), token: await createSession(user.id) });
+  }
   const options = await generateRegistrationOptions({
     rpName: rp.rpName,
     rpID: rp.rpID,

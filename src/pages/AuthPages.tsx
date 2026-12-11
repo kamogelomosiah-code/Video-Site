@@ -145,7 +145,7 @@ export function RegisterPage() {
   }
 
   return (
-    <Card title={`Join ${settings.siteName}`} subtitle="You must be 18 or older to create an account. You’ll save a passkey on this device to finish.">
+    <Card title={`Join ${settings.siteName}`} subtitle="You must be 18 or older to create an account. A passkey is optional.">
       <SignupFlow />
       <p className="mt-6 text-center text-sm text-zinc-400">
         Already have an account? <Link to="/login" state={carry} className="text-brand-400 hover:underline">Sign in</Link>

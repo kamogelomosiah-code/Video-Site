@@ -451,7 +451,11 @@ export function htmlHandler(template: (url: string) => Promise<string>) {
           const tpl = await template(req.originalUrl);
           const html = tpl
             .replace(/<!--seo-->[\s\S]*?<!--\/seo-->/, headTags(page, s, originOf(req)))
-            .replace('</head>', () => (s.adsEnabled && s.adNetworkEnabled && s.adNetworkCode && !/^\/(admin|me)(\/|$)/.test(req.path) ? `    ${adCodeHtml(s.adNetworkCode)}\n  </head>` : '</head>'))
+            .replace('</head>', () => {
+              if (!s.adsEnabled || /^\/(admin|me)(\/|$)/.test(req.path)) return '</head>';
+              const parts = [s.adNetworkEnabled && s.adNetworkCode ? adCodeHtml(s.adNetworkCode) : '', s.adHeadCode || ''].filter(Boolean);
+              return parts.length ? `    ${parts.join('\n    ')}\n  </head>` : '</head>';
+            })
             .replace('<!--app-->', page.body ? `${STYLE}<div class="ssr">${page.body}</div>` : '');
           hit = { at: Date.now(), status: page.status, html };
         }
@@ -467,7 +471,7 @@ export function htmlHandler(template: (url: string) => Promise<string>) {
         res.setHeader('Clear-Site-Data', '"cache"');
         res.append('Set-Cookie', `ac_v=2; Path=/; Max-Age=31536000; SameSite=Lax${req.secure ? '; Secure' : ''}`);
       }
-      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate, stale-if-error=604800');
       // The admin area is never listed in search results (it is protected by sign-in on the server too).
       if (req.path.startsWith('/admin') || req.path === '/me' || req.path.startsWith('/me/')) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       sendCompressed(req, res, hit.html, 'text/html; charset=utf-8');

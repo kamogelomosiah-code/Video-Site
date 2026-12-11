@@ -308,7 +308,7 @@ export default function AddFromUrl() {
       )}
 
       {rows.length > 0 && (
-        <div className="sticky bottom-[calc(80px+env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-2xl border border-zinc-800 bg-zinc-950/95 p-3 shadow-2xl shadow-black/40 backdrop-blur sm:flex-row sm:items-center sm:justify-between md:bottom-4">
+        <div className="sticky bottom-[calc(80px+env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-2xl border border-zinc-800 bg-zinc-950 p-3 shadow-2xl shadow-black/40 sm:flex-row sm:items-center sm:justify-between md:bottom-4">
           <span className="text-sm text-zinc-400">{checked.length} selected · videos already on the site are skipped</span>
           <Button onClick={add} loading={saving} disabled={!checked.length} data-testid="add-scraped" className="w-full sm:w-auto"><Plus className="h-4 w-4" /> Add {checked.length} video{checked.length === 1 ? '' : 's'}</Button>
         </div>
