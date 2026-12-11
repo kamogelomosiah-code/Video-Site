@@ -114,6 +114,37 @@ function schedule(a: AdUnit) {
   return a.endsAt ? `Running until ${a.endsAt}` : 'Running';
 }
 
+
+/** The simplest way to add an ad network: paste whatever script it gives you, and it goes on every page. */
+function AdHeadCodePanel() {
+  const { settings, refresh } = useSettings();
+  const { toast } = useToast();
+  const [code, setCode] = useState(settings.adHeadCode || '');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setCode(settings.adHeadCode || ''); }, [settings.adHeadCode]);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.put('/admin/settings', { adHeadCode: code });
+      await refresh();
+      toast('Ad scripts saved');
+    } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+  return (
+    <section className="mt-10 rounded-2xl border border-zinc-900 bg-zinc-950 p-4 sm:p-6" data-testid="ad-head-code">
+      <h2 className="flex items-center gap-2 font-semibold"><Plug className="h-4 w-4 text-brand-400" /> Ad scripts for every page</h2>
+      <p className="mt-1 max-w-2xl text-sm text-zinc-500">
+        Paste the script(s) your ad network gives you (pop-unders, push, in-page, verification tags — anything meant for the page’s head). They are added to every public page while “Show ads” is on in Site settings.
+        For a banner in one spot, add an ad above and choose <b className="text-zinc-300">Paste ad code</b>.
+      </p>
+      <div className="mt-4 space-y-3">
+        <Textarea rows={7} value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} placeholder={'<script async src="https://…"></script>'} />
+        <Button onClick={save} loading={busy} disabled={code === (settings.adHeadCode || '')}>Save ad scripts</Button>
+      </div>
+    </section>
+  );
+}
+
 /** The ad network's AD Code, and its web-push service worker (served from the site's root). */
 function AdNetworkPanel() {
   const { settings, refresh } = useSettings();
@@ -450,7 +481,7 @@ export function AdsAdmin() {
         endpoint="ads"
         noun="ad"
         onLoaded={setAds}
-        defaults={{ name: '', slot: 'home_top', type: 'image', enabled: true, weight: 10 }}
+        defaults={{ name: '', slot: 'home_top', type: 'html', enabled: true, weight: 10 }}
         searchText={(a) => `${a.name} ${a.slot}`}
         toolbar={null}
         intro={<AdsOverview ads={ads} onChanged={(next, reload) => { setAds(next); if (reload) setVer((n) => n + 1); }} />}
@@ -462,7 +493,7 @@ export function AdsAdmin() {
             { key: 'slot', label: 'Ad space', type: 'select', half: true, options: AD_SLOTS.map((s) => ({ value: s.id, label: `${s.label} — ${adSlotSize(s.id, settings.adSizes, false).label}` })) },
             {
               key: 'type', label: 'Ad type', type: 'select', half: true,
-              options: [{ value: 'image', label: 'Image banner' }, { value: 'feed', label: 'From my other sites (API feed)' }, { value: 'html', label: 'HTML snippet' }, { value: 'network', label: 'Ad network banner (Format ID)' }, { value: 'adsense', label: 'Google AdSense' }],
+              options: [{ value: 'html', label: 'Paste ad code (script / HTML)' }, { value: 'image', label: 'Image banner' }, { value: 'feed', label: 'From my other sites (API feed)' }, { value: 'network', label: 'Ad network banner (Format ID)' }, { value: 'adsense', label: 'Google AdSense' }],
             },
             ...(draft.type === 'feed'
               ? [
@@ -475,7 +506,7 @@ export function AdsAdmin() {
               : draft.type === 'network'
               ? [{ key: 'bannerId', label: 'Banner Format ID', type: 'text', placeholder: '2033006', hint: 'The number from your ad network (e.g. 2033006 for the 300×250 banner, 2033007 for 300×100). Needs the AD Code saved above. Pick an ad space close to that banner’s size.' }]
               : draft.type === 'html'
-              ? [{ key: 'htmlSnippet', label: 'HTML snippet', type: 'textarea', rows: 6, hint: 'Runs in a sandboxed frame inside the space.' }]
+              ? [{ key: 'htmlSnippet', label: 'Ad code', type: 'textarea', rows: 8, hint: 'Paste exactly what the ad network gave you (script tags, <ins>, iframe, HTML…). It runs inside this ad space.' }]
               : draft.type === 'adsense'
                 ? [{ key: 'adsenseSlotId', label: 'AdSense slot ID', type: 'text', hint: 'Set the client ID under Site settings → Ads.' }]
                 : [
@@ -504,6 +535,7 @@ export function AdsAdmin() {
           },
         ]}
       />
+      <AdHeadCodePanel />
       <AdNetworkPanel />
       <h2 className="mb-3 mt-10 text-lg font-semibold">Ad spaces</h2>
       <FeedTester />
