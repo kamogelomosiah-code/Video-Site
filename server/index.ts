@@ -14,7 +14,6 @@ import { adminRouter } from './routes/admin';
 import { meRouter } from './me';
 import { apiV1 } from './apiV1';
 import { startTracking } from './meTrack';
-import { mailProvider } from './mail/mailer.js';
 
 const DEFAULT_CATEGORIES = [
   { slug: 'exclusive', name: 'Exclusive', tags: ['exclusive'] },
@@ -225,8 +224,8 @@ async function main() {
 
   app.listen(config.port, '0.0.0.0', () => {
     console.log(`\n  Site running at http://localhost:${config.port}  (storage: ${storageMode()})\n`);
-    // Without an email service, "forgot password" codes are only written to the log and never reach anyone.
-    if (mailProvider() === 'console') console.warn(`[mail] No email service is set. Password reset codes will NOT be emailed. Set SMTP_HOST, SMTP_USER and SMTP_PASS (or RESEND_API_KEY / SENDGRID_API_KEY), and EMAIL_FROM.`);
+    // Passkeys are tied to the site's address, so production must know it.
+    if (config.isProd && !(process.env.APP_URL || '').trim()) console.warn('[passkeys] APP_URL is not set. Set it to this site\'s address (for example https://yoursite.com), or passkeys will not work.');
     startTracking();
   });
 }

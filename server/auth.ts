@@ -26,12 +26,14 @@ export const randomToken = () => randomBytes(32).toString('hex');
 
 // --- Sessions ---
 
-export async function createSession(userId: string): Promise<string> {
+/** `via` records how the person signed in (a passkey lets them set a new password without the old one). */
+export async function createSession(userId: string, via: 'password' | 'passkey' = 'password'): Promise<string> {
   const token = randomToken();
   await db.put('sessions', {
     id: newId(),
     token,
     userId,
+    via,
     createdAt: new Date().toISOString(),
     expiresAt: new Date(Date.now() + config.sessionTtlMs).toISOString(),
   });

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, tokenStore } from './api';
+import { signInWithPasskey } from './passkey';
 import type { User } from '../../shared/types';
 
 interface AuthState {
@@ -7,7 +8,8 @@ interface AuthState {
   loading: boolean;
   isAdmin: boolean;
   login: (email: string, password: string, pin?: string) => Promise<User>;
-  register: (data: { name: string; email: string; password: string; role: string; source?: string }) => Promise<User>;
+  /** Signs in with a passkey saved on this device. */
+  loginWithPasskey: () => Promise<User>;
   logout: () => Promise<void>;
   setSession: (user: User, token: string) => void;
   setUser: (user: User) => void;
@@ -51,8 +53,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return r.user;
   }, [setSession]);
 
-  const register = useCallback(async (data: { name: string; email: string; password: string; role: string; source?: string }) => {
-    const r = await api.post<{ user: User; token: string }>('/auth/register', data);
+  const loginWithPasskey = useCallback(async () => {
+    const r = await signInWithPasskey();
     setSession(r.user, r.token);
     return r.user;
   }, [setSession]);
@@ -69,7 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, isAdmin: user?.role === 'ADMIN', login, register, logout, setSession, setUser }}
+      value={{ user, loading, isAdmin: user?.role === 'ADMIN', login, loginWithPasskey, logout, setSession, setUser }}
     >
       {children}
     </AuthContext.Provider>

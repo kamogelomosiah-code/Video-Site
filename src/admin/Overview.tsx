@@ -1,16 +1,11 @@
 import { Link } from 'react-router-dom';
-import { Database, Eye, Film, Mail, Plus, Settings, ShieldCheck, Tags, Users } from 'lucide-react';
+import { Database, Eye, Film, Plus, Settings, ShieldCheck, Tags, Users } from 'lucide-react';
 import type { AdminStats } from '../../shared/types';
 import { api } from '../lib/api';
 import { usePageTitle } from '../lib/settings';
 import { formatNumber, formatViews, timeAgo, useFetch } from '../lib/utils';
 import { Alert, Spinner } from '../components/ui';
 import SampleContent from './SampleContent';
-
-const MAIL: Record<string, string> = {
-  smtp: 'SMTP email', resend: 'Resend email', sendgrid: 'SendGrid email',
-  console: 'Not configured — reset codes go to the server log',
-};
 
 export default function Overview() {
   usePageTitle('Admin');
@@ -61,10 +56,6 @@ export default function Overview() {
           <li className="flex gap-2"><Database className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" /><span>
             <span className="block text-zinc-400">Database</span>
             {data.system.storage === 'mongodb' ? `MongoDB · ${data.system.database}` : 'Local file (development only)'}
-          </span></li>
-          <li className="flex gap-2"><Mail className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" /><span>
-            <span className="block text-zinc-400">Email</span>
-            {MAIL[data.system.emailProvider]}
           </span></li>
           <li className="flex gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" /><span>
             <span className="block text-zinc-400">Admin sign-in</span>

@@ -143,29 +143,26 @@ async function main() {
   const exp = await api('GET', '/api/admin/videos/export', undefined, admin);
   check('export returns every video as a list', Array.isArray(exp.data) && exp.data.some((v: any) => v.externalUrl));
 
-  // --- Users and reset codes ---
+  // --- Users, passkeys and password hints ---
   const email = `${TAG.toLowerCase()}@example.org`;
-  const reg = await api('POST', '/api/auth/register', { name: 'API Test', email, password: 'Blue!Ocean#2026' });
-  check('visitor sign-up', reg.status === 201);
-  const notAdmin = await api('POST', '/api/admin/videos/import', { items: [{ title: 'x', link: 'https://x.example' }] }, reg.data.token);
-  check('visitors cannot import', notAdmin.status === 403, `status ${notAdmin.status}`);
+  // Sign-up starts with a passkey challenge; the account is only created once the passkey is saved on a device.
+  const reg = await api('POST', '/api/auth/register', { name: 'API Test', email, password: 'Blue!Ocean#2026', hint: 'a test hint' });
+  check('sign-up starts with a passkey challenge', reg.status === 200 && !!reg.data.challengeId && !!reg.data.options?.challenge, `status ${reg.status}`);
+  const weakHint = await api('POST', '/api/auth/register', { name: 'API Test', email: `h-${email}`, password: 'Blue!Ocean#2026', hint: 'it is Blue!Ocean#2026' });
+  check('a hint that contains the password is refused', weakHint.status === 400 && /must not contain your password/.test(weakHint.data?.error || ''));
+  const finishNoKey = await api('POST', '/api/auth/register/finish', { challengeId: reg.data.challengeId, response: {} });
+  check('no account is created without a passkey', finishNoKey.status === 400 && !finishNoKey.data?.token);
+  const notAdmin = await api('POST', '/api/admin/videos/import', { items: [{ title: 'x', link: 'https://x.example' }] }, 'not-a-real-token');
+  check('a bad token cannot import', notAdmin.status === 401, `status ${notAdmin.status}`);
   const noAuth = await api('GET', '/api/admin/stats');
   check('anonymous requests cannot use admin', noAuth.status === 401);
 
-  const forgot = await api('POST', '/api/auth/forgot-password', { email });
-  check('forgot password answers the same way for any email', forgot.status === 200 && forgot.data.ok === true);
-  if (forgot.data.devCode) {
-    const code = forgot.data.devCode as string;
-    const wrong6 = code === '000000' ? '111111' : '000000';
-    const w = await api('POST', '/api/auth/verify-reset-code', { email, code: wrong6 });
-    check('wrong reset code is refused', w.status === 400);
-    const pw = await api('POST', '/api/auth/reset-password', { email, code, password: 'Green!Field#2026' });
-    check('reset with the emailed code signs the user in', pw.status === 200 && !!pw.data.token);
-    const reuse = await api('POST', '/api/auth/reset-password', { email, code, password: 'Other!Pass#2026' });
-    check('a reset code works only once', reuse.status === 400);
-  } else {
-    console.log('SKIP  reset code checks (email is configured; codes are not returned here)');
-  }
+  const hint = await api('POST', '/api/auth/password-hint', { email });
+  check('password hint answers the same empty way for an unknown email', hint.status === 200 && hint.data.hint === null);
+  const oldReset = await api('POST', '/api/auth/forgot-password', { email });
+  check('the emailed-code reset is gone', oldReset.status === 404);
+  const oldReset2 = await api('POST', '/api/auth/reset-password', { email, code: '000000', password: 'Green!Field#2026' });
+  check('the emailed-code reset submit is gone', oldReset2.status === 404);
 
   const stats = await api('GET', '/api/admin/stats', undefined, admin);
   check('dashboard stats load', stats.status === 200 && typeof stats.data.videos === 'number', `status ${stats.status}`);

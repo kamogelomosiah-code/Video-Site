@@ -87,7 +87,7 @@ Any setting also present as a normal environment variable overrides the sealed v
 
 - Build command: `npm install && npm run build`
 - Start command: `npm start`
-- Environment variables: `APP_SECRET_KEY` (required), `APP_URL`, and one email option (`SMTP_*`, `RESEND_API_KEY` or `SENDGRID_API_KEY`).
+- Environment variables: `APP_SECRET_KEY` (required) and `APP_URL` (required for passkeys: the site's public address, e.g. `https://yoursite.com`). No email service is needed.
 - MongoDB Atlas → **Network Access**: allow your host's outbound IPs (or `0.0.0.0/0`).
 
 ## Checking the database
@@ -104,7 +104,7 @@ npm run test:api          # in another: runs the whole site through its API and 
 
 | Section | What you can do |
 | --- | --- |
-| Overview | Counts, most-viewed videos, system status (database, email, sign-in) |
+| Overview | Counts, most-viewed videos, system status (database, sign-in) |
 | Videos | Search, filter (shown / hidden / trending / category), add, edit, delete, show/hide, trending, move category — tick rows or select all matching; **Export** |
 | Add from URL | Paste up to 25 links to video pages; the title, thumbnail, description and length each page publishes are read for you to check, edit and add (pages listing several videos give one row each). Also **Fetch details** in the video form |
 | Categories | Home-page categories, order, matching tags |
@@ -118,11 +118,17 @@ npm run test:api          # in another: runs the whole site through its API and 
 
 Set `ADMIN_PIN` to 6 digits to require a PIN after the password. Blank keeps the PIN already saved; only `off` removes it. A value set on the host wins over `secrets.sealed`.
 
-Password reset emails a 6-digit code (15 minutes, 5 tries). Accounts with a PIN then sign in again with the new password and PIN. If `ADMIN_PASSWORD` is configured, it replaces the admin password at every restart, so update it there too.
+If `ADMIN_PASSWORD` is configured, it replaces the admin password at every restart, so update it there too.
 
-## Password reset
+## Sign-up, passkeys and password hints
 
-Users enter their email, receive a 6-digit code by email (valid 15 minutes, 5 tries, single use), then choose a new password and are signed in. Email is sent by `server/mail/mailer.js` through SMTP, Resend or SendGrid. Without one, codes are printed in the server log.
+- **Sign-up** asks for the details, an optional **password hint**, then a **passkey** saved on the device (fingerprint, face or screen lock). The account is only created once the passkey is saved, so everyone can get back in without email.
+- **Sign in** with a passkey (no password) or with the password. Admin accounts always use a password and PIN, and cannot use passkeys.
+- **Forgot password** shows the hint saved at sign-up. Then sign in with the passkey and choose a new password on the account page (no old password is needed right after a passkey sign-in).
+- **My account** lists passkeys (add one on another device, or remove one; the last one stays) and lets people change their hint.
+- The hint is shown to anyone who types the account's email on the Forgot password page, so it must never contain the password. Requests are rate limited.
+- Accounts made before passkeys existed have no passkey yet: they can add one from My account. Without a passkey or hint, an admin has to reset the password (Admin → Users).
+- Passkeys only work on the site's own address (`APP_URL`), over HTTPS (or `localhost` in development).
 
 ## Project layout
 

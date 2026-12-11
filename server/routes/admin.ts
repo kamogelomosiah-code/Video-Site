@@ -14,7 +14,6 @@ import { addSampleContent, removeSampleContent, sampleStatus } from '../sample';
 import { getSettings } from './public';
 import { adminVideos } from './adminVideos';
 import { clearTrendingCache } from '../videos';
-import { mailProvider } from '../mail/mailer.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireAdmin);
@@ -426,7 +425,6 @@ adminRouter.get('/stats', async (req, res) => {
     system: {
       storage: storageMode(),
       database: storageMode() === 'mongodb' ? config.mongoDb : 'local file (data.json)',
-      emailProvider: mailProvider(),
       adminPin: !!(req as any).user.pin, // the saved PIN, which may come from an earlier setup
     },
   };

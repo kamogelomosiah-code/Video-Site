@@ -14,6 +14,8 @@ export interface User {
   disabled?: boolean;
   avatarUrl?: string;
   bio?: string;
+  /** The password hint from sign-up: shown on the Forgot password page. Never the password itself. */
+  hint?: string;
   createdAt?: string;
 }
 
@@ -258,7 +260,6 @@ export interface AdminStats {
   system: {
     storage: 'mongodb' | 'json';
     database: string;
-    emailProvider: 'smtp' | 'resend' | 'sendgrid' | 'console';
     adminPin: boolean;
   };
 }

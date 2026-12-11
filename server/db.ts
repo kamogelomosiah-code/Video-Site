@@ -80,7 +80,10 @@ export async function connect(): Promise<void> {
         ['stats_sessions', { last: -1 }],
         ['dailyViews', { id: 1 }, { unique: true }],
         ['dailyViews', { day: 1 }],
-        ['passwordResetCodes', { userId: 1 }],
+        ['passkeys', { credentialId: 1 }, { unique: true }],
+        ['passkeys', { userId: 1 }],
+        ['webauthnChallenges', { id: 1 }, { unique: true }],
+        ['webauthnChallenges', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
       ];
       for (const [col, keys, opts] of indexes) {
         // An existing database may already hold duplicates; keep running and say so.
