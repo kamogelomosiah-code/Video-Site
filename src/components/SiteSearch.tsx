@@ -155,11 +155,11 @@ export default function SiteSearch({ variant = 'header', autoFocus, onDone }: { 
           )}
         />
         {q && (
-          <button type="button" onClick={() => { setQ(''); setData(null); input.current?.focus(); }} aria-label="Clear search" className={cx('ripple absolute top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-zinc-400 hover:text-white', hero ? 'right-12' : 'right-10')}>
+          <button type="button" onClick={() => { setQ(''); setData(null); input.current?.focus(); }} aria-label="Clear search" className={cx('ripple absolute top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-zinc-400 hover:text-white sm:h-8 sm:w-8', hero ? 'right-12' : 'right-10')}>
             <X className="h-4 w-4" />
           </button>
         )}
-        <button type="submit" aria-label="Search" className={cx('ripple absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full bg-brand-500 text-[var(--on-accent)] transition-colors hover:bg-brand-400', hero ? 'h-9 w-9' : 'h-8 w-8')}>
+        <button type="submit" aria-label="Search" className={cx('ripple absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full bg-brand-500 text-[var(--on-accent)] transition-colors hover:bg-brand-400', hero ? 'h-10 w-10 sm:h-9 sm:w-9' : 'h-10 w-10 sm:h-8 sm:w-8')}>
           <Search className={hero ? 'h-[18px] w-[18px]' : 'h-4 w-4'} strokeWidth={2.4} />
         </button>
       </form>

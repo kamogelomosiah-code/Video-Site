@@ -55,8 +55,8 @@ export function SitemapPanel() {
         <div className="flex flex-wrap items-center gap-2">
           <code className="w-full min-w-0 break-all rounded-xl bg-zinc-900 px-3 py-2.5 text-sm text-zinc-200 sm:w-auto sm:flex-1 sm:truncate sm:break-normal" data-testid="sitemap-url">{info.url}</code>
           <Button type="button" variant="secondary" onClick={copy} aria-label="Copy sitemap address">{copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? 'Copied' : 'Copy'}</Button>
-          <a href={pathOf(info.url)} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-10 items-center gap-1.5 rounded-full bg-white/[.06] px-4 text-sm hover:bg-white/[.1]"><ExternalLink className="h-4 w-4" /> Open</a>
-          <a href={pathOf(info.url)} download="sitemap.xml" className="ripple inline-flex h-10 items-center gap-1.5 rounded-full bg-white/[.06] px-4 text-sm hover:bg-white/[.1]" data-testid="sitemap-download"><Download className="h-4 w-4" /> Download</a>
+          <a href={pathOf(info.url)} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-white/[.06] px-4 text-sm sm:h-10 hover:bg-white/[.1]"><ExternalLink className="h-4 w-4" /> Open</a>
+          <a href={pathOf(info.url)} download="sitemap.xml" className="ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-white/[.06] px-4 text-sm sm:h-10 hover:bg-white/[.1]" data-testid="sitemap-download"><Download className="h-4 w-4" /> Download</a>
         </div>
       </div>
 
@@ -79,14 +79,14 @@ export function SitemapPanel() {
               <td className="px-3 py-2 font-mono text-xs">sitemap.xml <span className="font-sans text-zinc-500">(index: submit this one)</span></td>
               <td className="px-3 py-2 text-right tabular-nums text-zinc-400">{info.files.length} files</td>
               <td className="hidden px-3 py-2 text-right text-zinc-500 sm:table-cell">{size(new Blob([info.index]).size)}</td>
-              <td className="px-3 py-2 text-right"><a href="/sitemap.xml" download className="text-zinc-400 hover:text-zinc-200" aria-label="Download sitemap.xml"><Download className="ml-auto h-4 w-4" /></a></td>
+              <td className="px-3 py-2 text-right"><a href="/sitemap.xml" download className="inline-flex h-11 w-11 items-center justify-center rounded-full text-zinc-400 hover:text-zinc-200 sm:h-9 sm:w-9" aria-label="Download sitemap.xml"><Download className="h-4 w-4" /></a></td>
             </tr>
             {info.files.map((f) => (
               <tr key={f.name}>
                 <td className="px-3 py-2 font-mono text-xs"><a href={pathOf(f.url)} target="_blank" rel="noopener noreferrer" className="hover:underline">{f.name}</a></td>
                 <td className="px-3 py-2 text-right tabular-nums">{f.count.toLocaleString()}</td>
                 <td className="hidden px-3 py-2 text-right text-zinc-500 sm:table-cell">{size(f.bytes)}</td>
-                <td className="px-3 py-2 text-right"><a href={pathOf(f.url)} download className="text-zinc-400 hover:text-zinc-200" aria-label={`Download ${f.name}`}><Download className="ml-auto h-4 w-4" /></a></td>
+                <td className="px-3 py-2 text-right"><a href={pathOf(f.url)} download className="inline-flex h-11 w-11 items-center justify-center rounded-full text-zinc-400 hover:text-zinc-200 sm:h-9 sm:w-9" aria-label={`Download ${f.name}`}><Download className="h-4 w-4" /></a></td>
               </tr>
             ))}
             {info.single && (
@@ -94,7 +94,7 @@ export function SitemapPanel() {
                 <td className="px-3 py-2 font-mono text-xs">sitemap-all.xml <span className="font-sans text-zinc-500">(everything in one file)</span></td>
                 <td className="px-3 py-2 text-right tabular-nums">{info.total.toLocaleString()}</td>
                 <td className="hidden px-3 py-2 text-right text-zinc-500 sm:table-cell">{size(info.single.bytes)}</td>
-                <td className="px-3 py-2 text-right"><a href="/sitemap-all.xml" download className="text-zinc-400 hover:text-zinc-200" aria-label="Download sitemap-all.xml" data-testid="sitemap-all"><Download className="ml-auto h-4 w-4" /></a></td>
+                <td className="px-3 py-2 text-right"><a href="/sitemap-all.xml" download className="inline-flex h-11 w-11 items-center justify-center rounded-full text-zinc-400 hover:text-zinc-200 sm:h-9 sm:w-9" aria-label="Download sitemap-all.xml" data-testid="sitemap-all"><Download className="h-4 w-4" /></a></td>
               </tr>
             )}
           </tbody>

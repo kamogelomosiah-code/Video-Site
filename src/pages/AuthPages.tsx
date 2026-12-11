@@ -111,7 +111,7 @@ export function LoginPage() {
           <ErrorList error={error} />
           <Button type="submit" loading={busy} disabled={pin.length !== 6} className="w-full">Verify PIN &amp; sign in</Button>
         </form>
-        <button type="button" onClick={back} className="mt-6 text-sm text-zinc-400 hover:text-white">← Back to sign in</button>
+        <button type="button" onClick={back} className="mt-6 inline-flex min-h-11 items-center text-sm text-zinc-400 hover:text-white sm:min-h-9">← Back to sign in</button>
       </Card>
     );
   }
@@ -130,7 +130,7 @@ export function LoginPage() {
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label htmlFor="login-password" className="text-sm font-medium text-zinc-300">Password</label>
-            <Link to="/forgot-password" state={carry} className="text-xs text-brand-400 hover:underline">Forgot password?</Link>
+            <Link to="/forgot-password" state={carry} className="inline-flex min-h-9 items-center text-xs text-brand-400 hover:underline">Forgot password?</Link>
           </div>
           <PasswordField id="login-password" value={password} onChange={setPassword} autoComplete="current-password" autoFocus={!!nav.email} />
         </div>
@@ -236,7 +236,7 @@ export function ForgotPasswordPage() {
           Can’t get in? <a href={`mailto:${settings.contactEmail}`} className="text-brand-400 hover:underline">Contact the site</a>.
         </p>
       )}
-      <Link to="/login" state={{ from: nav.from, email: email.trim() || undefined } satisfies AuthNav} className="mt-6 inline-block text-sm text-zinc-400 hover:text-white">
+      <Link to="/login" state={{ from: nav.from, email: email.trim() || undefined } satisfies AuthNav} className="mt-6 inline-flex min-h-11 items-center text-sm text-zinc-400 hover:text-white sm:min-h-9">
         ← Back to sign in
       </Link>
     </Card>

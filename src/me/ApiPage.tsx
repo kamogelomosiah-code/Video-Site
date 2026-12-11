@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth';
 import { ago, useLoad } from './shared';
 
 type Key = { id: string; name: string; prefix: string; scopes: string[]; services?: string[]; createdAt: string; lastUsedAt?: string; uses?: number };
-const field = 'h-10 w-full rounded-xl border border-white/[.08] bg-zinc-950 px-3 text-sm text-zinc-100 outline-none focus:border-brand-400/60';
+const field = 'h-11 w-full rounded-xl border border-white/[.08] bg-zinc-950 px-3 text-base text-zinc-100 outline-none focus:border-brand-400/60 sm:h-10 sm:text-sm';
 
 function CopyBox({ text, label }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
@@ -13,7 +13,7 @@ function CopyBox({ text, label }: { text: string; label?: string }) {
     <div className="relative">
       {label && <p className="mb-1 text-xs font-semibold text-zinc-400">{label}</p>}
       <pre className="overflow-x-auto rounded-2xl bg-black/60 p-3 pr-12 text-xs leading-relaxed text-zinc-200 ring-1 ring-white/[.06]"><code>{text}</code></pre>
-      <button type="button" onClick={() => { navigator.clipboard?.writeText(text); setDone(true); setTimeout(() => setDone(false), 1200); }} className="absolute right-2 top-[calc(50%)] grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg bg-white/[.06] hover:bg-white/[.12]" style={label ? { top: 'calc(50% + 10px)' } : undefined} aria-label="Copy">{done ? <Check className="h-4 w-4 text-emerald-300" /> : <Copy className="h-4 w-4" />}</button>
+      <button type="button" onClick={() => { navigator.clipboard?.writeText(text); setDone(true); setTimeout(() => setDone(false), 1200); }} className="absolute right-2 top-[calc(50%)] grid h-11 w-11 -translate-y-1/2 place-items-center rounded-lg bg-white/[.06] hover:bg-white/[.12] sm:h-8 sm:w-8" style={label ? { top: 'calc(50% + 10px)' } : undefined} aria-label="Copy">{done ? <Check className="h-4 w-4 text-emerald-300" /> : <Copy className="h-4 w-4" />}</button>
     </div>
   );
 }
@@ -59,7 +59,7 @@ export default function ApiPage() {
         <p className="mt-1 text-sm text-zinc-400">A key is shown once, then stored only as a fingerprint. Use read-only keys for websites, read + write for your own servers.</p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <input value={name} onChange={(e) => setName(e.target.value)} className={field + ' max-w-56'} aria-label="Key name" />
-          <label className="flex items-center gap-2 text-sm text-zinc-300"><input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} className="accent-brand-500" /> Can write</label>
+          <label className="flex items-center gap-2 text-sm text-zinc-300"><input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} className="h-6 w-6 accent-brand-500 sm:h-4 sm:w-4" /> Can write</label>
           {!!cols.data?.length && <select multiple value={limitTo} onChange={(e) => setLimitTo([...e.target.selectedOptions].map((o) => o.value))} className="min-h-10 rounded-2xl border border-white/[.08] bg-zinc-950 px-2 text-xs" aria-label="Limit to services" data-testid="key-services" title="Leave empty for all services">{cols.data.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}</select>}
           <button type="button" onClick={create} className="ripple h-10 rounded-full bg-white px-4 text-sm font-semibold text-zinc-950" data-testid="create-key">Create key</button>
         </div>
@@ -69,7 +69,7 @@ export default function ApiPage() {
             <li key={k.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
               <code className="rounded bg-white/[.06] px-2 py-0.5 text-xs">{k.prefix}…</code>
               <span className="flex-1">{k.name} <span className="text-xs text-zinc-500">· {k.scopes.join(' + ')} · {k.services?.length ? k.services.join(', ') : 'all services'} · {k.lastUsedAt ? `used ${ago(k.lastUsedAt)}` : 'never used'}</span></span>
-              <button type="button" onClick={async () => { if (confirm(`Revoke “${k.name}”? Apps using it stop working.`)) { await api.del(`/me/keys/${k.id}`); keys.reload(); } }} className="grid h-9 w-9 place-items-center rounded-full text-red-300 hover:bg-red-500/10" aria-label={`Revoke ${k.name}`}><Trash2 className="h-4 w-4" /></button>
+              <button type="button" onClick={async () => { if (confirm(`Revoke “${k.name}”? Apps using it stop working.`)) { await api.del(`/me/keys/${k.id}`); keys.reload(); } }} className="grid h-11 w-11 place-items-center rounded-full text-red-300 hover:bg-red-500/10 sm:h-9 sm:w-9" aria-label={`Revoke ${k.name}`}><Trash2 className="h-4 w-4" /></button>
             </li>
           ))}
           {keys.data && !keys.data.length && <li className="py-2 text-sm text-zinc-500">No keys yet.</li>}
@@ -80,15 +80,15 @@ export default function ApiPage() {
         <h2 className="flex items-center gap-2 font-semibold"><Database className="h-4 w-4" /> Your data</h2>
         <p className="mt-1 text-sm text-zinc-400">A service is a named set of records (todos, orders, contact messages…). It is created the first time you save to it. Any JSON object can be a record.</p>
         <div className="mt-4 flex flex-wrap gap-2">
-          {(cols.data || []).map((c) => <button key={c.name} type="button" onClick={() => setCol(c.name)} className={`h-9 rounded-full px-3.5 text-sm ${col === c.name ? 'bg-brand-500 text-[var(--on-accent)]' : 'bg-white/[.06] text-zinc-300'}`}>{c.name} <span className="opacity-70">{c.count}</span></button>)}
+          {(cols.data || []).map((c) => <button key={c.name} type="button" onClick={() => setCol(c.name)} className={`h-11 rounded-full px-4 text-sm sm:h-9 sm:px-3.5 ${col === c.name ? 'bg-brand-500 text-[var(--on-accent)]' : 'bg-white/[.06] text-zinc-300'}`}>{c.name} <span className="opacity-70">{c.count}</span></button>)}
           <input value={col} onChange={(e) => setCol(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))} placeholder="collection name" className={field + ' max-w-48'} aria-label="Collection" data-testid="collection" />
         </div>
         {(() => { const s = cols.data?.find((c) => c.name === col); if (!s) return null; const save = async (b: object) => { await api.put(`/v1/services/${col}`, b); cols.reload(); };
           return (
             <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-black/30 p-3 text-sm" data-testid="service-settings">
               <input defaultValue={s.description} key={col + 'd'} onBlur={(e) => e.target.value !== s.description && save({ description: e.target.value })} placeholder="What is this service for?" className={field + ' max-w-72'} aria-label="Description" />
-              <label className="flex items-center gap-2"><input type="checkbox" checked={s.publicRead} onChange={(e) => save({ publicRead: e.target.checked })} className="accent-brand-500" data-testid="public-read" /> Anyone can read</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={s.publicCreate} onChange={(e) => save({ publicCreate: e.target.checked })} className="accent-brand-500" data-testid="public-create" /> Anyone can add (forms)</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={s.publicRead} onChange={(e) => save({ publicRead: e.target.checked })} className="h-6 w-6 accent-brand-500 sm:h-4 sm:w-4" data-testid="public-read" /> Anyone can read</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={s.publicCreate} onChange={(e) => save({ publicCreate: e.target.checked })} className="h-6 w-6 accent-brand-500 sm:h-4 sm:w-4" data-testid="public-create" /> Anyone can add (forms)</label>
               <input defaultValue={s.required.join(', ')} key={col + 'r'} onBlur={(e) => save({ required: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} placeholder="Required fields, e.g. name, email" className={field + ' max-w-64'} aria-label="Required fields" />
               <button type="button" onClick={async () => { if (confirm(`Delete “${col}” and all ${s.count} records?`)) { await api.del(`/v1/services/${col}`); setCol(''); cols.reload(); } }} className="ml-auto text-xs text-red-300 hover:underline">Delete service</button>
             </div>
@@ -97,7 +97,7 @@ export default function ApiPage() {
           <div>
             <p className="mb-1 text-xs font-semibold text-zinc-400">Add a record to “{col || 'notes'}”</p>
             <textarea value={newRec} onChange={(e) => setNewRec(e.target.value)} rows={6} className="w-full rounded-2xl border border-white/[.08] bg-zinc-950 p-3 font-mono text-xs" aria-label="Record JSON" data-testid="record-json" />
-            <button type="button" onClick={add} className="ripple mt-2 h-9 rounded-full bg-white px-4 text-xs font-semibold text-zinc-950" data-testid="add-record">Save record</button>
+            <button type="button" onClick={add} className="ripple mt-2 h-11 rounded-full bg-white px-5 text-sm font-semibold text-zinc-950 sm:h-9 sm:px-4 sm:text-xs" data-testid="add-record">Save record</button>
             {msg && <span className="ml-3 text-xs text-emerald-300">{msg}</span>}
           </div>
           <div>
@@ -106,7 +106,7 @@ export default function ApiPage() {
               {col && ((records.data as any)?.items || []).map((r: any) => (
                 <div key={r.id} className="group relative rounded-xl bg-black/40 p-2.5 font-mono text-[11px] text-zinc-300">
                   <pre className="whitespace-pre-wrap break-all">{JSON.stringify(r, null, 1)}</pre>
-                  <button type="button" onClick={async () => { await api.del(`/v1/data/${col}/${r.id}`); records.reload(); cols.reload(); }} className="absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-lg text-red-300 opacity-0 hover:bg-red-500/10 group-hover:opacity-100" aria-label="Delete record"><Trash2 className="h-3.5 w-3.5" /></button>
+                  <button type="button" onClick={async () => { await api.del(`/v1/data/${col}/${r.id}`); records.reload(); cols.reload(); }} className="absolute right-1.5 top-1.5 grid h-9 w-9 place-items-center rounded-lg text-red-300 opacity-100 hover:bg-red-500/10 sm:h-7 sm:w-7 sm:opacity-0 sm:group-hover:opacity-100" aria-label="Delete record"><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
               ))}
             </div>

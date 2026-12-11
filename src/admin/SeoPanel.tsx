@@ -75,7 +75,7 @@ export function SeoPanel() {
         <p className="mb-2 text-sm font-medium">Test your pages</p>
         <div className="flex flex-wrap gap-2" data-testid="seo-tests">
           {r.tests.map((t) => (
-            <a key={t.label} href={t.url} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[.06] px-3.5 text-xs hover:bg-white/[.1]">
+            <a key={t.label} href={t.url} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-white/[.06] px-4 text-sm hover:bg-white/[.1] sm:h-9 sm:px-3.5 sm:text-xs">
               <ExternalLink className="h-3.5 w-3.5" /> {t.label}
             </a>
           ))}

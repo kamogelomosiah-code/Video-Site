@@ -20,16 +20,24 @@ const VARIANTS: Record<Variant, string> = {
   danger: 'bg-red-600/90 hover:bg-red-500 text-white font-semibold shadow-sm shadow-black/30',
 };
 
+// Phones get 44px touch targets; from sm up the controls step down to 40px so desktop stays compact.
+type Size = 'md' | 'icon';
+const SIZES: Record<Size, string> = {
+  md: 'min-h-11 px-5 py-2.5 text-sm sm:min-h-10',
+  icon: 'h-11 w-11 shrink-0 px-0 sm:h-10 sm:w-10',
+};
+
 export function Button({
-  variant = 'primary', loading, className, children, disabled, ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean }) {
+  variant = 'primary', size = 'md', loading, className, children, disabled, ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size; loading?: boolean }) {
   return (
     <button
       type="button"
       {...rest}
       disabled={disabled || loading}
       className={cx(
-        'ripple inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm transition-[background-color,box-shadow,transform,color] duration-200 ease-standard active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 cursor-pointer',
+        'ripple inline-flex items-center justify-center gap-2 rounded-full transition-[background-color,box-shadow,transform,color] duration-200 ease-standard active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 cursor-pointer',
+        SIZES[size],
         VARIANTS[variant],
         className,
       )}
@@ -43,7 +51,8 @@ export function Button({
 // --- Form fields ---
 
 const inputCls =
-  'w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500/40 disabled:opacity-60';
+  // 16px on phones so the browser doesn't zoom in when a field is tapped; 44px tall to match buttons.
+  'min-h-11 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-base text-white placeholder:text-zinc-500 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500/40 disabled:opacity-60 sm:min-h-10 sm:text-sm';
 
 /**
  * A labelled form field. Use `group` when the field holds several controls
@@ -216,7 +225,7 @@ export function Modal({ open, onClose, title, children, wide, sheet }: {
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 px-5 py-4 sm:px-6">
             <h2 className="min-w-0 truncate text-lg font-semibold">{title}</h2>
-            <button type="button" onClick={onClose} className="ripple -mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:bg-white/[.06] hover:text-white" aria-label="Close">
+            <button type="button" onClick={onClose} className="ripple -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:bg-white/[.06] hover:text-white sm:h-10 sm:w-10" aria-label="Close">
               <X className="h-5 w-5" />
             </button>
           </div>

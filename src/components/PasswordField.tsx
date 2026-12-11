@@ -29,7 +29,7 @@ export default function PasswordField(props: {
       <button
         type="button"
         onClick={() => setShow((s) => !s)}
-        className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-zinc-500 hover:text-zinc-200"
+        className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-zinc-500 hover:text-zinc-200 sm:h-9 sm:w-9"
         aria-label={show ? 'Hide password' : 'Show password'}
       >
         {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

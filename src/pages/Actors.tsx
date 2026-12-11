@@ -83,7 +83,7 @@ export default function ActorsPage() {
         <div className="inline-flex shrink-0 rounded-full border border-zinc-800 p-1" role="radiogroup" aria-label="Order">
           {[['videos', 'Most videos'], ['name', 'A–Z']].map(([k, label]) => (
             <button key={k} type="button" role="radio" aria-checked={sort === k} onClick={() => { const n = new URLSearchParams(params); if (k === 'name') n.set('sort', 'name'); else n.delete('sort'); setParams(n, { replace: true }); }}
-              className={cx('h-9 rounded-full px-4 text-sm', sort === k ? 'bg-brand-500 font-semibold text-[var(--on-accent)]' : 'text-zinc-400 hover:text-white')}>{label}</button>
+              className={cx('h-11 rounded-full px-4 text-sm sm:h-9', sort === k ? 'bg-brand-500 font-semibold text-[var(--on-accent)]' : 'text-zinc-400 hover:text-white')}>{label}</button>
           ))}
         </div>
       </div>

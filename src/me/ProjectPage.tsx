@@ -28,7 +28,7 @@ export default function ProjectPage() {
 
   return (
     <div className="animate-page" data-testid="project-page">
-      <Link to="/me" className="ripple -ml-2 inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-sm text-zinc-400 hover:bg-white/[.05] hover:text-white"><ArrowLeft className="h-4 w-4" />All projects</Link>
+      <Link to="/me" className="ripple -ml-2 inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm sm:h-9 text-zinc-400 hover:bg-white/[.05] hover:text-white"><ArrowLeft className="h-4 w-4" />All projects</Link>
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="self-start overflow-hidden rounded-3xl ring-1 ring-white/[.06]">
@@ -52,8 +52,8 @@ export default function ProjectPage() {
             </div>
           )}
           <div className="mt-5 flex flex-wrap gap-2">
-            {p.liveUrl && <a href={p.liveUrl} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-10 items-center gap-1.5 rounded-full bg-brand-500 px-4 text-sm font-semibold text-[var(--on-accent)]"><ExternalLink className="h-4 w-4" />Open site</a>}
-            <a href={p.url} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-10 items-center gap-1.5 rounded-full bg-white/[.07] px-4 text-sm text-zinc-200 hover:bg-white/[.11]"><Github className="h-4 w-4" />Code</a>
+            {p.liveUrl && <a href={p.liveUrl} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-brand-500 px-4 text-sm sm:h-10 font-semibold text-[var(--on-accent)]"><ExternalLink className="h-4 w-4" />Open site</a>}
+            <a href={p.url} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-white/[.07] px-4 text-sm sm:h-10 text-zinc-200 hover:bg-white/[.11]"><Github className="h-4 w-4" />Code</a>
           </div>
           {isAdmin && <OwnerTools p={p} onSaved={(patch) => setData({ ...p, ...patch })} />}
           {isAdmin && <GitHubTools p={p} />}
@@ -72,7 +72,7 @@ export default function ProjectPage() {
         <div className="mt-6 max-w-3xl" data-testid="changelog">
           {p.releases.length > 0 && (
             <div className="mb-6 flex flex-wrap gap-2">
-              {p.releases.map((r) => <a key={r.tag} href={r.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-300"><Tag className="h-3.5 w-3.5" />{r.name} · {fmtDate(r.date)}</a>)}
+              {p.releases.map((r) => <a key={r.tag} href={r.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 text-xs text-emerald-300"><Tag className="h-3.5 w-3.5" />{r.name} · {fmtDate(r.date)}</a>)}
             </div>
           )}
           {!days.length && <p className="text-sm text-zinc-500">No changes found.</p>}
@@ -127,9 +127,9 @@ function OwnerTools({ p, onSaved }: { p: ProjectDetail; onSaved: (patch: Partial
         <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="mt-1 w-full rounded-xl border border-white/[.08] bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-brand-400/60" />
       </label>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" onClick={() => save({ liveUrl, note })} className="ripple h-9 rounded-full bg-white px-4 text-xs font-semibold text-zinc-950">Save</button>
-        <button type="button" onClick={() => save({ pinned: !p.pinned })} className="ripple inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[.07] px-3.5 text-xs text-zinc-200">{p.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}{p.pinned ? 'Unpin' : 'Pin to top'}</button>
-        <button type="button" onClick={() => save({ hidden: !p.hidden })} className="ripple inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[.07] px-3.5 text-xs text-zinc-200">{p.hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}{p.hidden ? 'Show to visitors' : 'Hide from visitors'}</button>
+        <button type="button" onClick={() => save({ liveUrl, note })} className="ripple h-11 rounded-full bg-white px-5 text-sm font-semibold sm:h-9 sm:px-4 sm:text-xs text-zinc-950">Save</button>
+        <button type="button" onClick={() => save({ pinned: !p.pinned })} className="ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-white/[.07] px-4 text-sm text-zinc-200 sm:h-9 sm:px-3.5 sm:text-xs">{p.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}{p.pinned ? 'Unpin' : 'Pin to top'}</button>
+        <button type="button" onClick={() => save({ hidden: !p.hidden })} className="ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-white/[.07] px-4 text-sm text-zinc-200 sm:h-9 sm:px-3.5 sm:text-xs">{p.hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}{p.hidden ? 'Show to visitors' : 'Hide from visitors'}</button>
       </div>
     </div>
   );
@@ -214,7 +214,7 @@ function GitHubTools({ p }: { p: ProjectDetail }) {
       <label className="mt-3 block text-xs text-zinc-400">Description<input value={desc} onChange={(e) => setDesc(e.target.value)} className={field} /></label>
       <label className="mt-3 block text-xs text-zinc-400">Website<input value={home} onChange={(e) => setHome(e.target.value)} placeholder="https://…" className={field} /></label>
       <label className="mt-3 block text-xs text-zinc-400">Topics (comma separated)<input value={topics} onChange={(e) => setTopics(e.target.value)} className={field} /></label>
-      <button type="button" onClick={save} className="ripple mt-3 h-9 rounded-full bg-white px-4 text-xs font-semibold text-zinc-950" data-testid="gh-save">Save to GitHub</button>
+      <button type="button" onClick={save} className="ripple mt-3 h-11 rounded-full bg-white px-5 text-sm font-semibold sm:h-9 sm:px-4 sm:text-xs text-zinc-950" data-testid="gh-save">Save to GitHub</button>
       <h3 className="mt-5 text-xs font-semibold uppercase tracking-wide text-zinc-500">Open issues & pull requests</h3>
       <ul className="mt-2 space-y-1.5 text-sm">
         {(issues.data || []).map((i) => <li key={i.number}><a href={i.url} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2 hover:text-white">{i.pr ? <GitPullRequest className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" /> : <CircleDot className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />}<span className="text-zinc-300">#{i.number} {i.title}</span></a></li>)}

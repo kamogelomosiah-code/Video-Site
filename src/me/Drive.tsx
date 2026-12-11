@@ -80,7 +80,7 @@ export default function Drive() {
             <input ref={input} type="file" multiple hidden onChange={(e) => upload(e.target.files)} data-testid="drive-input" />
             <input value={newFolder} onChange={(e) => setNewFolder(e.target.value)} placeholder={`Folder (${folder !== 'All' ? folder : 'General'})`} className="h-11 rounded-full border border-white/[.08] bg-zinc-950 px-4 text-sm outline-none focus:border-brand-400/60 sm:w-48" />
             <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-zinc-300">
-              <input type="checkbox" checked={makePublic} onChange={(e) => setMakePublic(e.target.checked)} className="h-4 w-4 accent-brand-500" /> Public
+              <input type="checkbox" checked={makePublic} onChange={(e) => setMakePublic(e.target.checked)} className="h-6 w-6 accent-brand-500 sm:h-4 sm:w-4" /> Public
             </label>
             <span className="text-xs text-zinc-500 sm:ml-auto">or drop files here · up to 25 MB each</span>
           </div>
@@ -90,7 +90,7 @@ export default function Drive() {
 
       <div className="mt-6 flex gap-1.5 overflow-x-auto">
         {folders.map((f) => (
-          <button key={f} type="button" onClick={() => setFolder(f)} className={`ripple h-9 shrink-0 rounded-full px-3.5 text-xs font-medium ${folder === f ? 'bg-white text-zinc-950' : 'bg-white/[.05] text-zinc-300 hover:bg-white/[.09]'}`}>{f}</button>
+          <button key={f} type="button" onClick={() => setFolder(f)} className={`ripple h-11 shrink-0 rounded-full px-4 text-sm font-medium sm:h-9 sm:px-3.5 sm:text-xs ${folder === f ? 'bg-white text-zinc-950' : 'bg-white/[.05] text-zinc-300 hover:bg-white/[.09]'}`}>{f}</button>
         ))}
       </div>
 
@@ -107,13 +107,13 @@ export default function Drive() {
                 <p className="text-xs text-zinc-500">{f.folder} · {size(f.size)} · {fmtDate(f.createdAt)}</p>
               </div>
               {isAdmin && (
-                <button type="button" onClick={() => patch(f, { public: !f.public })} title={f.public ? 'Public: click to make private' : 'Private: click to make public'} className={`ripple inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] ${f.public ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/[.05] text-zinc-400'}`}>
+                <button type="button" onClick={() => patch(f, { public: !f.public })} title={f.public ? 'Public: click to make private' : 'Private: click to make public'} className={`ripple inline-flex h-11 items-center gap-1 rounded-full px-3 text-xs sm:h-8 sm:text-[11px] ${f.public ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/[.05] text-zinc-400'}`}>
                   {f.public ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}<span className="hidden sm:inline">{f.public ? 'Public' : 'Private'}</span>
                 </button>
               )}
-              {viewable(f.type) && <button type="button" onClick={() => open(f, true)} aria-label={`View ${f.name}`} className="ripple flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 hover:bg-white/[.06] hover:text-white"><Eye className="h-4 w-4" /></button>}
-              <button type="button" onClick={() => open(f, false)} aria-label={`Download ${f.name}`} className="ripple flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 hover:bg-white/[.06] hover:text-white"><Download className="h-4 w-4" /></button>
-              {isAdmin && <button type="button" onClick={() => remove(f)} aria-label={`Delete ${f.name}`} className="ripple flex h-9 w-9 items-center justify-center rounded-full text-zinc-500 hover:bg-red-500/10 hover:text-red-300"><Trash2 className="h-4 w-4" /></button>}
+              {viewable(f.type) && <button type="button" onClick={() => open(f, true)} aria-label={`View ${f.name}`} className="ripple flex h-11 w-11 items-center justify-center rounded-full sm:h-9 sm:w-9 text-zinc-400 hover:bg-white/[.06] hover:text-white"><Eye className="h-4 w-4" /></button>}
+              <button type="button" onClick={() => open(f, false)} aria-label={`Download ${f.name}`} className="ripple flex h-11 w-11 items-center justify-center rounded-full sm:h-9 sm:w-9 text-zinc-400 hover:bg-white/[.06] hover:text-white"><Download className="h-4 w-4" /></button>
+              {isAdmin && <button type="button" onClick={() => remove(f)} aria-label={`Delete ${f.name}`} className="ripple flex h-11 w-11 items-center justify-center rounded-full sm:h-9 sm:w-9 text-zinc-500 hover:bg-red-500/10 hover:text-red-300"><Trash2 className="h-4 w-4" /></button>}
             </li>
           );
         })}

@@ -162,7 +162,7 @@ export default function AddFromUrl() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 pb-24">
-      <Link to="/admin/videos" className="inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-white"><ArrowLeft className="h-4 w-4" /> Back to videos</Link>
+      <Link to="/admin/videos" className="inline-flex min-h-11 items-center gap-1 text-sm text-zinc-400 hover:text-white sm:min-h-9"><ArrowLeft className="h-4 w-4" /> Back to videos</Link>
       <div>
         <h1 className="text-2xl font-bold">Add from URL</h1>
         <p className="mt-1 max-w-3xl text-sm text-zinc-400">
@@ -185,7 +185,7 @@ export default function AddFromUrl() {
             <span className="text-zinc-400">“Next” pages to follow</span>
             <div className="inline-flex flex-wrap rounded-full border border-zinc-800 bg-zinc-900/70 p-1" role="radiogroup" aria-label="Pages to follow" data-testid="scan-pages">
               {[1, 3, 5, 10, 20].map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={pages === n} onClick={() => setPages(n)} className={cx('h-8 rounded-full px-3 text-xs font-medium transition-colors', pages === n ? 'bg-brand-500 text-[var(--on-accent)]' : 'text-zinc-400 hover:text-white')}>
+                <button key={n} type="button" role="radio" aria-checked={pages === n} onClick={() => setPages(n)} className={cx('h-11 rounded-full px-4 text-sm font-medium transition-colors sm:h-8 sm:px-3 sm:text-xs', pages === n ? 'bg-brand-500 text-[var(--on-accent)]' : 'text-zinc-400 hover:text-white')}>
                   {n === 1 ? 'Just this one' : n}
                 </button>
               ))}
@@ -240,16 +240,16 @@ export default function AddFromUrl() {
               </Select>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <button type="button" className="rounded-full border border-zinc-800 px-3 py-1.5 hover:bg-zinc-900" onClick={() => selectShown(true)} data-testid="select-all">Select all</button>
-              <button type="button" className="rounded-full border border-zinc-800 px-3 py-1.5 hover:bg-zinc-900" onClick={() => selectShown(false)} data-testid="select-none">Select none</button>
-              <label className="flex items-center gap-1.5 rounded-full border border-zinc-800 px-3 py-1.5 text-zinc-400"><input type="checkbox" className="accent-brand-500" checked={onlyUnsorted} onChange={(e) => setOnlyUnsorted(e.target.checked)} data-testid="only-unsorted" /> Needs a category ({rows.filter((r) => !r.category).length})</label>
+              <button type="button" className="inline-flex min-h-11 items-center rounded-full border border-zinc-800 px-4 hover:bg-zinc-900 sm:min-h-9 sm:px-3" onClick={() => selectShown(true)} data-testid="select-all">Select all</button>
+              <button type="button" className="inline-flex min-h-11 items-center rounded-full border border-zinc-800 px-4 hover:bg-zinc-900 sm:min-h-9 sm:px-3" onClick={() => selectShown(false)} data-testid="select-none">Select none</button>
+              <label className="flex items-center min-h-9 gap-1.5 rounded-full border border-zinc-800 px-3 text-zinc-400"><input type="checkbox" className="accent-brand-500" checked={onlyUnsorted} onChange={(e) => setOnlyUnsorted(e.target.checked)} data-testid="only-unsorted" /> Needs a category ({rows.filter((r) => !r.category).length})</label>
             </div>
           </div>
           {!shown.length && <p className="p-5 text-sm text-zinc-500">No found videos match “{filter}”.</p>}
           <ul className="divide-y divide-zinc-900" data-testid="scraped-rows">
             {shown.map((r) => (
               <li key={r.key} className={cx('grid grid-cols-[auto_1fr] gap-3 p-4 transition-colors sm:grid-cols-[auto_auto_1fr] sm:p-5', r.selected ? 'bg-brand-500/[.04]' : '')}>
-                <input type="checkbox" className="mt-2 h-4 w-4 accent-brand-500" disabled={r.exists} checked={r.selected} onChange={(e) => update(r.key, { selected: e.target.checked })} aria-label={`Include ${r.title}`} />
+                <input type="checkbox" className="mt-2 h-6 w-6 accent-brand-500 sm:h-4 sm:w-4" disabled={r.exists} checked={r.selected} onChange={(e) => update(r.key, { selected: e.target.checked })} aria-label={`Include ${r.title}`} />
                 <div className="col-start-2 space-y-1.5 sm:col-start-auto sm:w-40">
                   <a href={r.link} target="_blank" rel="noopener noreferrer" className="relative block" title="Open the original">
                     <Thumb src={r.thumbnail} alt="" className="aspect-video w-full rounded-xl sm:h-24 sm:w-40" />

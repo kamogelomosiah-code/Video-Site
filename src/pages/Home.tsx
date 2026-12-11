@@ -55,7 +55,7 @@ function GroupRow({ group }: { group: Group }) {
     <section ref={ref} className="my-10 rounded-3xl bg-zinc-900/40 p-4 sm:p-5" aria-label={title} data-testid="category-row">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-base font-bold sm:text-lg">{title}</h2>
-        <Link to={to} className="ripple flex h-9 items-center gap-1 rounded-full px-3 text-sm font-semibold text-brand-300 hover:bg-white/[.05]">
+        <Link to={to} className="ripple flex h-11 items-center gap-1 rounded-full px-3 text-sm font-semibold text-brand-300 hover:bg-white/[.05] sm:h-9">
           See all <ChevronRight className="h-4 w-4" />
         </Link>
       </div>
@@ -119,7 +119,7 @@ function ActorsRow({ actors }: { actors: Actor[] | undefined }) {
     <section className="mb-8" aria-labelledby="actors-title" data-testid="actors-row">
       <h2 id="actors-title" className="mb-3 flex items-center gap-2 text-lg font-bold">
         <UserRound className="h-5 w-5 text-brand-400" /> Popular performers
-        <Link to="/actors" className="ml-auto flex items-center gap-0.5 text-sm font-medium text-zinc-400 hover:text-white">See all <ChevronRight className="h-4 w-4" /></Link>
+        <Link to="/actors" className="ml-auto flex min-h-9 items-center gap-0.5 text-sm font-medium text-zinc-400 hover:text-white">See all <ChevronRight className="h-4 w-4" /></Link>
       </h2>
       <div className="scrollbar-none -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
         {actors.map((a) => (
@@ -242,7 +242,7 @@ const fromVideo = (v: PublicVideo): Slide => ({ id: v.id, image: v.thumbnailUrl 
 
 /** The slide's button: pages on this site open in place, other websites in a new tab. */
 function SlideButton({ s }: { s: Slide }) {
-  const cls = 'ripple inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold sm:h-10 sm:text-sm text-zinc-950 shadow-lg transition-[background-color,transform] duration-200 ease-standard hover:bg-zinc-200 active:scale-95';
+  const cls = 'ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold sm:h-10 text-zinc-950 shadow-lg transition-[background-color,transform] duration-200 ease-standard hover:bg-zinc-200 active:scale-95';
   const label = s.buttonLabel || 'Watch now';
   if (!s.link) return null;
   if (/^https?:\/\//i.test(s.link)) return <a href={s.link} target="_blank" rel="noopener noreferrer" className={cls} data-testid="hero-watch"><Play className="h-4 w-4 fill-current" /> {label}</a>;
@@ -294,7 +294,7 @@ function Slides({ items, callout }: { items: Slide[]; callout: string }) {
         {n > 1 && (
           <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/35 px-2 backdrop-blur-sm" role="tablist" aria-label="Choose a featured video">
             {items.map((v, k) => (
-              <button key={v.id} type="button" role="tab" aria-selected={k === i} aria-label={`Show “${v.title}”`} onClick={() => go(k)} className="flex h-6 items-center px-0.5">
+              <button key={v.id} type="button" role="tab" aria-selected={k === i} aria-label={`Show “${v.title}”`} onClick={() => go(k)} className="flex h-6 w-6 items-center justify-center">
                 <span className={cx('block h-1.5 rounded-full transition-all', k === i ? 'w-5 bg-white' : 'w-1.5 bg-white/55')} />
               </button>
             ))}
@@ -346,7 +346,7 @@ function Hero({ tags, slides, loading }: {
         {tags.length > 0 && (
           <div className={cx('scrollbar-none -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0', !show && 'sm:justify-center', show && 'md:mt-0')}>
             {tags.map((t) => (
-              <Link key={t} to={tagPath(t)} className="ripple flex h-10 shrink-0 items-center rounded-lg border border-zinc-800 px-3 text-xs sm:h-8 text-zinc-300 transition-colors hover:bg-white/[.06] hover:text-white">
+              <Link key={t} to={tagPath(t)} className="ripple flex h-11 shrink-0 items-center rounded-lg border border-zinc-800 px-3 text-xs sm:h-8 text-zinc-300 transition-colors hover:bg-white/[.06] hover:text-white">
                 #{t}
               </Link>
             ))}
@@ -494,12 +494,12 @@ export default function Home() {
           {actor && !!actorInfo?.related.length && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm" data-testid="actor-related">
               <span className="text-zinc-500">Often with</span>
-              {actorInfo.related.slice(0, 8).map((r) => <Link key={r.slug} to={actorPath(r.name)} className="ripple rounded-lg border border-brand-500/30 px-2.5 py-1 text-brand-200 hover:bg-brand-500/10">{r.name}</Link>)}
+              {actorInfo.related.slice(0, 8).map((r) => <Link key={r.slug} to={actorPath(r.name)} className="ripple inline-flex min-h-11 items-center rounded-lg border border-brand-500/30 px-3 text-brand-200 sm:min-h-8 hover:bg-brand-500/10">{r.name}</Link>)}
             </div>
           )}
           {actor && !!actorInfo?.tags.length && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
-              {actorInfo.tags.slice(0, 8).map((t) => <Link key={t} to={tagPath(t)} className="ripple rounded-lg border border-zinc-800 px-2.5 py-1 text-zinc-300 hover:bg-white/[.06]">#{t}</Link>)}
+              {actorInfo.tags.slice(0, 8).map((t) => <Link key={t} to={tagPath(t)} className="ripple inline-flex min-h-11 items-center rounded-lg border border-zinc-800 px-3 text-zinc-300 sm:min-h-8 hover:bg-white/[.06]">#{t}</Link>)}
             </div>
           )}
         </header>
@@ -594,7 +594,7 @@ export default function Home() {
                 <p className="mt-1 text-sm text-zinc-400">Try another category:</p>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
                   {(categories || []).filter((c) => c.slug !== category).map((c) => (
-                    <Link key={c.slug} to={categoryPath(c.slug)} className="ripple rounded-lg border border-zinc-800 px-3.5 py-2 text-sm text-zinc-200 hover:bg-white/[.05]">{c.name}</Link>
+                    <Link key={c.slug} to={categoryPath(c.slug)} className="ripple inline-flex min-h-11 items-center rounded-lg border border-zinc-800 px-3.5 text-sm text-zinc-200 hover:bg-white/[.05] sm:min-h-9">{c.name}</Link>
                   ))}
                 </div>
               </div>

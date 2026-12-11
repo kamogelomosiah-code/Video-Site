@@ -88,7 +88,7 @@ function PasskeysSection() {
                 type="button"
                 onClick={() => remove(p)}
                 disabled={list.length <= 1 || busy !== null}
-                className="ripple flex h-10 items-center rounded-full px-3 text-sm text-red-300 hover:bg-red-950/40 disabled:text-zinc-600 disabled:hover:bg-transparent"
+                className="ripple flex h-11 items-center rounded-full px-3 text-sm text-red-300 sm:h-10 hover:bg-red-950/40 disabled:text-zinc-600 disabled:hover:bg-transparent"
               >
                 Remove
               </button>

@@ -84,7 +84,7 @@ function DailyChart({ title, data, field, explain }: { title: string; data: Day[
     <section className="min-w-0 rounded-2xl border border-zinc-900 bg-zinc-950 p-5" aria-label={title} data-testid="daily-chart">
       <div className="mb-2 flex items-baseline justify-between gap-3">
         <h3 className="text-sm font-semibold">{title}</h3>
-        <button type="button" onClick={() => setTable((t) => !t)} className="text-xs text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline">{table ? 'Show chart' : 'Show table'}</button>
+        <button type="button" onClick={() => setTable((t) => !t)} className="inline-flex min-h-9 items-center text-xs text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline">{table ? 'Show chart' : 'Show table'}</button>
       </div>
       {explain && <p className="mb-1 text-xs text-zinc-500">{explain}</p>}
       <p className="mb-3 text-xs text-zinc-400">{fmt(total)} in total{hi !== null ? '' : ` · most on ${shortDay(data[vals.indexOf(Math.max(...vals))]?.day || data[0].day)}`}</p>
@@ -263,7 +263,7 @@ export default function Analytics() {
                 role="radio"
                 aria-checked={days === d}
                 onClick={() => pick(d)}
-                className={cx('ripple h-9 min-w-[5.5rem] rounded-full px-4 text-sm font-medium transition-colors duration-200', days === d ? 'bg-brand-500 text-[var(--on-accent)] shadow-sm' : 'text-zinc-400 hover:bg-white/[.05] hover:text-white')}
+                className={cx('ripple h-11 min-w-[5.5rem] rounded-full px-4 text-sm font-medium sm:h-9 transition-colors duration-200', days === d ? 'bg-brand-500 text-[var(--on-accent)] shadow-sm' : 'text-zinc-400 hover:bg-white/[.05] hover:text-white')}
               >
                 {d} days
               </button>

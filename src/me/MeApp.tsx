@@ -80,13 +80,13 @@ function MeShell() {
   const loc = useLocation();
   const TABS = ALL_TABS.filter((t) => isAdmin || !t.owner);
   const tab = (active: boolean) =>
-    `ripple inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm transition-colors ${active ? 'bg-brand-500/15 font-semibold text-brand-300' : 'text-zinc-400 hover:bg-white/[.05] hover:text-white'}`;
+    `ripple inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm transition-colors sm:h-10 ${active ? 'bg-brand-500/15 font-semibold text-brand-300' : 'text-zinc-400 hover:bg-white/[.05] hover:text-white'}`;
   return (
     <div className="min-h-[100svh] bg-zinc-950 text-zinc-100">
       <header className="sticky top-0 z-30 border-b border-white/[.06] bg-zinc-950/85 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
           <Link to="/me" className="flex items-center gap-2.5 font-semibold tracking-tight">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500 text-sm font-bold text-[var(--on-accent)]">K</span>
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-500 text-sm font-bold sm:h-9 sm:w-9 text-[var(--on-accent)]">K</span>
             <span className="hidden sm:inline">Kamo · Projects</span>
           </Link>
           <nav className="ml-4 hidden items-center gap-1 md:flex" aria-label="Sections">

@@ -118,7 +118,7 @@ export function TidyUp({ open, onClose, onDone }: { open: boolean; onClose: () =
                           <span className="line-clamp-1">{x.title}</span>
                           <span className="block text-xs text-zinc-500">{i === 0 ? 'First added · kept' : `Added ${x.createdAt.slice(0, 10)}`} · {x.views} views{x.published ? '' : ' · hidden'}</span>
                         </span>
-                        {i > 0 && <Button variant="ghost" className="h-9 min-h-9 w-9 shrink-0 px-0! hover:text-red-400" onClick={() => removeCopies([x.id])} aria-label={`Delete copy: ${x.title}`}><Trash2 className="h-4 w-4" /></Button>}
+                        {i > 0 && <Button variant="ghost" size="icon" className="hover:text-red-400" onClick={() => removeCopies([x.id])} aria-label={`Delete copy: ${x.title}`}><Trash2 className="h-4 w-4" /></Button>}
                       </li>
                     ))}
                   </ul>

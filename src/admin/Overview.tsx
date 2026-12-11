@@ -30,10 +30,10 @@ export default function Overview() {
           <p className="text-sm text-zinc-400">Everything you manage, in one place.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link to="/admin/videos/scrape" className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm hover:bg-zinc-700">
+          <Link to="/admin/videos/scrape" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-4 text-sm hover:bg-zinc-700 sm:min-h-10">
             Add from URL
           </Link>
-          <Link to="/admin/videos?new=1" className="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] hover:bg-brand-400">
+          <Link to="/admin/videos?new=1" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-semibold sm:min-h-10 text-[var(--on-accent)] hover:bg-brand-400">
             <Plus className="h-4 w-4" /> Add video
           </Link>
         </div>
@@ -76,7 +76,7 @@ export default function Overview() {
             <ol className="space-y-2">
               {data.topVideos.map((m, i) => (
                 <li key={m.id} className="flex items-center justify-between gap-3 text-sm">
-                  <Link to={`/admin/videos?q=${encodeURIComponent(m.title)}`} className="min-w-0 truncate hover:text-brand-300">{i + 1}. {m.title}</Link>
+                  <Link to={`/admin/videos?q=${encodeURIComponent(m.title)}`} className="block min-w-0 truncate py-2 hover:text-brand-300">{i + 1}. {m.title}</Link>
                   <span className="shrink-0 text-zinc-500">{formatViews(m.views)}</span>
                 </li>
               ))}
@@ -86,7 +86,7 @@ export default function Overview() {
         <section className="min-w-0 rounded-xl border border-zinc-900 bg-zinc-950 p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-semibold">Recent activity</h2>
-            <Link to="/admin/activity" className="text-xs text-brand-400 hover:underline">View all</Link>
+            <Link to="/admin/activity" className="inline-flex min-h-9 items-center text-xs text-brand-400 hover:underline">View all</Link>
           </div>
           {!data.recentActivity.length ? (
             <p className="text-sm text-zinc-500">Nothing yet.</p>
