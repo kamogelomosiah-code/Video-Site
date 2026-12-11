@@ -15,6 +15,8 @@ const ForgotPasswordPage = lazy(() => import('./pages/AuthPages').then((m) => ({
 const AccountPage = lazy(() => import('./pages/Account'));
 const AdvertisePage = lazy(() => import('./pages/Advertise'));
 const ActorsPage = lazy(() => import('./pages/Actors'));
+const SearchPage = lazy(() => import('./pages/SearchPage'));
+const TrendingPage = lazy(() => import('./pages/TrendingPage'));
 const LegalPage = lazy(() => import('./pages/Misc').then((m) => ({ default: m.LegalPage })));
 const page = (el: React.ReactNode) => <Suspense fallback={<div className="min-h-[100svh]" />}>{el}</Suspense>;
 
@@ -77,6 +79,8 @@ export default function App() {
         <Route path="tag/:tag" element={<Home />} />
         <Route path="actor/:actor" element={<Home />} />
         <Route path="actors" element={page(<ActorsPage />)} />
+        <Route path="search" element={page(<SearchPage />)} />
+        <Route path="trending" element={page(<TrendingPage />)} />
         <Route path="login" element={page(<LoginPage />)} />
         <Route path="register" element={page(<RegisterPage />)} />
         <Route path="forgot-password" element={page(<ForgotPasswordPage />)} />

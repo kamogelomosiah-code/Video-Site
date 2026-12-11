@@ -14,7 +14,11 @@ import { useFetch } from '../lib/utils';
 import { categoryPath } from '../../shared/seo';
 import type { Category } from '../../shared/types';
 
-const NAV = [{ to: '/', label: 'Videos', end: true }, { to: '/actors', label: 'Performers', end: false }];
+const NAV = [
+  { to: '/', label: 'Videos', end: true },
+  { to: '/trending', label: 'Trending', end: false },
+  { to: '/actors', label: 'Performers', end: false },
+];
 
 export function Logo() {
   const { settings } = useSettings();
@@ -183,9 +187,9 @@ function BottomNav({ onSearch, searchOpen }: { onSearch: () => void; searchOpen:
   }, []);
   const onHome = loc.pathname === '/';
   const items = [
-    { key: 'home', label: 'Home', icon: HomeIcon, to: '/', active: onHome && loc.hash !== '#trending' && !searchOpen },
-    { key: 'search', label: 'Search', icon: Search, active: searchOpen },
-    { key: 'trending', label: 'Trending', icon: Flame, to: '/#trending', active: onHome && loc.hash === '#trending' && !searchOpen },
+    { key: 'home', label: 'Home', icon: HomeIcon, to: '/', active: onHome && !searchOpen },
+    { key: 'search', label: 'Search', icon: Search, active: searchOpen || loc.pathname === '/search' },
+    { key: 'trending', label: 'Trending', icon: Flame, to: '/trending', active: loc.pathname === '/trending' && !searchOpen },
     { key: 'you', label: user ? 'You' : 'Sign in', icon: UserIcon, to: user ? '/account' : '/login', active: ['/account', '/login', '/register'].includes(loc.pathname) && !searchOpen },
   ];
   return (

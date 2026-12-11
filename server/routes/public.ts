@@ -4,16 +4,20 @@ import { db, saveFile, openFile } from '../db';
 import { isDriveFile } from '../me';
 import { requireAdmin, hit, clientIp, tooMany } from '../auth';
 import { AD_SLOTS, DEFAULT_SETTINGS, type SiteSettings } from '../../shared/types';
-import { linkOf, recordClick, similarTo, toPublic, trending, videoFilter, videoSort } from '../videos';
+import { linkOf, recordClick, similarTo, toPublic, trending, trendingWeek, videoFilter, videoSort } from '../videos';
 import type { VideoDetail } from '../../shared/types';
-import { searchVideos, suggest } from '../search';
+import { browseSearch, searchVideos, suggest } from '../search';
 import { categoriesWithCounts, smartPage, topics } from '../discover';
 import { bump, bumpVideo, isBot, trackSearch } from '../analytics';
 import { videoPath } from '../../shared/seo';
+import { parseAdCode } from '../../shared/adcode';
 
 import { readFeed, type FeedAd } from '../adFeed';
 import { actorDetails, listActors } from '../actors';
 export const publicRouter = Router();
+
+/** The first AD Code the site shipped with. A site still on it moves to the current default automatically. */
+const FIRST_AD_CODE = '<script async src="https://js.mbidadm.com/static/scripts.js" data-admpid="475225"></script>';
 
 /** Saved settings on top of the defaults. A blank text box means "use the default". */
 export async function getSettings(): Promise<SiteSettings> {
@@ -24,6 +28,7 @@ export async function getSettings(): Promise<SiteSettings> {
     const def = (DEFAULT_SETTINGS as any)[k];
     out[k] = v === '' && def !== '' ? def : v;
   }
+  if (String(out.adNetworkCode).trim() === FIRST_AD_CODE) out.adNetworkCode = DEFAULT_SETTINGS.adNetworkCode;
   return out as SiteSettings;
 }
 
@@ -92,6 +97,16 @@ publicRouter.get('/search/suggest', async (req, res) => {
   res.json(await suggest(q));
 });
 
+/** The search page: matching performers and categories, each with a few of their videos. */
+publicRouter.get('/search/browse', async (req, res) => {
+  const q = String(req.query.q || '').slice(0, 100);
+  const limit = Math.min(24, Math.max(1, Number(req.query.limit) || 12));
+  res.setHeader('Cache-Control', 'public, max-age=30');
+  const r = await browseSearch(q, { limit });
+  if (q.trim() && !isBot(req)) trackSearch(q, r.performers.total + r.categories.total);
+  res.json(r);
+});
+
 /**
  * The home page's big rotating pictures, as set in Admin → Home hero.
  * Empty list = none set, and the home page uses the Trending videos instead.
@@ -126,6 +141,13 @@ publicRouter.get('/hero', async (_req, res) => {
 
 publicRouter.get('/trending', async (_req, res) => {
   res.json(await trending(10));
+});
+
+/** Most viewed in the last 7 days (for the Trending page). */
+publicRouter.get('/trending/week', async (req, res) => {
+  const limit = Math.min(48, Math.max(1, Number(req.query.limit) || 24));
+  res.setHeader('Cache-Control', 'public, max-age=30');
+  res.json({ items: await trendingWeek(limit) });
 });
 
 // --- One video: its page, similar videos, and likes ---
@@ -231,8 +253,12 @@ publicRouter.get('/ads/:slot', async (req, res) => {
     (a: any) => a.enabled && a.slot === String(req.params.slot) && (!a.startsAt || a.startsAt <= today) && (!a.endsAt || a.endsAt >= today),
   );
   if (!ads.length) {
-    // The network's own banner spaces show its banner by default (needs the AD Code).
     const slot = String(req.params.slot);
+    // An empty space gets the network's own ad spot from the AD Code (the client draws it from the same code).
+    if (settings.adNetworkEnabled && settings.adNetworkFill && AD_SLOTS.some((x) => x.id === slot) && parseAdCode(settings.adNetworkCode).zones.length) {
+      return res.json({ id: `zone-${slot}`, name: AD_SLOTS.find((x) => x.id === slot)!.label, slot, type: 'network', zone: true, enabled: true });
+    }
+    // The network's own banner spaces show its banner by default (needs the AD Code).
     const on = slot === 'banner_300x250' ? settings.adBanner250On : slot === 'banner_300x100' ? settings.adBanner100On : false;
     const id = slot === 'banner_300x250' ? settings.adBanner250Id : settings.adBanner100Id;
     const d = AD_SLOTS.find((x) => x.id === slot);

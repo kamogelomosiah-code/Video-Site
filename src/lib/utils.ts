@@ -47,6 +47,16 @@ export function useFetch<T>(load: () => Promise<T>, deps: unknown[] = []) {
   return { data, error, loading, reload, setData };
 }
 
+/** A shuffled copy of a list (Fisher–Yates), so each visit can show the same videos in a new order. */
+export function shuffle<T>(list: readonly T[]): T[] {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 /** Delays a fast-changing value (like typing) so we don't search on every keystroke. */
 export function useDebounced<T>(value: T, ms = 350): T {
   const [v, setV] = useState(value);

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowUp, Check, ChevronRight, Hash, History, Search, SearchX, Film, Flame, Play, Sparkles, UserRound } from 'lucide-react';
+import { ArrowUp, Check, ChevronRight, Hash, Film, Flame, Play, Sparkles, UserRound } from 'lucide-react';
 import type { Category, PublicVideo } from '../../shared/types';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
@@ -10,7 +10,7 @@ import type { Actor } from './Actors';
 import { useDebounced, useFetch } from '../lib/utils';
 import { AdSlot, GridSkeleton, Thumb, VideoGrid, VideoRow } from '../components/Media';
 import SiteSearch from '../components/SiteSearch';
-import { history, lastVisit, likedTags, type Seen } from '../lib/track';
+import { history, lastVisit, likedTags, rememberPlace, type Seen } from '../lib/track';
 import { Alert, Button, Empty, Spinner, cx } from '../components/ui';
 
 type Page = { items: PublicVideo[]; total: number; page: number; pages: number; loose?: boolean };
@@ -65,50 +65,6 @@ function GroupRow({ group }: { group: Group }) {
 }
 
 type Topic = { tag: string; label: string; count: number; cover?: PublicVideo };
-
-/** On the results page: the categories and performers that match the search, above the videos. */
-function SearchMatches({ q }: { q: string }) {
-  const [data, setData] = useState<{ categories: { slug: string; name: string }[]; actors?: Actor[] } | null>(null);
-  useEffect(() => {
-    let alive = true;
-    api.get<{ categories: { slug: string; name: string }[]; actors?: Actor[] }>(`/search/suggest?q=${encodeURIComponent(q)}`).then((r) => alive && setData(r)).catch(() => {});
-    return () => { alive = false; };
-  }, [q]);
-  const cats = data?.categories || [];
-  const actors = data?.actors || [];
-  if (!cats.length && !actors.length) return null;
-  return (
-    <div className="space-y-5" data-testid="search-matches">
-      {cats.length > 0 && (
-        <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">Categories</p>
-          <div className="flex flex-wrap gap-2">
-            {cats.map((c) => (
-              <Link key={c.slug} to={categoryPath(c.slug)} className="ripple inline-flex h-11 items-center rounded-xl border border-zinc-800 px-4 text-sm text-zinc-200 hover:bg-white/[.05] sm:h-10">{c.name}</Link>
-            ))}
-          </div>
-        </div>
-      )}
-      {actors.length > 0 && (
-        <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">Performers</p>
-          <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
-            {actors.slice(0, 8).map((a) => (
-              <Link key={a.slug} to={actorPath(a.name)} className="on-media ripple group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-zinc-900">
-                {a.cover ? <Thumb src={a.cover} focus={a.coverFocus} alt="" className="absolute inset-0 h-full w-full transition-transform duration-500 ease-emphasized group-hover:scale-105" /> : <span className="absolute inset-0 flex items-start justify-center pt-4 text-zinc-700"><UserRound className="h-8 w-8" /></span>}
-                <span className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
-                <span className="absolute inset-x-0 bottom-0 p-2.5">
-                  <span className="block truncate text-sm font-bold">{a.name}</span>
-                  <span className="text-[11px] text-zinc-300">{a.count} video{a.count === 1 ? '' : 's'}</span>
-                </span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 type ActorDetails = Actor & { related: Actor[]; tags: string[]; categories: string[] };
 
@@ -169,8 +125,8 @@ function TopicsRow({ topics }: { topics: Topic[] | undefined }) {
 }
 
 /**
- * For returning visitors (from this browser's own history): what's new since last time,
- * "Continue browsing" and "Because you watched …".
+ * For returning visitors (from this browser's own history): what's new since last time and
+ * "Because you watched …". (Where they left off is on the Trending page.)
  */
 function ForYou({ onShowNewest }: { onShowNewest: () => void }) {
   const [seen] = useState<Seen[]>(() => history());
@@ -190,12 +146,6 @@ function ForYou({ onShowNewest }: { onShowNewest: () => void }) {
           <span className="flex-1"><b className="text-brand-200">{fresh} new video{fresh === 1 ? '' : 's'}</b> since your last visit</span>
           <span className="font-semibold text-brand-300">Show</span>
         </button>
-      )}
-      {seen.length >= 2 && (
-        <section className="mb-8" aria-labelledby="continue-title" data-testid="continue">
-          <h2 id="continue-title" className="mb-3 flex items-center gap-2 text-lg font-bold"><History className="h-5 w-5 text-brand-400" /> Continue browsing</h2>
-          <VideoRow items={seen.slice(0, 10) as unknown as PublicVideo[]} />
-        </section>
       )}
       {last && !because && (
         <section className="mb-8" aria-hidden>
@@ -358,7 +308,7 @@ function Hero({ tags, slides, loading }: {
 }
 
 /**
- * The video lists: the home page (/), a category (/c/:slug), a tag (/tag/:tag) and search results (/?q=).
+ * The video lists: the home page (/), a category (/c/:slug), a tag (/tag/:tag) and a performer (/actor/:actor).
  * Category and tag pages have their own addresses so search engines can list them as landing pages.
  */
 export default function Home() {
@@ -424,6 +374,8 @@ export default function Home() {
 
 
   const cat = categories?.find((c) => c.slug === category);
+  useEffect(() => { if (cat) rememberPlace({ kind: 'category', label: cat.name, path: categoryPath(cat.slug) }); }, [cat]);
+  useEffect(() => { if (actorInfo) rememberPlace({ kind: 'performer', label: actorInfo.name, path: actorPath(actorInfo.name) }); }, [actorInfo]);
   // Categories for the "More in …" rows: only ones that have videos in the list (so a row is never empty).
   // Rows between blocks: categories that have videos in this list, and topics from the tags, taking turns.
   const inList = new Set(items.map((v) => v.category).filter(Boolean));
@@ -448,9 +400,7 @@ export default function Home() {
   const actorName = actorInfo?.name || (actorLoading ? '' : actor.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
   const heading = actor ? actorName : tag ? `${tagLabel(tag)} videos` : cat ? `${cat.name} videos` : '';
   useSeo(
-    q
-      ? { title: `${q} – search`, noindex: true }
-      : actor
+    actor
         ? { title: `${actorName} videos`, description: `${actorInfo?.count ?? meta.total} videos with ${actorName} on ${settings.siteName}.`, path: `/actor/${actor}`, noindex: !actorLoading && (actorInfo?.count || 0) < 2, image: actorInfo?.cover }
       : tag
         ? { title: `${tagLabel(tag)} videos`, description: `${meta.total} ${tagLabel(tag)} videos on ${settings.siteName}. Browse and watch the best ${tag} videos.`, path: tagPath(tag), noindex: !loading && meta.total < 2 }
@@ -461,7 +411,7 @@ export default function Home() {
 
   const blocks = chunk(items, 24);
   // The home page's rows, shown after the first block of videos so the videos come first.
-  const homeRows = !q && !listing ? (
+  const homeRows = !listing ? (
     <>
       {trending && trending.items.length > 0 && (
         <section id="trending" className="mb-8 scroll-mt-20" aria-labelledby="trending-title">
@@ -479,6 +429,8 @@ export default function Home() {
     </>
   ) : null;
 
+  // Search has its own page now: /?q=… (old links, or a search typed on the home page) moves there.
+  if (q) return <Navigate to={`/search?${params.toString()}`} replace />;
   // Old links (?category=…) move to the category's own address.
   if (legacyCategory && legacyCategory !== 'all') return <Navigate to={categoryPath(legacyCategory)} replace />;
 
@@ -503,23 +455,17 @@ export default function Home() {
             </div>
           )}
         </header>
-      ) : q ? (
-        // Search results: just the search bar (already holding the words), then the results.
-        <div className="mx-auto mb-6 max-w-2xl">
-          <SiteSearch variant="hero" />
-          <div className="mt-5"><SearchMatches q={q} /></div>
-        </div>
       ) : (
         <Hero
           tags={trending?.tags || []}
           // Your own slides (Admin → Home hero) if you have any, otherwise the Trending videos.
-          slides={q ? [] : heroList && heroList.length ? heroList : (trending?.items || []).filter((v) => v.thumbnailUrl).slice(0, 5).map(fromVideo)}
-          loading={!q && (!trending || heroList === undefined)}
+          slides={heroList && heroList.length ? heroList : (trending?.items || []).filter((v) => v.thumbnailUrl).slice(0, 5).map(fromVideo)}
+          loading={!trending || heroList === undefined}
         />
       )}
 
       <h2 className="mb-1 scroll-mt-24 text-lg font-bold" id="list-title">
-        {q ? <>Results for “{q}” <span className="text-sm font-normal text-zinc-500">({meta.total})</span></> : order === 'newest' ? 'Newest' : listing ? 'Top picks' : liked.length ? 'Picked for you' : 'Fresh picks'}
+        {order === 'newest' ? 'Newest' : listing ? 'Top picks' : liked.length ? 'Picked for you' : 'Fresh picks'}
       </h2>
       {/* The category chips stay just under the top bar while you scroll, so switching is always one tap away. */}
       {!!categories?.length && !tag && !actor && (
@@ -550,26 +496,17 @@ export default function Home() {
       )}
       {(!categories?.length || tag || actor) && <div className="mb-4" />}
 
-      {q && meta.loose && !loading && (
-        <p className="mb-4 rounded-xl bg-zinc-900/60 px-4 py-3 text-sm text-zinc-300" data-testid="close-matches">
-          No videos match every word of “{q}”. Here are the closest matches.
-        </p>
-      )}
       {error && <Alert>{error}</Alert>}
       {loading && page === 1 ? (
         <GridSkeleton />
       ) : items.length === 0 && !error ? (
-        q ? (
-          <Empty title="No videos match your search" icon={<SearchX className="h-10 w-10" />}>Try a different word or browse the categories.</Empty>
-        ) : (
-          <Empty title="No videos here yet" icon={<Film className="h-10 w-10" />}>{settings.siteName} is adding videos — check back soon.</Empty>
-        )
+        <Empty title="No videos here yet" icon={<Film className="h-10 w-10" />}>{settings.siteName} is adding videos — check back soon.</Empty>
       ) : (
         <>
           {/* The list in blocks of 24. On the home page the first block is followed by the trending, topics and
               performers rows; after that come a row from another category or an ad, so there is always more further down. */}
           {blocks.map((block, i) => {
-            const extra = !q && !listing && others.length ? others[(i / 2) % others.length] : null;
+            const extra = !listing && others.length ? others[(i / 2) % others.length] : null;
             return (
               <Fragment key={i}>
                 <VideoGrid items={block} insert={i === 0 && block.length > 5 ? { at: 5, node: <AdSlot key="infeed" slot="home_infeed" variant="card" /> } : undefined} />

@@ -1,7 +1,8 @@
 // Analytics and personal picks, kept simple and private:
 //  - page views are sent with navigator.sendBeacon (never slows anything down), with an anonymous visitor id;
-//  - a short history of videos this browser opened is kept in this browser only, to offer
-//    "Continue browsing", "Because you watched …" and picks for you.
+//  - a short history of videos this browser opened, and the searches, categories and performers it
+//    looked at, is kept in this browser only. The Trending page uses it to pick up where the visitor
+//    left off, and "Because you watched …" uses it for picks.
 import type { PublicVideo } from '../../shared/types';
 import { visitorId } from './visitor';
 
@@ -101,6 +102,24 @@ export function remember(v: PublicVideo) {
   store.set('elysian_history', list.slice(0, 40));
 }
 export const history = (): Seen[] => store.get<Seen[]>('elysian_history', []);
+
+// ---- Places this browser searched or browsed (searches, categories, performers) ----
+
+export type Place = { kind: 'search' | 'category' | 'performer'; label: string; path: string; at: number };
+
+/** Remembers a search, category or performer page. The newest visit to a place moves it to the front. */
+export function rememberPlace(p: Omit<Place, 'at'>) {
+  const list = store.get<Place[]>('elysian_places', []).filter((x) => !(x.kind === p.kind && x.path === p.path));
+  list.unshift({ ...p, at: Date.now() });
+  store.set('elysian_places', list.slice(0, 12));
+}
+export const places = (): Place[] => store.get<Place[]>('elysian_places', []);
+
+/** Clears this browser's viewing history and recent places. */
+export function forgetHistory() {
+  store.set('elysian_history', []);
+  store.set('elysian_places', []);
+}
 
 /** The tags (and categories) this browser watches most, most recent counting more. */
 export function likedTags(max = 6): string[] {
