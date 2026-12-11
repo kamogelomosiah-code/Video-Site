@@ -286,7 +286,7 @@ function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail, onP
 
       {error && <Alert>{error}</Alert>}
       {/* Stays in view while scrolling, so saving is always one tap away */}
-      <div className="sticky bottom-0 -mx-5 -mb-5 flex items-center gap-2 border-t border-zinc-800 bg-zinc-950/95 px-5 py-3 backdrop-blur">
+      <div className="sticky bottom-0 -mx-5 -mb-5 flex items-center gap-2 border-t border-zinc-800 bg-zinc-950 px-5 py-3">
         {onDelete && (
           <Button variant="danger" onClick={onDelete} aria-label="Delete this video"><Trash2 className="h-4 w-4" /></Button>
         )}
@@ -521,7 +521,7 @@ export default function VideosAdmin() {
             <summary className="ripple flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full border border-zinc-700/70 bg-zinc-800 text-zinc-200 hover:bg-zinc-700 md:h-10 md:w-auto md:gap-2 md:px-4 md:text-sm [&::-webkit-details-marker]:hidden" aria-label="More actions">
               <MoreHorizontal className="h-5 w-5 md:h-4 md:w-4" /><span className="hidden md:inline">More</span><ChevronDown className="hidden h-4 w-4 md:block" />
             </summary>
-            <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl shadow-black/50 animate-fade-in">
+            <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl shadow-black/50">
               <Link to="/admin/videos/scrape" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm min-h-11 hover:bg-zinc-900 sm:min-h-10 md:hidden"><Globe className="h-4 w-4 text-zinc-400" /> Add from URL</Link>
               <button type="button" onClick={(e) => { closeMenu(e); setTidyOpen(true); }} data-testid="open-tidy" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900"><Wand2 className="h-4 w-4 text-zinc-400" /><span>Tidy up<span className="block text-xs text-zinc-500">Categories, tags, names and duplicates</span></span></button>
               <button type="button" onClick={(e) => { closeMenu(e); autoSort(); }} disabled={sorting} data-testid="auto-categorise" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900 disabled:opacity-50"><Sparkles className="h-4 w-4 text-zinc-400" /><span>Auto-categorise<span className="block text-xs text-zinc-500">Sort videos that have no category</span></span></button>
@@ -604,7 +604,7 @@ export default function VideosAdmin() {
 
       {/* Phones: status, category and order live behind the filter button, so the list starts right under the search. */}
       {showFilters && (
-        <div className="grid grid-cols-2 gap-2 animate-fade-in md:hidden" data-testid="mobile-filters">
+        <div className="grid grid-cols-2 gap-2 md:hidden" data-testid="mobile-filters">
           <Select value={status} onChange={(e) => setFilter('status', e.target.value, 'all')} aria-label="Filter by status" className="col-span-2">
             <option value="all">All videos</option>
             <option value="published">Shown on the site</option>
@@ -677,7 +677,7 @@ export default function VideosAdmin() {
           type="button"
           onClick={() => setEditing({ ...EMPTY })}
           data-testid="fab-add"
-          className="ripple fixed bottom-[calc(20px+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 items-center gap-2 rounded-2xl bg-brand-500 px-5 text-sm font-bold text-[var(--on-accent)] shadow-xl shadow-black/50 transition-transform duration-200 ease-emphasized animate-dialog active:scale-95 md:hidden"
+          className="ripple fixed bottom-[calc(20px+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 items-center gap-2 rounded-2xl bg-brand-500 px-5 text-sm font-bold text-[var(--on-accent)] shadow-xl shadow-black/50 md:hidden"
         >
           <Plus className="h-6 w-6" strokeWidth={2.5} /> Add video
         </button>,
@@ -729,7 +729,7 @@ export default function VideosAdmin() {
             return (
               <li
                 key={r.id}
-                className={cx('flex items-center overflow-hidden rounded-2xl border transition-colors duration-200 ease-standard', on ? 'border-brand-500/60 bg-brand-500/10' : 'border-zinc-900 bg-zinc-950')}
+                className={cx('flex items-center overflow-hidden rounded-2xl border', on ? 'border-brand-500/60 bg-brand-500/10' : 'border-zinc-900 bg-zinc-950')}
                 data-testid="admin-card"
               >
                 {/* One compact row: tap to edit (or select); the two icons change it in place */}
@@ -741,7 +741,7 @@ export default function VideosAdmin() {
                 >
                   {selectMode && (
                     <span className={cx('flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors', on ? 'border-brand-500 bg-brand-500 text-[var(--on-accent)]' : 'border-zinc-600')} aria-hidden>
-                      {on && <Check className="h-3.5 w-3.5 animate-pop" strokeWidth={3} />}
+                      {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
                     </span>
                   )}
                   <span className="relative shrink-0">
@@ -776,7 +776,7 @@ export default function VideosAdmin() {
                       aria-pressed={r.featured}
                       aria-label={r.featured ? `Remove ${r.title} from Trending` : `Add ${r.title} to Trending`}
                     >
-                      <Star className={cx('h-[18px] w-[18px]', r.featured && 'fill-current animate-pop')} />
+                      <Star className={cx('h-[18px] w-[18px]', r.featured && 'fill-current')} />
                     </button>
                     <button
                       type="button"

@@ -191,7 +191,7 @@ export default function VideoPage() {
           <Thumb src={v.thumbnailUrl} focus={v.thumbFocus} alt="" className="h-full w-full" />
           <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
           <span className="absolute inset-0 flex items-center justify-center">
-            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-500 text-[var(--on-accent)] shadow-2xl shadow-black/50 transition-transform group-hover:scale-110 group-active:scale-95 sm:h-20 sm:w-20">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-500 text-[var(--on-accent)] shadow-2xl shadow-black/50 sm:h-20 sm:w-20">
               <Play className="ml-1 h-8 w-8 fill-current sm:h-9 sm:w-9" />
             </span>
           </span>
@@ -221,9 +221,9 @@ export default function VideoPage() {
               onClick={() => react('like')}
               aria-pressed={mine === 'like'}
               data-testid="like"
-              className={cx('ripple flex h-12 items-center gap-2 px-3.5 text-sm sm:px-4 font-semibold transition-colors duration-200 ease-standard', mine === 'like' ? 'bg-brand-500 text-[var(--on-accent)]' : 'text-zinc-200 hover:bg-white/[.06]')}
+              className={cx('ripple flex h-12 items-center gap-2 px-3.5 text-sm sm:px-4 font-semibold', mine === 'like' ? 'bg-brand-500 text-[var(--on-accent)]' : 'text-zinc-200 hover:bg-white/[.06]')}
             >
-              <ThumbsUp key={`l${mine}`} className={cx('h-4 w-4', mine === 'like' && 'fill-current animate-pop')} /> {formatViews(v.likes)}
+              <ThumbsUp key={`l${mine}`} className={cx('h-4 w-4', mine === 'like' && 'fill-current')} /> {formatViews(v.likes)}
               <span className="sr-only">likes</span>
             </button>
             <span className="w-px bg-zinc-800" aria-hidden />
@@ -232,9 +232,9 @@ export default function VideoPage() {
               onClick={() => react('dislike')}
               aria-pressed={mine === 'dislike'}
               data-testid="dislike"
-              className={cx('ripple flex h-12 items-center gap-2 px-3.5 text-sm sm:px-4 font-semibold transition-colors duration-200 ease-standard', mine === 'dislike' ? 'bg-zinc-200 text-zinc-950' : 'text-zinc-200 hover:bg-white/[.06]')}
+              className={cx('ripple flex h-12 items-center gap-2 px-3.5 text-sm sm:px-4 font-semibold', mine === 'dislike' ? 'bg-zinc-200 text-zinc-950' : 'text-zinc-200 hover:bg-white/[.06]')}
             >
-              <ThumbsDown key={`d${mine}`} className={cx('h-4 w-4', mine === 'dislike' && 'fill-current animate-pop')} /> {formatViews(v.dislikes)}
+              <ThumbsDown key={`d${mine}`} className={cx('h-4 w-4', mine === 'dislike' && 'fill-current')} /> {formatViews(v.dislikes)}
               <span className="sr-only">dislikes</span>
             </button>
           </div>
@@ -243,7 +243,7 @@ export default function VideoPage() {
           onClick={onWatch}
             target="_blank"
             rel="noopener noreferrer"
-            className="ripple flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-brand-500 px-5 text-[15px] font-bold text-[var(--on-accent)] shadow-lg shadow-brand-500/20 transition-[background-color,box-shadow,transform] duration-200 ease-standard hover:bg-brand-400 hover:shadow-xl hover:shadow-brand-500/25 active:scale-[.98] sm:flex-none sm:px-7"
+            className="ripple flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-brand-500 px-5 text-[15px] font-bold text-[var(--on-accent)] shadow-lg shadow-brand-500/20 transition-colors hover:bg-brand-400 sm:flex-none sm:px-7"
             data-testid="watch"
           >
             <span className="truncate"><span className="sm:hidden">Watch now</span><span className="hidden sm:inline">Watch on {site}</span></span> <ExternalLink className="h-4 w-4 shrink-0" />

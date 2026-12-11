@@ -55,7 +55,7 @@ function BrowsePanel({ onPick }: { onPick: () => void }) {
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {data.actors.slice(0, 12).map((a) => (
               <Link key={a.slug} to={actorPath(a.name)} onClick={onPick} className="on-media ripple group relative block aspect-[4/3] overflow-hidden rounded-xl bg-zinc-900">
-                {a.cover && <Thumb src={a.cover} focus={a.coverFocus} alt="" className="absolute inset-0 h-full w-full transition-transform duration-500 ease-emphasized group-hover:scale-105" />}
+                {a.cover && <Thumb src={a.cover} focus={a.coverFocus} alt="" className="absolute inset-0 h-full w-full " />}
                 <span className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
                 <span className="absolute inset-x-0 bottom-0 p-2">
                   <span className="block truncate text-xs font-bold">{a.name}</span>
@@ -160,7 +160,7 @@ export default function SiteSearch({ variant = 'header', autoFocus, onDone }: { 
         autoComplete="off"
         autoFocus={autoFocus}
         className={cx(
-          'w-full rounded-full border bg-zinc-900 text-white placeholder:text-zinc-500 transition-colors duration-200 ease-standard focus:border-brand-500/70 focus:outline-none [&::-webkit-search-cancel-button]:hidden',
+          'w-full rounded-full border bg-zinc-900 text-white placeholder:text-zinc-500 focus:border-brand-500/70 focus:outline-none [&::-webkit-search-cancel-button]:hidden',
           hero ? 'h-12 border-zinc-800 pl-12 pr-24 text-base focus:ring-2 focus:ring-brand-500/25' : 'h-11 border-transparent pl-10 pr-20 text-sm hover:bg-zinc-800/80',
         )}
       />
@@ -190,9 +190,9 @@ export default function SiteSearch({ variant = 'header', autoFocus, onDone }: { 
       aria-modal="true"
       aria-label="Search the site"
       data-testid={`site-search-${variant}`}
-      className="fixed inset-0 z-[150] overflow-y-auto overscroll-contain bg-zinc-950 text-white animate-fade-in"
+      className="fixed inset-0 z-[150] overflow-y-auto overscroll-contain bg-zinc-950 text-white"
     >
-      <div className="sticky top-0 z-10 border-b border-zinc-900 bg-zinc-950/95 backdrop-blur-xl">
+      <div className="sticky top-0 z-10 border-b border-zinc-900 bg-zinc-950">
         <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-3 py-3 sm:px-6">
           <div className="min-w-0 flex-1">{form}</div>
           <button type="button" onClick={close} className="ripple min-h-11 shrink-0 rounded-full px-3 text-sm font-semibold text-zinc-300 hover:text-white">
@@ -207,7 +207,7 @@ export default function SiteSearch({ variant = 'header', autoFocus, onDone }: { 
           </div>
         )}
         {show && (
-          <ul id={listId} role="listbox" aria-label="Suggestions" className="mt-2 rounded-2xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl shadow-black/60 animate-fade-in" data-testid="search-suggestions">
+          <ul id={listId} role="listbox" aria-label="Suggestions" className="mt-2 rounded-2xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl shadow-black/60" data-testid="search-suggestions">
             {options.map((o, i) => (
               <li key={o.key} id={`${listId}-${i}`} role="option" aria-selected={i === active}>
                 <button

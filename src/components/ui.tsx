@@ -36,7 +36,7 @@ export function Button({
       {...rest}
       disabled={disabled || loading}
       className={cx(
-        'ripple inline-flex items-center justify-center gap-2 rounded-full transition-[background-color,box-shadow,transform,color] duration-200 ease-standard active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 cursor-pointer',
+        'ripple inline-flex items-center justify-center gap-2 rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer',
         SIZES[size],
         VARIANTS[variant],
         className,
@@ -112,7 +112,7 @@ export function Toggle({ checked, onChange, label, hint }: {
           checked ? 'bg-brand-500' : 'bg-zinc-700',
         )}
       >
-        <span className={cx('absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all', checked ? 'left-5.5' : 'left-0.5')} />
+        <span className={cx('absolute top-0.5 h-5 w-5 rounded-full bg-white', checked ? 'left-5.5' : 'left-0.5')} />
       </span>
     </label>
   );
@@ -209,7 +209,7 @@ export function Modal({ open, onClose, title, children, wide, sheet }: {
   // screen instead of being pushed above it. Its body scrolls on its own; the title and close button stay put.
   // Rendered at the end of <body>, so no animated or scrolled parent can move or clip it.
   return createPortal(
-    <div className="fixed inset-0 z-[200] overflow-y-auto overscroll-contain bg-black/70 backdrop-blur-sm animate-scrim" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[200] overflow-y-auto overscroll-contain bg-black/75 animate-scrim" onMouseDown={onClose}>
       <div className={cx('flex min-h-full', sheet ? 'p-0 sm:p-6' : 'p-4 sm:p-6')}>
         <div
           role="dialog"
@@ -276,7 +276,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={t.id}
             role={t.kind === 'error' ? 'alert' : 'status'}
-            className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-xl bg-zinc-100 px-4 py-3.5 text-sm font-medium text-zinc-900 shadow-2xl shadow-black/50 animate-snack"
+            className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-xl bg-zinc-100 px-4 py-3.5 text-sm font-medium text-zinc-900 shadow-2xl shadow-black/50"
           >
             {t.kind === 'success' ? <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" /> : <AlertCircle className="h-5 w-5 shrink-0 text-red-600" />}
             <span className="min-w-0 flex-1">{t.text}</span>

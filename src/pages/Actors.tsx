@@ -17,7 +17,7 @@ export function ActorCard({ a, className }: { a: Actor; className?: string }) {
   return (
     <Link to={`/actor/${a.slug}`} className={cx('on-media ripple group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-zinc-900', className)} data-testid="actor-card">
       {a.cover ? (
-        <Thumb src={a.cover} focus={a.coverFocus} alt="" className="absolute inset-0 h-full w-full transition-transform duration-300 group-hover:scale-105" sizes="(min-width: 1024px) 16vw, 45vw" />
+        <Thumb src={a.cover} focus={a.coverFocus} alt="" className="absolute inset-0 h-full w-full" sizes="(min-width: 1024px) 16vw, 45vw" />
       ) : (
         <span className="absolute inset-0 grid place-items-center text-zinc-700"><UserRound className="h-12 w-12" /></span>
       )}

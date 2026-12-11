@@ -28,7 +28,7 @@ export default function AgeGate() {
   };
 
   return (
-    <div className="fixed inset-0 z-[250] flex items-center justify-center overflow-y-auto bg-black/95 p-4 backdrop-blur-xl">
+    <div className="fixed inset-0 z-[250] flex items-center justify-center overflow-y-auto bg-black p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="age-title" className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-950 p-7 text-center shadow-2xl">
         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-brand-500/15 text-brand-400">
           <ShieldAlert className="h-7 w-7" />

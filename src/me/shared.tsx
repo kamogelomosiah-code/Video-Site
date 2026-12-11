@@ -63,7 +63,6 @@ export function StatusDot({ s, withText = false }: { s: Status | null; withText?
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-zinc-400" title={s ? `Checked ${ago(s.checkedAt)} · HTTP ${s.code || 'no answer'}` : ''}>
       <span className={`relative h-2 w-2 rounded-full ${color}`}>
-        {s?.up && <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/60" />}
       </span>
       {withText && label}
     </span>

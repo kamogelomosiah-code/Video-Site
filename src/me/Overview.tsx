@@ -34,7 +34,7 @@ export default function Overview() {
   });
 
   return (
-    <div className="animate-page">
+    <div>
       {/* Who */}
       <section className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
@@ -123,13 +123,13 @@ export default function Overview() {
       <section className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="project-grid">
         {!projects.data && !projects.error && Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton aspect-[4/3] rounded-3xl" />)}
         {shown.map((p) => (
-          <Link key={p.name} to={`/me/p/${encodeURIComponent(p.name)}`} data-testid="project-card" className="group flex flex-col overflow-hidden rounded-3xl bg-white/[.03] ring-1 ring-white/[.06] transition-[transform,box-shadow,background-color] duration-300 hover:-translate-y-0.5 hover:bg-white/[.05] hover:shadow-2xl hover:shadow-black/40">
+          <Link key={p.name} to={`/me/p/${encodeURIComponent(p.name)}`} data-testid="project-card" className="group flex flex-col overflow-hidden rounded-3xl bg-white/[.03] ring-1 ring-white/[.06] hover:bg-white/[.05] hover:shadow-2xl hover:shadow-black/40">
             <div className="relative">
               <Preview p={p} className="aspect-[16/10]" />
               <div className="absolute left-3 top-3 flex gap-1.5">
-                {p.pinned && <span className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-950/80 text-brand-300 backdrop-blur"><Pin className="h-3.5 w-3.5" /></span>}
-                {isAdmin && p.hidden && <span className="rounded-full bg-zinc-950/80 px-2.5 py-1 text-[11px] text-zinc-300 backdrop-blur">Hidden</span>}
-                {p.private && <span className="rounded-full bg-zinc-950/80 px-2.5 py-1 text-[11px] text-zinc-300 backdrop-blur">Private</span>}
+                {p.pinned && <span className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-950/90 text-brand-300"><Pin className="h-3.5 w-3.5" /></span>}
+                {isAdmin && p.hidden && <span className="rounded-full bg-zinc-950/90 px-2.5 py-1 text-[11px] text-zinc-300">Hidden</span>}
+                {p.private && <span className="rounded-full bg-zinc-950/90 px-2.5 py-1 text-[11px] text-zinc-300">Private</span>}
               </div>
             </div>
             <div className="flex flex-1 flex-col p-4">

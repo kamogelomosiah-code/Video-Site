@@ -263,7 +263,7 @@ export default function Analytics() {
                 role="radio"
                 aria-checked={days === d}
                 onClick={() => pick(d)}
-                className={cx('ripple h-11 min-w-[5.5rem] rounded-full px-4 text-sm font-medium sm:h-9 transition-colors duration-200', days === d ? 'bg-brand-500 text-[var(--on-accent)] shadow-sm' : 'text-zinc-400 hover:bg-white/[.05] hover:text-white')}
+                className={cx('ripple h-11 min-w-[5.5rem] rounded-full px-4 text-sm font-medium sm:h-9', days === d ? 'bg-brand-500 text-[var(--on-accent)] shadow-sm' : 'text-zinc-400 hover:bg-white/[.05] hover:text-white')}
               >
                 {d} days
               </button>
