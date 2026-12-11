@@ -19,7 +19,7 @@ const NAV = [{ to: '/', label: 'Videos', end: true }, { to: '/actors', label: 'P
 export function Logo() {
   const { settings } = useSettings();
   return (
-    <Link to="/" className="flex shrink-0 items-center gap-2" aria-label={`${settings.siteName} home`}>
+    <Link to="/" className="flex min-h-11 shrink-0 items-center gap-2" aria-label={`${settings.siteName} home`}>
       <img src={settings.siteIcon || '/peach-svgrepo-com.svg'} alt="" className="h-8 w-8 rounded-lg object-contain" />
       <span className="text-lg font-bold tracking-tight">{settings.siteName}</span>
     </Link>
@@ -40,8 +40,8 @@ function AccountMenu() {
   if (!user) {
     return (
       <div className="flex shrink-0 items-center gap-2">
-        <Link to="/login" className="rounded-lg px-3 py-2 text-sm text-zinc-300 hover:text-white">Sign in</Link>
-        <Link to="/register" className="hidden rounded-lg bg-brand-500 px-3 py-2 text-sm font-semibold text-[var(--on-accent)] hover:bg-brand-400 sm:block">
+        <Link to="/login" className="inline-flex min-h-11 items-center rounded-full px-4 text-sm font-medium text-zinc-300 hover:bg-white/[.06] hover:text-white sm:min-h-10">Sign in</Link>
+        <Link to="/register" className="hidden min-h-10 items-center rounded-full bg-brand-500 px-5 text-sm font-semibold text-[var(--on-accent)] hover:bg-brand-400 sm:inline-flex">
           Join
         </Link>
       </div>
@@ -53,7 +53,7 @@ function AccountMenu() {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-2 rounded-full p-1 pr-3 hover:bg-zinc-800"
+        className="flex min-h-11 items-center gap-2 rounded-full p-1 pr-3 hover:bg-zinc-800 sm:min-h-10"
         aria-haspopup="menu"
         aria-expanded={open}
       >
@@ -67,11 +67,11 @@ function AccountMenu() {
       {open && (
         <div role="menu" className="absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950 py-1 shadow-xl animate-fade-in">
           {isAdmin && (
-            <Link role="menuitem" to="/admin" onClick={() => setOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm text-brand-400 hover:bg-zinc-900">
+            <Link role="menuitem" to="/admin" onClick={() => setOpen(false)} className="flex min-h-11 items-center gap-2 px-4 text-sm text-brand-400 hover:bg-zinc-900 sm:min-h-10">
               <Shield className="h-4 w-4" /> Admin panel
             </Link>
           )}
-          <Link role="menuitem" to="/account" onClick={() => setOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-zinc-900">
+          <Link role="menuitem" to="/account" onClick={() => setOpen(false)} className="flex min-h-11 items-center gap-2 px-4 text-sm hover:bg-zinc-900 sm:min-h-10">
             <UserIcon className="h-4 w-4" /> My account
           </Link>
           <button
@@ -82,7 +82,7 @@ function AccountMenu() {
               await logout();
               navigate('/');
             }}
-            className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm hover:bg-zinc-900"
+            className="flex min-h-11 w-full items-center gap-2 px-4 text-left text-sm hover:bg-zinc-900 sm:min-h-10"
           >
             <LogOut className="h-4 w-4" /> Sign out
           </button>
@@ -111,7 +111,7 @@ function Announcement() {
       ) : (
         text
       )}
-      <button type="button" onClick={() => setHidden(true)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-0.5 hover:bg-black/10" aria-label="Dismiss announcement">
+      <button type="button" onClick={() => setHidden(true)} className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full hover:bg-black/10" aria-label="Dismiss announcement">
         <X className="h-4 w-4" />
       </button>
     </div>
@@ -137,9 +137,9 @@ function Footer() {
           <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">Browse</p>
           <ul className="flex flex-wrap gap-x-5 gap-y-2">
             {cats.map((c) => (
-              <li key={c.slug}><Link to={categoryPath(c.slug)} className="hover:text-zinc-300">{c.name} videos</Link></li>
+              <li key={c.slug}><Link to={categoryPath(c.slug)} className="inline-flex items-center py-2 hover:text-zinc-300">{c.name} videos</Link></li>
             ))}
-            <li><Link to="/actors" className="font-medium text-zinc-400 hover:text-zinc-300">All performers</Link></li>
+            <li><Link to="/actors" className="inline-flex items-center py-2 font-medium text-zinc-400 hover:text-zinc-300">All performers</Link></li>
           </ul>
         </nav>
       )}
@@ -149,12 +149,12 @@ function Footer() {
           <p className="mt-1 text-xs text-zinc-600">All models were 18 years of age or older at the time of depiction.</p>
         </div>
         <nav className="flex flex-wrap gap-x-5 gap-y-2" aria-label="Legal">
-          <Link to="/privacy" className="hover:text-zinc-300">Privacy</Link>
-          <Link to="/terms" className="hover:text-zinc-300">Terms</Link>
-          {settings.contactEmail && <a href={`mailto:${settings.contactEmail}`} className="hover:text-zinc-300">Contact</a>}
+          <Link to="/privacy" className="inline-flex items-center py-2 hover:text-zinc-300">Privacy</Link>
+          <Link to="/terms" className="inline-flex items-center py-2 hover:text-zinc-300">Terms</Link>
+          {settings.contactEmail && <a href={`mailto:${settings.contactEmail}`} className="inline-flex items-center py-2 hover:text-zinc-300">Contact</a>}
           {/* The site's own social pages (Settings → Search engines): links both ways tell search engines they belong together. */}
           {String(settings.socialLinks || '').split(/\s+/).filter((u) => /^https:\/\//i.test(u)).map((u) => (
-            <a key={u} href={u} target="_blank" rel="me noopener" className="hover:text-zinc-300" data-testid="social-link">{socialName(u)}</a>
+            <a key={u} href={u} target="_blank" rel="me noopener" className="inline-flex items-center py-2 hover:text-zinc-300" data-testid="social-link">{socialName(u)}</a>
           ))}
         </nav>
       </div>

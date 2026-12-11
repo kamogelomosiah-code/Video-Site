@@ -55,7 +55,7 @@ function GroupRow({ group }: { group: Group }) {
     <section ref={ref} className="my-10 rounded-3xl bg-zinc-900/40 p-4 sm:p-5" aria-label={title} data-testid="category-row">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-base font-bold sm:text-lg">{title}</h2>
-        <Link to={to} className="ripple flex h-9 items-center gap-1 rounded-full px-3 text-sm font-semibold text-brand-300 hover:bg-white/[.05]">
+        <Link to={to} className="ripple flex h-11 items-center gap-1 rounded-full px-3 text-sm font-semibold text-brand-300 hover:bg-white/[.05] sm:h-9">
           See all <ChevronRight className="h-4 w-4" />
         </Link>
       </div>
@@ -66,6 +66,50 @@ function GroupRow({ group }: { group: Group }) {
 
 type Topic = { tag: string; label: string; count: number; cover?: PublicVideo };
 
+/** On the results page: the categories and performers that match the search, above the videos. */
+function SearchMatches({ q }: { q: string }) {
+  const [data, setData] = useState<{ categories: { slug: string; name: string }[]; actors?: Actor[] } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api.get<{ categories: { slug: string; name: string }[]; actors?: Actor[] }>(`/search/suggest?q=${encodeURIComponent(q)}`).then((r) => alive && setData(r)).catch(() => {});
+    return () => { alive = false; };
+  }, [q]);
+  const cats = data?.categories || [];
+  const actors = data?.actors || [];
+  if (!cats.length && !actors.length) return null;
+  return (
+    <div className="space-y-5" data-testid="search-matches">
+      {cats.length > 0 && (
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">Categories</p>
+          <div className="flex flex-wrap gap-2">
+            {cats.map((c) => (
+              <Link key={c.slug} to={categoryPath(c.slug)} className="ripple inline-flex h-11 items-center rounded-xl border border-zinc-800 px-4 text-sm text-zinc-200 hover:bg-white/[.05] sm:h-10">{c.name}</Link>
+            ))}
+          </div>
+        </div>
+      )}
+      {actors.length > 0 && (
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">Performers</p>
+          <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
+            {actors.slice(0, 8).map((a) => (
+              <Link key={a.slug} to={actorPath(a.name)} className="on-media ripple group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-zinc-900">
+                {a.cover ? <Thumb src={a.cover} focus={a.coverFocus} alt="" className="absolute inset-0 h-full w-full transition-transform duration-500 ease-emphasized group-hover:scale-105" /> : <span className="absolute inset-0 flex items-start justify-center pt-4 text-zinc-700"><UserRound className="h-8 w-8" /></span>}
+                <span className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
+                <span className="absolute inset-x-0 bottom-0 p-2.5">
+                  <span className="block truncate text-sm font-bold">{a.name}</span>
+                  <span className="text-[11px] text-zinc-300">{a.count} video{a.count === 1 ? '' : 's'}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 type ActorDetails = Actor & { related: Actor[]; tags: string[]; categories: string[] };
 
 /** The performers in the most videos, as picture cards you swipe through (home page). */
@@ -75,7 +119,7 @@ function ActorsRow({ actors }: { actors: Actor[] | undefined }) {
     <section className="mb-8" aria-labelledby="actors-title" data-testid="actors-row">
       <h2 id="actors-title" className="mb-3 flex items-center gap-2 text-lg font-bold">
         <UserRound className="h-5 w-5 text-brand-400" /> Popular performers
-        <Link to="/actors" className="ml-auto flex items-center gap-0.5 text-sm font-medium text-zinc-400 hover:text-white">See all <ChevronRight className="h-4 w-4" /></Link>
+        <Link to="/actors" className="ml-auto flex min-h-9 items-center gap-0.5 text-sm font-medium text-zinc-400 hover:text-white">See all <ChevronRight className="h-4 w-4" /></Link>
       </h2>
       <div className="scrollbar-none -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
         {actors.map((a) => (
@@ -198,7 +242,7 @@ const fromVideo = (v: PublicVideo): Slide => ({ id: v.id, image: v.thumbnailUrl 
 
 /** The slide's button: pages on this site open in place, other websites in a new tab. */
 function SlideButton({ s }: { s: Slide }) {
-  const cls = 'ripple inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold sm:h-10 sm:text-sm text-zinc-950 shadow-lg transition-[background-color,transform] duration-200 ease-standard hover:bg-zinc-200 active:scale-95';
+  const cls = 'ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold sm:h-10 text-zinc-950 shadow-lg transition-[background-color,transform] duration-200 ease-standard hover:bg-zinc-200 active:scale-95';
   const label = s.buttonLabel || 'Watch now';
   if (!s.link) return null;
   if (/^https?:\/\//i.test(s.link)) return <a href={s.link} target="_blank" rel="noopener noreferrer" className={cls} data-testid="hero-watch"><Play className="h-4 w-4 fill-current" /> {label}</a>;
@@ -240,7 +284,7 @@ function Slides({ items, callout }: { items: Slide[]; callout: string }) {
         if (Math.abs(dx) > 40) go(i + (dx < 0 ? 1 : -1));
       }}
     >
-      <div className="relative aspect-[4/3] max-h-[460px] w-full overflow-hidden min-[480px]:aspect-video lg:aspect-[21/9]">
+      <div className="relative aspect-[16/10] max-h-[460px] w-full overflow-hidden min-[480px]:aspect-video lg:aspect-[21/9]">
         {items.map((v, k) => (
           <div key={v.id} className={cx('absolute inset-0 transition-opacity duration-1000', k === i ? 'opacity-100' : 'opacity-0')} aria-hidden={k !== i}>
             <Thumb src={v.image} focus={v.focus} alt="" priority={k === 0} className={cx('h-full w-full', k === i && !reduce && 'animate-[heroZoom_7s_ease-out_both]')} />
@@ -250,7 +294,7 @@ function Slides({ items, callout }: { items: Slide[]; callout: string }) {
         {n > 1 && (
           <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/35 px-2 backdrop-blur-sm" role="tablist" aria-label="Choose a featured video">
             {items.map((v, k) => (
-              <button key={v.id} type="button" role="tab" aria-selected={k === i} aria-label={`Show “${v.title}”`} onClick={() => go(k)} className="flex h-6 items-center px-0.5">
+              <button key={v.id} type="button" role="tab" aria-selected={k === i} aria-label={`Show “${v.title}”`} onClick={() => go(k)} className="flex h-6 w-6 items-center justify-center">
                 <span className={cx('block h-1.5 rounded-full transition-all', k === i ? 'w-5 bg-white' : 'w-1.5 bg-white/55')} />
               </button>
             ))}
@@ -287,7 +331,7 @@ function Hero({ tags, slides, loading }: {
         <Slides items={slides} callout={settings.heroCallout} />
       ) : (
         <div className="mb-4 overflow-hidden rounded-3xl bg-zinc-900" aria-hidden data-testid="hero-placeholder">
-          <div className="skeleton aspect-[4/3] max-h-[460px] w-full min-[480px]:aspect-video lg:aspect-[21/9]" />
+          <div className="skeleton aspect-[16/10] max-h-[460px] w-full min-[480px]:aspect-video lg:aspect-[21/9]" />
           <div className="h-[76px] sm:h-[88px]" />
         </div>
       ))}
@@ -302,7 +346,7 @@ function Hero({ tags, slides, loading }: {
         {tags.length > 0 && (
           <div className={cx('scrollbar-none -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0', !show && 'sm:justify-center', show && 'md:mt-0')}>
             {tags.map((t) => (
-              <Link key={t} to={tagPath(t)} className="ripple flex h-8 shrink-0 items-center rounded-lg border border-zinc-800 px-3 text-xs text-zinc-300 transition-colors hover:bg-white/[.06] hover:text-white">
+              <Link key={t} to={tagPath(t)} className="ripple flex h-11 shrink-0 items-center rounded-lg border border-zinc-800 px-3 text-xs sm:h-8 text-zinc-300 transition-colors hover:bg-white/[.06] hover:text-white">
                 #{t}
               </Link>
             ))}
@@ -348,13 +392,13 @@ export default function Home() {
   const loc = useLocation();
   useEffect(() => {
     if (loc.hash === '#trending' && trending) document.getElementById('trending')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [loc.hash, loc.key, trending]);
+  }, [loc.hash, loc.key, trending, items.length]);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
     setError('');
-    const qs = new URLSearchParams({ page: String(page), limit: '24' });
+    const qs = new URLSearchParams({ page: String(page), limit: '48' });
     if (q) qs.set('q', q);
     if (category !== 'all') qs.set('category', category);
     if (tag) qs.set('tag', tag);
@@ -415,6 +459,26 @@ export default function Home() {
           : { path: '/' },
   );
 
+  const blocks = chunk(items, 24);
+  // The home page's rows, shown after the first block of videos so the videos come first.
+  const homeRows = !q && !listing ? (
+    <>
+      {trending && trending.items.length > 0 && (
+        <section id="trending" className="mb-8 scroll-mt-20" aria-labelledby="trending-title">
+          <h2 id="trending-title" className="mb-3 flex items-center gap-2 text-lg font-bold">
+            <Flame className="h-5 w-5 text-brand-400" /> Trending now
+          </h2>
+          <VideoRow items={trending.items.slice(0, 10)} />
+        </section>
+      )}
+      {/* Returning visitors: what's new, where they left off, more like what they watched. */}
+      <ForYou onShowNewest={() => { setOrder('newest'); document.getElementById('list-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
+      <AdSlot slot="home_top" className="mb-8" />
+      <TopicsRow topics={topicList ?? undefined} />
+      <ActorsRow actors={topActors ?? undefined} />
+    </>
+  ) : null;
+
   // Old links (?category=…) move to the category's own address.
   if (legacyCategory && legacyCategory !== 'all') return <Navigate to={categoryPath(legacyCategory)} replace />;
 
@@ -430,18 +494,21 @@ export default function Home() {
           {actor && !!actorInfo?.related.length && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm" data-testid="actor-related">
               <span className="text-zinc-500">Often with</span>
-              {actorInfo.related.slice(0, 8).map((r) => <Link key={r.slug} to={actorPath(r.name)} className="ripple rounded-lg border border-brand-500/30 px-2.5 py-1 text-brand-200 hover:bg-brand-500/10">{r.name}</Link>)}
+              {actorInfo.related.slice(0, 8).map((r) => <Link key={r.slug} to={actorPath(r.name)} className="ripple inline-flex min-h-11 items-center rounded-lg border border-brand-500/30 px-3 text-brand-200 sm:min-h-8 hover:bg-brand-500/10">{r.name}</Link>)}
             </div>
           )}
           {actor && !!actorInfo?.tags.length && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
-              {actorInfo.tags.slice(0, 8).map((t) => <Link key={t} to={tagPath(t)} className="ripple rounded-lg border border-zinc-800 px-2.5 py-1 text-zinc-300 hover:bg-white/[.06]">#{t}</Link>)}
+              {actorInfo.tags.slice(0, 8).map((t) => <Link key={t} to={tagPath(t)} className="ripple inline-flex min-h-11 items-center rounded-lg border border-zinc-800 px-3 text-zinc-300 sm:min-h-8 hover:bg-white/[.06]">#{t}</Link>)}
             </div>
           )}
         </header>
       ) : q ? (
         // Search results: just the search bar (already holding the words), then the results.
-        <div className="mx-auto mb-6 max-w-2xl"><SiteSearch variant="hero" /></div>
+        <div className="mx-auto mb-6 max-w-2xl">
+          <SiteSearch variant="hero" />
+          <div className="mt-5"><SearchMatches q={q} /></div>
+        </div>
       ) : (
         <Hero
           tags={trending?.tags || []}
@@ -450,27 +517,6 @@ export default function Home() {
           loading={!q && (!trending || heroList === undefined)}
         />
       )}
-      {/* Keep the Trending row's space while it loads, so the list below doesn't jump. */}
-      {!q && !listing && !trending && (
-        <section className="mb-8" aria-hidden data-testid="trending-placeholder">
-          <div className="skeleton mb-4 h-6 w-32 rounded-full" />
-          <RowSkeleton />
-        </section>
-      )}
-      {!q && !listing && trending && trending.items.length > 0 && (
-        <section id="trending" className="mb-8 scroll-mt-20" aria-labelledby="trending-title">
-          <h2 id="trending-title" className="mb-3 flex items-center gap-2 text-lg font-bold">
-            <Flame className="h-5 w-5 text-brand-400" /> Trending now
-          </h2>
-          <VideoRow items={trending.items.slice(0, 10)} />
-        </section>
-      )}
-      {/* Returning visitors: what's new, where they left off, more like what they watched. */}
-      {!q && !listing && <ForYou onShowNewest={() => { setOrder('newest'); document.getElementById('list-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />}
-      {/* The first ad comes after something worth watching, not before it (home page only). */}
-      {!q && !listing && <AdSlot slot="home_top" className="mb-8" />}
-      {!q && !listing && <TopicsRow topics={topicList ?? undefined} />}
-      {!q && !listing && <ActorsRow actors={topActors ?? undefined} />}
 
       <h2 className="mb-1 scroll-mt-24 text-lg font-bold" id="list-title">
         {q ? <>Results for “{q}” <span className="text-sm font-normal text-zinc-500">({meta.total})</span></> : order === 'newest' ? 'Newest' : listing ? 'Top picks' : liked.length ? 'Picked for you' : 'Fresh picks'}
@@ -488,7 +534,7 @@ export default function Home() {
                 aria-selected={category === c.slug}
                 className={cx(
                   // Material filter chip: a check appears when it's on
-                  'ripple flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3.5 text-sm transition-[background-color,border-color,color,padding] duration-200 ease-standard',
+                  'ripple flex h-11 shrink-0 items-center gap-1.5 rounded-lg border sm:h-9 px-3.5 text-sm transition-[background-color,border-color,color,padding] duration-200 ease-standard',
                   category === c.slug ? 'border-transparent bg-brand-500/20 pl-2.5 font-semibold text-brand-200' : 'border-zinc-800 text-zinc-300 hover:bg-white/[.04]',
                 )}
               >
@@ -498,7 +544,7 @@ export default function Home() {
               </Link>
             ))}
             {/* Performers are one tap away too (phones have no header menu). */}
-            {!!topActors?.length && <Link to="/actors" className="ripple flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-zinc-800 px-3.5 text-sm text-zinc-300 hover:bg-white/[.04]" data-testid="chip-actors"><UserRound className="h-4 w-4" /> Performers</Link>}
+            {!!topActors?.length && <Link to="/actors" className="ripple flex h-11 shrink-0 items-center gap-1.5 rounded-lg border sm:h-9 border-zinc-800 px-3.5 text-sm text-zinc-300 hover:bg-white/[.04]" data-testid="chip-actors"><UserRound className="h-4 w-4" /> Performers</Link>}
           </div>
         </div>
       )}
@@ -520,15 +566,16 @@ export default function Home() {
         )
       ) : (
         <>
-          {/* The list in blocks of 12. Between blocks: a row from another category (on the home page) or an ad,
-              so there is always something new a little further down. */}
-          {chunk(items, 12).map((block, i) => {
+          {/* The list in blocks of 24. On the home page the first block is followed by the trending, topics and
+              performers rows; after that come a row from another category or an ad, so there is always more further down. */}
+          {blocks.map((block, i) => {
             const extra = !q && !listing && others.length ? others[(i / 2) % others.length] : null;
             return (
               <Fragment key={i}>
                 <VideoGrid items={block} insert={i === 0 && block.length > 5 ? { at: 5, node: <AdSlot key="infeed" slot="home_infeed" variant="card" /> } : undefined} />
-                {(i < chunk(items, 12).length - 1 || page >= meta.pages) && (
-                  i % 2 === 0 && extra ? <GroupRow key={`row-${extra.kind}-${extra.key}-${i}`} group={extra} /> : i % 2 === 1 ? <AdSlot slot={i % 4 === 1 ? 'home_mid' : 'banner_300x250'} className="my-10" /> : <div className="h-8" />
+                {i === 0 && homeRows}
+                {(i < blocks.length - 1 || page >= meta.pages) && (
+                  i === 0 && homeRows ? <div className="h-8" /> : i % 2 === 0 && extra ? <GroupRow key={`row-${extra.kind}-${extra.key}-${i}`} group={extra} /> : i % 2 === 1 ? <AdSlot slot={i % 4 === 1 ? 'home_mid' : 'banner_300x250'} className="my-10" /> : <div className="h-8" />
                 )}
               </Fragment>
             );
@@ -547,7 +594,7 @@ export default function Home() {
                 <p className="mt-1 text-sm text-zinc-400">Try another category:</p>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
                   {(categories || []).filter((c) => c.slug !== category).map((c) => (
-                    <Link key={c.slug} to={categoryPath(c.slug)} className="ripple rounded-lg border border-zinc-800 px-3.5 py-2 text-sm text-zinc-200 hover:bg-white/[.05]">{c.name}</Link>
+                    <Link key={c.slug} to={categoryPath(c.slug)} className="ripple inline-flex min-h-11 items-center rounded-lg border border-zinc-800 px-3.5 text-sm text-zinc-200 hover:bg-white/[.05] sm:min-h-9">{c.name}</Link>
                   ))}
                 </div>
               </div>

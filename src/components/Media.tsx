@@ -71,8 +71,8 @@ export function VideoCard({ item, className, style }: { item: PublicVideo; class
         </span>
         {item.duration && <span className="absolute bottom-2 right-2 on-media rounded bg-black/80 px-1.5 py-0.5 text-xs font-medium">{item.duration}</span>}
       </div>
-      <h3 className="mt-2.5 line-clamp-2 text-sm font-semibold leading-snug group-hover:text-brand-300">{item.title}</h3>
-      <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
+      <h3 className="mt-2 line-clamp-2 text-[13px] font-semibold leading-snug group-hover:text-brand-300 sm:text-sm">{item.title}</h3>
+      <p className="mt-1 flex items-center gap-1 text-[11px] text-zinc-500 sm:gap-1.5 sm:text-xs">
         {item.creatorName && <span className="min-w-0 truncate">{item.creatorName} ·</span>}
         <Eye className="h-3 w-3 shrink-0" /> {formatViews(item.views)}
       </p>
@@ -93,7 +93,7 @@ export function VideoRow({ items }: { items: PublicVideo[] }) {
 
 export function VideoGrid({ items, insert }: { items: PublicVideo[]; insert?: { at: number; node: ReactNode } }) {
   return (
-    <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+    <div className="grid grid-cols-3 gap-x-2.5 gap-y-5 sm:grid-cols-4 sm:gap-x-3.5 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8">
       {items.map((m, i) => (
         <Fragment key={m.id}>
           {insert && i === insert.at && insert.node}
@@ -108,7 +108,7 @@ export function VideoGrid({ items, insert }: { items: PublicVideo[]; insert?: { 
 /** Shimmering placeholders in the shape of the grid, while videos load. */
 export function GridSkeleton({ count = 10 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6" aria-busy="true" aria-label="Loading videos" data-testid="grid-skeleton">
+    <div className="grid grid-cols-3 gap-x-2.5 gap-y-5 sm:grid-cols-4 sm:gap-x-3.5 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8" aria-busy="true" aria-label="Loading videos" data-testid="grid-skeleton">
       {Array.from({ length: count }, (_, i) => (
         <div key={i}>
           <div className="skeleton aspect-video rounded-2xl" />

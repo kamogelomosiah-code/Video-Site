@@ -29,7 +29,7 @@ export default function Tracker() {
     <div className="animate-page max-w-3xl" data-testid="tracker">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-2xl font-semibold tracking-tight">Tracker</h1><p className="text-sm text-zinc-400">Every change to your repositories: commits, releases, stars, issues, edits. Saved in your database; checked every 6 hours.</p></div>
-        <button type="button" onClick={check} disabled={busy} className="ripple inline-flex h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-zinc-950 disabled:opacity-60" data-testid="check-now"><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />Check now</button>
+        <button type="button" onClick={check} disabled={busy} className="ripple inline-flex h-11 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-zinc-950 sm:h-10 disabled:opacity-60" data-testid="check-now"><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />Check now</button>
       </div>
       {msg && <p className="mt-3 text-sm text-emerald-300" role="status">{msg}</p>}
       {error && <p className="mt-3 text-sm text-red-300">{error}</p>}

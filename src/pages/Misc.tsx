@@ -39,7 +39,7 @@ export function NotFoundPage() {
     <div className="py-24 text-center">
       <p className="text-6xl font-extrabold text-brand-500">404</p>
       <h1 className="mt-3 text-xl font-semibold">Page not found</h1>
-      <Link to="/" className="mt-6 inline-block text-brand-400 hover:underline">Go to the homepage</Link>
+      <Link to="/" className="mt-6 inline-flex min-h-11 items-center text-brand-400 hover:underline">Go to the homepage</Link>
     </div>
   );
 }

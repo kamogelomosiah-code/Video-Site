@@ -163,9 +163,9 @@ function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail, onP
     >
       {(onPrev || onNext || position) && (
         <div className="-mt-1 flex items-center justify-between gap-2 text-xs text-zinc-500" data-testid="edit-nav">
-          <button type="button" onClick={() => move(onPrev)} disabled={!onPrev} className="flex items-center gap-1 rounded-full px-2 py-1 hover:bg-zinc-900 hover:text-white disabled:opacity-30" data-testid="edit-prev"><ChevronLeft className="h-4 w-4" /> Previous</button>
+          <button type="button" onClick={() => move(onPrev)} disabled={!onPrev} className="flex min-h-9 items-center gap-1 rounded-full px-3 hover:bg-zinc-900 hover:text-white disabled:opacity-30" data-testid="edit-prev"><ChevronLeft className="h-4 w-4" /> Previous</button>
           <span>{position}</span>
-          <button type="button" onClick={() => move(onNext)} disabled={!onNext} className="flex items-center gap-1 rounded-full px-2 py-1 hover:bg-zinc-900 hover:text-white disabled:opacity-30" data-testid="edit-next">Next <ChevronRight className="h-4 w-4" /></button>
+          <button type="button" onClick={() => move(onNext)} disabled={!onNext} className="flex min-h-9 items-center gap-1 rounded-full px-3 hover:bg-zinc-900 hover:text-white disabled:opacity-30" data-testid="edit-next">Next <ChevronRight className="h-4 w-4" /></button>
         </div>
       )}
       <Field label="Link to the original video *" hint={isNew ? 'Paste the address and the details fill in by themselves.' : 'Visitors are sent here when they click the video.'}>
@@ -196,7 +196,7 @@ function VideoForm({ initial, categories, onDone, onDelete, onFindThumbnail, onP
           </Button>
         </div>
         <label className="flex items-center gap-2 text-xs text-zinc-500">
-          <input type="checkbox" className="accent-brand-500" checked={replaceScraped} onChange={(e) => setReplaceScraped(e.target.checked)} />
+          <input type="checkbox" className="h-6 w-6 accent-brand-500 sm:h-4 sm:w-4" checked={replaceScraped} onChange={(e) => setReplaceScraped(e.target.checked)} />
           Replace existing details when fetching from the page
         </label>
       </Field>
@@ -522,10 +522,10 @@ export default function VideosAdmin() {
               <MoreHorizontal className="h-5 w-5 md:h-4 md:w-4" /><span className="hidden md:inline">More</span><ChevronDown className="hidden h-4 w-4 md:block" />
             </summary>
             <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl shadow-black/50 animate-fade-in">
-              <Link to="/admin/videos/scrape" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-zinc-900 md:hidden"><Globe className="h-4 w-4 text-zinc-400" /> Add from URL</Link>
-              <button type="button" onClick={(e) => { closeMenu(e); setTidyOpen(true); }} data-testid="open-tidy" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-zinc-900"><Wand2 className="h-4 w-4 text-zinc-400" /><span>Tidy up<span className="block text-xs text-zinc-500">Categories, tags, names and duplicates</span></span></button>
-              <button type="button" onClick={(e) => { closeMenu(e); autoSort(); }} disabled={sorting} data-testid="auto-categorise" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-zinc-900 disabled:opacity-50"><Sparkles className="h-4 w-4 text-zinc-400" /><span>Auto-categorise<span className="block text-xs text-zinc-500">Sort videos that have no category</span></span></button>
-              <button type="button" onClick={(e) => { closeMenu(e); exportAll(); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-zinc-900"><Download className="h-4 w-4 text-zinc-400" /><span>Export all<span className="block text-xs text-zinc-500">Download every video as JSON</span></span></button>
+              <Link to="/admin/videos/scrape" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm min-h-11 hover:bg-zinc-900 sm:min-h-10 md:hidden"><Globe className="h-4 w-4 text-zinc-400" /> Add from URL</Link>
+              <button type="button" onClick={(e) => { closeMenu(e); setTidyOpen(true); }} data-testid="open-tidy" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900"><Wand2 className="h-4 w-4 text-zinc-400" /><span>Tidy up<span className="block text-xs text-zinc-500">Categories, tags, names and duplicates</span></span></button>
+              <button type="button" onClick={(e) => { closeMenu(e); autoSort(); }} disabled={sorting} data-testid="auto-categorise" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900 disabled:opacity-50"><Sparkles className="h-4 w-4 text-zinc-400" /><span>Auto-categorise<span className="block text-xs text-zinc-500">Sort videos that have no category</span></span></button>
+              <button type="button" onClick={(e) => { closeMenu(e); exportAll(); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900"><Download className="h-4 w-4 text-zinc-400" /><span>Export all<span className="block text-xs text-zinc-500">Download every video as JSON</span></span></button>
             </div>
           </details>
           {(hasVideos || selectMode) && <button
@@ -596,9 +596,9 @@ export default function VideosAdmin() {
         <div className="flex items-center gap-2 text-sm">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-500/50 bg-brand-500/10 py-1 pl-3 pr-1 text-brand-200" data-testid="actor-filter">
             Performer: <b>{actor}</b>
-            <button type="button" onClick={() => setFilter('actor', '', '')} className="rounded-full p-1 hover:bg-white/10" aria-label="Show all performers"><X className="h-3.5 w-3.5" /></button>
+            <button type="button" onClick={() => setFilter('actor', '', '')} className="inline-flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10" aria-label="Show all performers"><X className="h-3.5 w-3.5" /></button>
           </span>
-          <a href={actorPath(actor)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white">Their page <ExternalLink className="h-3 w-3" /></a>
+          <a href={actorPath(actor)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1 text-xs text-zinc-400 hover:text-white">Their page <ExternalLink className="h-3 w-3" /></a>
         </div>
       )}
 
@@ -706,7 +706,7 @@ export default function VideosAdmin() {
         <Empty title={filtersActive ? 'No videos match these filters' : 'No videos yet'}>
           {!filtersActive && (
             <div className="mt-4 flex justify-center gap-2">
-              <Link to="/admin/videos/scrape" className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-[var(--on-accent)]">Add from URL</Link>
+              <Link to="/admin/videos/scrape" className="inline-flex min-h-11 items-center rounded-lg bg-brand-500 px-4 text-sm font-semibold text-[var(--on-accent)] sm:min-h-9">Add from URL</Link>
               <Button variant="secondary" onClick={() => setEditing({ ...EMPTY })}>Add one video</Button>
             </div>
           )}
@@ -763,7 +763,7 @@ export default function VideosAdmin() {
                     <button
                       type="button"
                       onClick={() => setFinding(r)}
-                      className={cx('ripple col-span-2 flex h-10 w-full items-center justify-center rounded-full', r.thumbHd === false ? 'text-amber-300' : 'text-zinc-500 hover:text-zinc-300')}
+                      className={cx('ripple col-span-2 flex h-11 w-full items-center justify-center rounded-full sm:h-10', r.thumbHd === false ? 'text-amber-300' : 'text-zinc-500 hover:text-zinc-300')}
                       aria-label={`Find a better picture for ${r.title}`}
                       data-testid="find-image"
                     >
@@ -772,7 +772,7 @@ export default function VideosAdmin() {
                     <button
                       type="button"
                       onClick={() => quick(r, r.featured ? 'unpin' : 'pin')}
-                      className={cx('ripple flex h-10 w-10 items-center justify-center rounded-full', r.featured ? 'text-brand-400' : 'text-zinc-500 hover:text-zinc-300')}
+                      className={cx('ripple flex h-11 w-11 items-center justify-center rounded-full sm:h-10 sm:w-10', r.featured ? 'text-brand-400' : 'text-zinc-500 hover:text-zinc-300')}
                       aria-pressed={r.featured}
                       aria-label={r.featured ? `Remove ${r.title} from Trending` : `Add ${r.title} to Trending`}
                     >
@@ -783,7 +783,7 @@ export default function VideosAdmin() {
                       role="switch"
                       aria-checked={r.published}
                       onClick={() => quick(r, r.published ? 'unpublish' : 'publish')}
-                      className={cx('ripple flex h-10 w-10 items-center justify-center rounded-full', r.published ? 'text-zinc-300' : 'text-zinc-600')}
+                      className={cx('ripple flex h-11 w-11 items-center justify-center rounded-full sm:h-10 sm:w-10', r.published ? 'text-zinc-300' : 'text-zinc-600')}
                       aria-label={`${r.published ? 'Hide' : 'Show'} ${r.title}`}
                     >
                       {r.published ? <Eye className="h-[18px] w-[18px]" /> : <EyeOff className="h-[18px] w-[18px]" />}
@@ -800,7 +800,7 @@ export default function VideosAdmin() {
             <thead className="border-b border-zinc-900 bg-zinc-900/50 text-xs uppercase tracking-wide text-zinc-500">
               <tr>
                 <th className="w-10 px-4 py-3">
-                  <input type="checkbox" aria-label="Select all on this page" className="accent-brand-500" checked={allOnPage} onChange={(e) => {
+                  <input type="checkbox" aria-label="Select all on this page" className="h-6 w-6 accent-brand-500 sm:h-4 sm:w-4" checked={allOnPage} onChange={(e) => {
                     setAllMatching(false);
                     setSelected(e.target.checked ? new Set(ids) : new Set());
                   }} />
@@ -818,7 +818,7 @@ export default function VideosAdmin() {
                 return (
                   <tr key={r.id} className={selected.has(r.id) || allMatching ? 'bg-brand-500/5' : 'hover:bg-zinc-900/40'} data-testid="admin-row">
                     <td className="px-4 py-3">
-                      <input type="checkbox" aria-label={`Select ${r.title}`} className="accent-brand-500" checked={allMatching || selected.has(r.id)} onChange={() => toggle(r.id)} />
+                      <input type="checkbox" aria-label={`Select ${r.title}`} className="h-6 w-6 accent-brand-500 sm:h-4 sm:w-4" checked={allMatching || selected.has(r.id)} onChange={() => toggle(r.id)} />
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex min-w-0 items-center gap-3">
@@ -838,7 +838,7 @@ export default function VideosAdmin() {
                           {!!r.actors?.length && (
                             <p className="mt-0.5 flex flex-wrap gap-1" data-testid="row-actors">
                               {r.actors.slice(0, 4).map((a) => (
-                                <button key={a} type="button" onClick={() => setFilter('actor', a, '')} className="rounded-full bg-zinc-900 px-2 py-px text-[11px] text-zinc-300 hover:bg-brand-500/20 hover:text-brand-200" title={`Show videos with ${a}`}>{a}</button>
+                                <button key={a} type="button" onClick={() => setFilter('actor', a, '')} className="rounded-full bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-brand-500/20 hover:text-brand-200" title={`Show videos with ${a}`}>{a}</button>
                               ))}
                               {r.actors.length > 4 && <span className="text-[11px] text-zinc-500">+{r.actors.length - 4}</span>}
                             </p>
@@ -862,7 +862,7 @@ export default function VideosAdmin() {
                     <td className="px-4 py-3 text-right tabular-nums text-zinc-300">{formatViews(r.views)}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
-                        <button type="button" onClick={() => quick(r, r.published ? 'unpublish' : 'publish')} title={r.published ? 'Click to hide' : 'Click to show'} aria-label={r.published ? `Hide ${r.title}` : `Show ${r.title}`}>
+                        <button type="button" onClick={() => quick(r, r.published ? 'unpublish' : 'publish')} title={r.published ? 'Click to hide' : 'Click to show'} className="inline-flex min-h-9 items-center" aria-label={r.published ? `Hide ${r.title}` : `Show ${r.title}`}>
                           <Badge on={r.published} yes="Shown" no="Hidden" />
                         </button>
                         {r.featured && <span className="inline-flex items-center gap-1 rounded-full bg-brand-500/15 px-2 py-0.5 text-xs text-brand-300"><Star className="h-3 w-3 fill-current" /> Trending</span>}
@@ -870,12 +870,12 @@ export default function VideosAdmin() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-0.5">
-                        <Button variant="ghost" className="h-9 min-h-9 w-9 shrink-0 px-0!" onClick={() => quick(r, r.featured ? 'unpin' : 'pin')} aria-label={r.featured ? 'Remove from Trending' : 'Add to Trending'} title={r.featured ? 'Remove from Trending' : 'Add to Trending'}>
+                        <Button variant="ghost" size="icon" onClick={() => quick(r, r.featured ? 'unpin' : 'pin')} aria-label={r.featured ? 'Remove from Trending' : 'Add to Trending'} title={r.featured ? 'Remove from Trending' : 'Add to Trending'}>
                           <Star className={cx('h-4 w-4', r.featured && 'fill-brand-400 text-brand-400')} />
                         </Button>
-                        <Button variant="ghost" className={cx('h-9 min-h-9 w-9 shrink-0 px-0!', r.thumbHd === false && 'text-amber-300')} onClick={() => setFinding(r)} aria-label="Find a better picture" title="Find an HD picture" data-testid="find-image"><ImageUp className="h-4 w-4" /></Button>
-                        <Button variant="ghost" className="h-9 min-h-9 w-9 shrink-0 px-0!" onClick={() => setEditing(r)} aria-label="Edit video" title="Edit"><Pencil className="h-4 w-4" /></Button>
-                        <Button variant="ghost" className="h-9 min-h-9 w-9 shrink-0 px-0! hover:text-red-400" onClick={() => remove(r)} aria-label="Delete video" title="Delete"><Trash2 className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="icon" className={r.thumbHd === false ? 'text-amber-300' : undefined} onClick={() => setFinding(r)} aria-label="Find a better picture" title="Find an HD picture" data-testid="find-image"><ImageUp className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="icon" onClick={() => setEditing(r)} aria-label="Edit video" title="Edit"><Pencil className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="icon" className="hover:text-red-400" onClick={() => remove(r)} aria-label="Delete video" title="Delete"><Trash2 className="h-4 w-4" /></Button>
                       </div>
                     </td>
                   </tr>

@@ -200,8 +200,8 @@ export default function VideoPage() {
 
         {/* Breadcrumbs: where this video sits on the site (also given to search engines) */}
         <nav className="mt-4 flex min-w-0 items-center gap-1 text-xs text-zinc-500" aria-label="Breadcrumb">
-          <Link to="/" className="shrink-0 hover:text-zinc-300">Home</Link>
-          {v.categoryName && (<><span aria-hidden>›</span><Link to={categoryPath(v.category || '')} className="shrink-0 hover:text-zinc-300">{v.categoryName}</Link></>)}
+          <Link to="/" className="inline-flex min-h-9 shrink-0 items-center hover:text-zinc-300">Home</Link>
+          {v.categoryName && (<><span aria-hidden>›</span><Link to={categoryPath(v.category || '')} className="inline-flex min-h-9 shrink-0 items-center hover:text-zinc-300">{v.categoryName}</Link></>)}
           <span aria-hidden>›</span><span className="truncate text-zinc-400">{v.title}</span>
         </nav>
         <h1 className="mt-1.5 text-xl font-bold leading-snug sm:text-2xl">{v.title}</h1>
@@ -253,17 +253,17 @@ export default function VideoPage() {
         {(v.categoryName || tags.length > 0 || actors.length > 0) && (
           <div className="scrollbar-none -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" aria-label="Tags">
             {v.categoryName && (
-              <Link to={categoryPath(v.category || '')} className="ripple shrink-0 rounded-lg bg-brand-500/15 px-3 py-1.5 text-sm font-medium text-brand-300 transition-colors hover:bg-brand-500/25">
+              <Link to={categoryPath(v.category || '')} className="ripple shrink-0 rounded-lg bg-brand-500/15 inline-flex min-h-11 items-center px-3 text-sm sm:min-h-8 font-medium text-brand-300 transition-colors hover:bg-brand-500/25">
                 {v.categoryName}
               </Link>
             )}
             {tags.slice(0, 12).map((t) => (
-              <Link key={t} to={tagPath(t)} className="ripple shrink-0 rounded-lg border border-zinc-700/80 px-3 py-1.5 text-sm text-zinc-300 transition-colors hover:bg-white/[.06] hover:text-white">
+              <Link key={t} to={tagPath(t)} className="ripple shrink-0 rounded-lg border border-zinc-700/80 inline-flex min-h-11 items-center px-3 text-sm sm:min-h-8 text-zinc-300 transition-colors hover:bg-white/[.06] hover:text-white">
                 #{t}
               </Link>
             ))}
             {actors.map((actor) => (
-              <Link key={actor} to={actorPath(actor)} data-testid="actor-link" className="ripple shrink-0 rounded-lg border border-brand-500/30 px-3 py-1.5 text-sm text-brand-200 transition-colors hover:bg-brand-500/10">
+              <Link key={actor} to={actorPath(actor)} data-testid="actor-link" className="ripple shrink-0 rounded-lg border border-brand-500/30 inline-flex min-h-11 items-center px-3 text-sm sm:min-h-8 text-brand-200 transition-colors hover:bg-brand-500/10">
                 {actor}
               </Link>
             ))}

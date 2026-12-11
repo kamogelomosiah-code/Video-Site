@@ -19,7 +19,7 @@ function savedImageSites(): string[] {
 export function HdBadge({ v, onClick }: { v: ThumbInfo; onClick?: () => void }) {
   if (v.thumbHd == null) return null;
   const label = v.thumbHd ? 'HD' : 'SD';
-  const cls = cx('absolute left-1 top-1 rounded px-1 text-[10px] font-bold leading-4', v.thumbHd ? 'bg-emerald-500/90 text-black' : 'bg-amber-400/95 text-black');
+  const cls = cx('absolute left-1 top-1 flex h-6 items-center rounded px-1.5 text-[10px] font-bold leading-4', v.thumbHd ? 'bg-emerald-500/90 text-black' : 'bg-amber-400/95 text-black');
   const title = `${v.thumbW || '?'} × ${v.thumbH || '?'}${v.thumbHd ? '' : ' (not HD: click to find a better picture)'}`;
   return onClick && !v.thumbHd
     ? <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); e.preventDefault(); onClick(); }} onKeyDown={(e) => e.key === 'Enter' && (e.stopPropagation(), onClick())} className={cls + ' cursor-pointer ring-1 ring-black/20'} title={title} data-testid="hd-badge">{label}</span>
@@ -286,12 +286,12 @@ export function HdAllBar({ onDone }: { onDone: () => void }) {
         </>
       ) : (
         <>
-          <span className="flex-1">
+          <span className="min-w-[14rem] flex-1">
             <b>{pornpics || 0}</b> of {total || 0} pictures from pornpics.com · {hd || 0} HD · <b className="text-amber-300">{low || 0} not HD</b>{unchecked ? ` · ${unchecked} not checked yet` : ''}
             {s.finishedAt && <span className="text-zinc-500"> · last run: {s.replaced} replaced{s.noMatch ? `, ${s.noMatch} with no match` : ''}{s.upgraded ? `, ${s.upgraded} enlarged` : ''}</span>}
             <span className="block text-xs text-zinc-500">Make all HD enlarges every picture. Only pictures that can't be made HD are replaced with the best match on pornpics.com, found from each video's title, names, tags and category. The old picture is kept: open a video's picture button to put it back.</span>
-            <label className="mt-1 flex items-center gap-1.5 text-xs text-zinc-400"><input type="checkbox" className="accent-brand-500" checked={replaceAll} onChange={(e) => setReplaceAll(e.target.checked)} data-testid="hd-replace-all" /> Replace every picture with its pornpics.com match, even HD ones (loose matches: check the results)</label>
-            <label className="mt-1 flex items-center gap-1.5 text-xs text-zinc-400"><input type="checkbox" className="accent-brand-500" checked={redo} onChange={(e) => setRedo(e.target.checked)} data-testid="hd-redo" /> Also redo videos that already have a pornpics.com picture</label>
+            <label className="mt-1 flex items-center gap-1.5 text-xs text-zinc-400"><input type="checkbox" className="h-6 w-6 shrink-0 accent-brand-500 sm:h-4 sm:w-4" checked={replaceAll} onChange={(e) => setReplaceAll(e.target.checked)} data-testid="hd-replace-all" /> Replace every picture with its pornpics.com match, even HD ones (loose matches: check the results)</label>
+            <label className="mt-1 flex items-center gap-1.5 text-xs text-zinc-400"><input type="checkbox" className="h-6 w-6 shrink-0 accent-brand-500 sm:h-4 sm:w-4" checked={redo} onChange={(e) => setRedo(e.target.checked)} data-testid="hd-redo" /> Also redo videos that already have a pornpics.com picture</label>
           </span>
           {!!unchecked && <Button variant="secondary" onClick={() => start(true)} data-testid="hd-unchecked">Check new ones</Button>}
           <Button onClick={() => start(false)} data-testid="hd-all">Make all HD</Button>

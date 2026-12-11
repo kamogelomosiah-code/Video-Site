@@ -45,15 +45,15 @@ function Appearance({ mode, accent, onMode, onAccent }: { mode: ThemeMode; accen
             const on = accent.toLowerCase() === p.hex;
             return (
               <button key={p.hex} type="button" role="radio" aria-checked={on} aria-label={p.name} title={p.name} onClick={() => onAccent(p.hex)}
-                className={cx('flex h-10 w-10 items-center justify-center rounded-full ring-offset-2 ring-offset-[var(--color-zinc-950)] transition-transform hover:scale-110', on && 'ring-2 ring-zinc-200')}
+                className={cx('flex h-11 w-11 items-center justify-center rounded-full ring-offset-2 sm:h-10 sm:w-10 ring-offset-[var(--color-zinc-950)] transition-transform hover:scale-110', on && 'ring-2 ring-zinc-200')}
                 style={{ background: p.hex, color: textOn(p.hex) }}>
                 {on && <Check className="h-4 w-4" />}
               </button>
             );
           })}
           <label className="ml-1 flex items-center gap-2 rounded-full border border-zinc-800 py-1 pl-1 pr-3 text-sm text-zinc-300">
-            <input type="color" value={accent} onChange={(e) => onAccent(e.target.value)} className="h-8 w-8 cursor-pointer rounded-full border-0 bg-transparent p-0" aria-label="Custom accent colour" />
-            <input value={hex} onChange={(e) => { setHex(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) onAccent(e.target.value.toLowerCase()); }} className="w-20 bg-transparent font-mono text-xs uppercase outline-none" aria-label="Accent colour code" maxLength={7} />
+            <input type="color" value={accent} onChange={(e) => onAccent(e.target.value)} className="h-11 w-11 cursor-pointer rounded-full border-0 bg-transparent p-0 sm:h-8 sm:w-8" aria-label="Custom accent colour" />
+            <input value={hex} onChange={(e) => { setHex(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) onAccent(e.target.value.toLowerCase()); }} className="min-h-11 w-24 bg-transparent font-mono text-sm uppercase sm:min-h-8 sm:w-20 sm:text-xs outline-none" aria-label="Accent colour code" maxLength={7} />
           </label>
         </div>
       </div>
@@ -63,7 +63,7 @@ function Appearance({ mode, accent, onMode, onAccent }: { mode: ThemeMode; accen
           <Button>Primary button</Button>
           <Button variant="secondary">Secondary</Button>
           <span className="rounded-full bg-brand-500/15 px-3 py-1 text-xs font-semibold text-brand-300">Trending</span>
-          <a className="text-sm text-brand-400 underline" href="#preview" onClick={(e) => e.preventDefault()}>A link</a>
+          <a className="inline-flex min-h-9 items-center text-sm text-brand-400 underline" href="#preview" onClick={(e) => e.preventDefault()}>A link</a>
         </div>
       </div>
       <p className="text-xs text-zinc-500">You see the change straight away. Save to make it live for everyone.</p>

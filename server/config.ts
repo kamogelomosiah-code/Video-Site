@@ -37,8 +37,6 @@ export const config = {
   dataFile: path.join(process.cwd(), 'data.json'),
   uploadDir: path.join(process.cwd(), 'uploads'),
   sessionTtlMs: 30 * 24 * 60 * 60 * 1000,
-  resetCodeTtlMs: 15 * 60 * 1000,
-  resetCodeMaxAttempts: 5,
   appUrl: process.env.APP_URL || '',
   /**
    * APP_URL only if it is a real public address. A local one (localhost, 127.0.0.1, a private network)

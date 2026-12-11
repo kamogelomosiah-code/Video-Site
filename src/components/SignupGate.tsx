@@ -4,7 +4,8 @@ import { Check, ExternalLink, Heart, Sparkles, Star } from 'lucide-react';
 import type { PublicVideo } from '../../shared/types';
 import { useAuth } from '../lib/auth';
 import { useSettings } from '../lib/settings';
-import PasswordStrength from './PasswordStrength';
+import PasskeyButton from './PasskeyButton';
+import SignupFlow from './SignupFlow';
 import { Thumb } from './Media';
 import { Alert, Button, Field, Input, Modal, cx } from './ui';
 
@@ -19,10 +20,9 @@ export default function SignupGate({ open, onClose, video, site, onContinue }: {
   site: string;
   onContinue: () => void;
 }) {
-  const { user, login, register } = useAuth();
+  const { user, login } = useAuth();
   const { settings } = useSettings();
   const [tab, setTab] = useState<'join' | 'signin'>(settings.allowRegistration ? 'join' : 'signin');
-  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
@@ -36,11 +36,10 @@ export default function SignupGate({ open, onClose, video, site, onContinue }: {
     setBusy(true);
     setError('');
     try {
-      if (tab === 'join') await register({ name: name.trim(), email: email.trim(), password, role: 'CONSUMER', source: 'gate' });
-      else await login(email.trim(), password, needsPin ? pin : undefined);
+      await login(email.trim(), password, needsPin ? pin : undefined);
     } catch (x: any) {
       if (x.data?.requiresPin) setNeedsPin(true);
-      setError(x.data?.passwordFailures?.length ? `${x.message} ${x.data.passwordFailures.join(' · ')}` : x.message);
+      setError(x.message);
     } finally {
       setBusy(false);
     }
@@ -67,39 +66,45 @@ export default function SignupGate({ open, onClose, video, site, onContinue }: {
         ) : (
           <>
             <ul className="mt-4 grid gap-2 text-sm text-zinc-300">
-              <li className="flex items-center gap-2"><Sparkles className="h-4 w-4 shrink-0 text-brand-400" /> Free, takes 20 seconds</li>
+              <li className="flex items-center gap-2"><Sparkles className="h-4 w-4 shrink-0 text-brand-400" /> Free, takes about a minute</li>
               <li className="flex items-center gap-2"><Heart className="h-4 w-4 shrink-0 text-brand-400" /> Picks for you, based on what you watch</li>
               <li className="flex items-center gap-2"><Star className="h-4 w-4 shrink-0 text-brand-400" /> Every video, on any device</li>
             </ul>
 
             <div className="mt-5 grid grid-cols-2 rounded-full bg-zinc-900 p-1 text-sm" role="tablist">
               {(['join', 'signin'] as const).filter((t) => t === 'signin' || settings.allowRegistration).map((t) => (
-                <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setError(''); }} className={cx('ripple h-10 rounded-full font-semibold transition-colors', tab === t ? 'bg-zinc-100 text-zinc-900' : 'text-zinc-400 hover:text-white', !settings.allowRegistration && 'col-span-2')}>
+                <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setError(''); setNeedsPin(false); }} className={cx('ripple h-11 rounded-full font-semibold transition-colors', tab === t ? 'bg-zinc-100 text-zinc-900' : 'text-zinc-400 hover:text-white', !settings.allowRegistration && 'col-span-2')}>
                   {t === 'join' ? 'Create account' : 'Sign in'}
                 </button>
               ))}
             </div>
 
-            <form onSubmit={submit} className="mt-4 space-y-3">
-              {tab === 'join' && (
-                <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required maxLength={80} /></Field>
+            <div className="mt-4">
+              {tab === 'join' ? (
+                <SignupFlow source="gate" />
+              ) : (
+                <div className="space-y-4">
+                  <PasskeyButton />
+                  <div className="flex items-center gap-3 text-xs uppercase tracking-wider text-zinc-600">
+                    <span className="h-px flex-1 bg-zinc-800" /> or with your password <span className="h-px flex-1 bg-zinc-800" />
+                  </div>
+                  <form onSubmit={submit} className="space-y-3">
+                    <Field label="Email or username">
+                      <Input value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoCapitalize="none" required />
+                    </Field>
+                    <Field label="Password">
+                      <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+                    </Field>
+                    {needsPin && (
+                      <Field label="Security PIN"><Input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" /></Field>
+                    )}
+                    {error && <Alert>{error}</Alert>}
+                    <Button type="submit" loading={busy} className="h-12 w-full text-base" data-testid="gate-submit">Sign in</Button>
+                    <p className="text-center text-xs text-zinc-500"><Link to="/forgot-password" onClick={onClose} className="underline hover:text-zinc-300">Forgot your password?</Link></p>
+                  </form>
+                </div>
               )}
-              <Field label={tab === 'join' ? 'Email' : 'Email or username'}>
-                <Input type={tab === 'join' ? 'email' : 'text'} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete={tab === 'join' ? 'email' : 'username'} autoCapitalize="none" required />
-              </Field>
-              <Field label="Password">
-                <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={tab === 'join' ? 'new-password' : 'current-password'} required />
-              </Field>
-              {tab === 'join' && <PasswordStrength password={password} context={{ email, name }} />}
-              {tab === 'signin' && needsPin && (
-                <Field label="Security PIN"><Input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" /></Field>
-              )}
-              {error && <Alert>{error}</Alert>}
-              <Button type="submit" loading={busy} className="h-12 w-full text-base" data-testid="gate-submit">
-                {tab === 'join' ? 'Create free account' : 'Sign in'}
-              </Button>
-              {tab === 'signin' && <p className="text-center text-xs text-zinc-500"><Link to="/forgot-password" onClick={onClose} className="underline hover:text-zinc-300">Forgot your password?</Link></p>}
-            </form>
+            </div>
           </>
         )}
       </div>

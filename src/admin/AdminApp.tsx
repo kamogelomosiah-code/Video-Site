@@ -71,7 +71,7 @@ export default function AdminApp() {
           <n.icon className="h-4 w-4" /> {n.label}
         </NavLink>
       ))}
-      <Link to="/" className="ripple mt-4 flex items-center gap-3 rounded-full px-4 py-2.5 text-sm text-zinc-400 hover:bg-white/[.05] hover:text-white">
+      <Link to="/" className="ripple mt-4 flex min-h-11 items-center gap-3 rounded-full px-4 py-2.5 text-sm sm:min-h-10 text-zinc-400 hover:bg-white/[.05] hover:text-white">
         <ExternalLink className="h-4 w-4" /> View site
       </Link>
     </nav>
@@ -89,7 +89,7 @@ export default function AdminApp() {
       <div className="min-w-0 flex-1">
         <div className="sticky top-0 z-40 lg:hidden">
           <header className="relative flex h-14 items-center gap-3 border-b border-zinc-900 bg-zinc-950/90 px-4 backdrop-blur">
-            <button type="button" onClick={() => setOpen((o) => !o)} className="ripple flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/[.06]" aria-label="Admin menu" aria-expanded={open}>
+            <button type="button" onClick={() => setOpen((o) => !o)} className="ripple flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/[.06] sm:h-10 sm:w-10" aria-label="Admin menu" aria-expanded={open}>
               {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
             <Logo />

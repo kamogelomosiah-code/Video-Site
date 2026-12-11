@@ -16,6 +16,8 @@
     "test:api": "tsx scripts/check-api.ts"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^5.0.0",
     "dotenv": "^17.4.2",
@@ -23,7 +25,6 @@
     "lucide-react": "^0.555.0",
     "mongodb": "^7.6.0",
     "multer": "^2.3.0",
-    "nodemailer": "10.3.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router-dom": "7.18.5",

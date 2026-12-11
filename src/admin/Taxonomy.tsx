@@ -57,7 +57,7 @@ function CategorySuggestions({ data, onChanged }: { data: Suggestions | null; on
         <div className="mt-4 flex flex-wrap gap-2">
           {data.suggestions.map((sg) => (
             <button key={sg.name} type="button" disabled={!!busy} onClick={() => create(sg.name)} title={`e.g. ${sg.examples.join(' · ')}`}
-              className="ripple inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-3.5 py-2 text-sm hover:border-brand-500/60 hover:bg-brand-500/10 disabled:opacity-50">
+              className="ripple inline-flex min-h-11 items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-3.5 text-sm hover:border-brand-500/60 sm:min-h-9 hover:bg-brand-500/10 disabled:opacity-50">
               {busy === sg.name ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5 text-brand-400" />}
               {sg.name} <span className="text-xs text-zinc-500">{sg.count}</span>
             </button>
@@ -164,7 +164,7 @@ function AdNetworkPanel() {
             <Input value={swName} onChange={(e) => setSwName(e.target.value)} placeholder="abc123.js" />
           </Field>
           <Field label="Upload the service worker file" hint="Or paste its contents below.">
-            <input type="file" accept=".js,text/javascript,application/javascript" onChange={(e) => pickFile(e.target.files?.[0])} className="block w-full text-sm text-zinc-400 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-800 file:px-3 file:py-2 file:text-zinc-200" />
+            <input type="file" accept=".js,text/javascript,application/javascript" onChange={(e) => pickFile(e.target.files?.[0])} className="block min-h-11 w-full text-sm text-zinc-400 file:mr-3 file:min-h-10 file:rounded-lg file:border-0 file:bg-zinc-800 file:px-3 file:py-2 file:text-zinc-200 sm:min-h-0 sm:file:min-h-0" />
           </Field>
         </div>
         <Field label="Service worker contents">

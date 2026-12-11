@@ -48,9 +48,9 @@ export default function Overview() {
               <p className="mt-3 text-sm leading-relaxed text-zinc-400">{me.overview}</p>
               <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-zinc-400">
                 {me.location && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{me.location}</span>}
-                <a href={`mailto:${me.email}`} className="ripple inline-flex h-8 items-center gap-1.5 rounded-full bg-white/[.06] px-3 text-zinc-200 hover:bg-white/[.1]"><Mail className="h-3.5 w-3.5" />Email</a>
+                <a href={`mailto:${me.email}`} className="ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-white/[.06] px-3.5 text-zinc-200 hover:bg-white/[.1] sm:h-8 sm:px-3"><Mail className="h-3.5 w-3.5" />Email</a>
                 {me.links?.map((l) => (
-                  <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-8 items-center gap-1.5 rounded-full bg-white/[.06] px-3 text-zinc-200 hover:bg-white/[.1]">
+                  <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer" className="ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-white/[.06] px-3.5 text-zinc-200 hover:bg-white/[.1] sm:h-8 sm:px-3">
                     {/github/i.test(l.url) ? <Github className="h-3.5 w-3.5" /> : <ArrowUpRight className="h-3.5 w-3.5" />}{l.label}
                   </a>
                 ))}
@@ -110,11 +110,11 @@ export default function Overview() {
         </label>
         <div className="flex gap-1.5 overflow-x-auto">
           {(['all', 'live', 'down', 'recent'] as const).map((f) => (
-            <button key={f} type="button" onClick={() => setFilter(f)} className={`ripple h-9 shrink-0 rounded-full px-3.5 text-xs font-medium capitalize ${filter === f ? 'bg-white text-zinc-950' : 'bg-white/[.05] text-zinc-300 hover:bg-white/[.09]'}`}>
+            <button key={f} type="button" onClick={() => setFilter(f)} className={`ripple h-11 shrink-0 rounded-full px-4 text-sm font-medium capitalize sm:h-9 sm:px-3.5 sm:text-xs ${filter === f ? 'bg-white text-zinc-950' : 'bg-white/[.05] text-zinc-300 hover:bg-white/[.09]'}`}>
               {f === 'recent' ? 'This month' : f}
             </button>
           ))}
-          <button type="button" onClick={projects.reload} aria-label="Refresh" className="ripple flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[.05] text-zinc-300 hover:bg-white/[.09]"><RefreshCw className="h-4 w-4" /></button>
+          <button type="button" onClick={projects.reload} aria-label="Refresh" className="ripple flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/[.05] sm:h-9 sm:w-9 text-zinc-300 hover:bg-white/[.09]"><RefreshCw className="h-4 w-4" /></button>
         </div>
       </section>
 

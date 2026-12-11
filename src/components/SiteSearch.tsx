@@ -1,15 +1,73 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Hash, LayoutGrid, Search, X, UserRound } from 'lucide-react';
 import type { PublicVideo } from '../../shared/types';
 import { api } from '../lib/api';
 import { useDebounced } from '../lib/utils';
-import { categoryPath, tagPath, videoPath } from '../../shared/seo';
+import { actorPath, categoryPath, tagPath, videoPath } from '../../shared/seo';
 import { Thumb } from './Media';
 import { cx } from './ui';
 
 type Suggest = { videos: PublicVideo[]; tags: { tag: string; count: number }[]; categories: { slug: string; name: string }[]; actors?: { slug: string; name: string; count: number }[] };
 type Option = { key: string; to: string; kind: 'search' | 'video' | 'tag' | 'category' | 'actor'; label: string; video?: PublicVideo; extra?: string };
+type Browse = {
+  categories: { slug: string; name: string; count?: number }[];
+  actors: { slug: string; name: string; count: number; cover?: string; coverFocus?: any }[];
+};
+
+/** Loaded once per visit: the categories and performers the search box offers before anything is typed. */
+let browseLoad: Promise<Browse> | null = null;
+const loadBrowse = () => {
+  browseLoad ||= Promise.all([
+    api.get<Browse['categories']>('/categories'),
+    api.get<{ items: Browse['actors'] }>('/actors?limit=16'),
+  ])
+    .then(([categories, a]) => ({ categories, actors: a.items }))
+    .catch((e) => { browseLoad = null; throw e; });
+  return browseLoad;
+};
+
+/** Categories and performers, to browse from the search box (shown when it's open and empty). */
+function BrowsePanel({ onPick }: { onPick: () => void }) {
+  const [data, setData] = useState<Browse | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadBrowse().then((d) => alive && setData(d)).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  return (
+    <div className="max-h-[70vh] overflow-y-auto p-3" data-testid="search-browse">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">Categories</p>
+      <div className="flex flex-wrap gap-2">
+        {data
+          ? data.categories.map((c) => (
+            <Link key={c.slug} to={categoryPath(c.slug)} onClick={onPick} className="ripple inline-flex h-11 items-center gap-1.5 rounded-xl border border-zinc-800 px-3.5 text-sm text-zinc-200 hover:bg-white/[.05]">
+              {c.name}
+              {!!c.count && <span className="text-xs text-zinc-500">{c.count}</span>}
+            </Link>
+          ))
+          : Array.from({ length: 6 }, (_, i) => <span key={i} className="skeleton h-11 w-24 rounded-xl" />)}
+      </div>
+      {!!data?.actors.length && (
+        <>
+          <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-zinc-500">Performers</p>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+            {data.actors.slice(0, 12).map((a) => (
+              <Link key={a.slug} to={actorPath(a.name)} onClick={onPick} className="on-media ripple group relative block aspect-[4/3] overflow-hidden rounded-xl bg-zinc-900">
+                {a.cover && <Thumb src={a.cover} focus={a.coverFocus} alt="" className="absolute inset-0 h-full w-full transition-transform duration-500 ease-emphasized group-hover:scale-105" />}
+                <span className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
+                <span className="absolute inset-x-0 bottom-0 p-2">
+                  <span className="block truncate text-xs font-bold">{a.name}</span>
+                  <span className="text-[10px] text-zinc-300">{a.count} video{a.count === 1 ? '' : 's'}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 /**
  * The site search box. As you type it suggests videos, tags and categories; Enter (or the button)
@@ -20,7 +78,7 @@ export default function SiteSearch({ variant = 'header', autoFocus, onDone }: { 
   const loc = useLocation();
   const listId = useId();
   const [q, setQ] = useState(() => new URLSearchParams(loc.search).get('q') || '');
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!autoFocus); // the phone's search bar opens already showing the browse panel
   const [active, setActive] = useState(-1);
   const [data, setData] = useState<Suggest | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -80,7 +138,7 @@ export default function SiteSearch({ variant = 'header', autoFocus, onDone }: { 
             else if (e.key === 'ArrowUp' && show) { e.preventDefault(); setActive((a) => Math.max(-1, a - 1)); }
             else if (e.key === 'Escape') { setOpen(false); setActive(-1); }
           }}
-          placeholder="Search videos, performers, categories…"
+          placeholder="Search videos…"
           aria-label="Search the site"
           role="combobox"
           aria-expanded={show}
@@ -97,14 +155,20 @@ export default function SiteSearch({ variant = 'header', autoFocus, onDone }: { 
           )}
         />
         {q && (
-          <button type="button" onClick={() => { setQ(''); setData(null); input.current?.focus(); }} aria-label="Clear search" className={cx('ripple absolute top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-zinc-400 hover:text-white', hero ? 'right-12' : 'right-10')}>
+          <button type="button" onClick={() => { setQ(''); setData(null); input.current?.focus(); }} aria-label="Clear search" className={cx('ripple absolute top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-zinc-400 hover:text-white sm:h-8 sm:w-8', hero ? 'right-12' : 'right-10')}>
             <X className="h-4 w-4" />
           </button>
         )}
-        <button type="submit" aria-label="Search" className={cx('ripple absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full bg-brand-500 text-[var(--on-accent)] transition-colors hover:bg-brand-400', hero ? 'h-9 w-9' : 'h-8 w-8')}>
+        <button type="submit" aria-label="Search" className={cx('ripple absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full bg-brand-500 text-[var(--on-accent)] transition-colors hover:bg-brand-400', hero ? 'h-10 w-10 sm:h-9 sm:w-9' : 'h-10 w-10 sm:h-8 sm:w-8')}>
           <Search className={hero ? 'h-[18px] w-[18px]' : 'h-4 w-4'} strokeWidth={2.4} />
         </button>
       </form>
+
+      {open && q.trim().length < 2 && (
+        <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl shadow-black/60 animate-fade-in">
+          <BrowsePanel onPick={() => setOpen(false)} />
+        </div>
+      )}
 
       {show && (
         <ul id={listId} role="listbox" aria-label="Suggestions" className="absolute inset-x-0 top-full z-50 mt-2 max-h-[70vh] overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-950/98 p-1.5 shadow-2xl shadow-black/60 backdrop-blur-xl animate-fade-in" data-testid="search-suggestions">

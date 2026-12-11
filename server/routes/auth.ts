@@ -1,17 +1,29 @@
 import { bump } from '../analytics';
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import { db, newId } from '../db';
 import { config } from '../config';
 import { checkPassword } from '../../shared/password';
-import { sendResetCode, mailProvider } from '../mail/mailer.js';
-import { randomInt, timingSafeEqual } from 'crypto';
+import {
+  generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
+} from '@simplewebauthn/server';
 import { getSettings } from './public';
 import {
   hashPassword, verifyPassword, createSession, deleteSession, bearer, publicUser, requireUser,
-  hit, lockedFor, clearLimit, tooMany, clientIp, isEmail, sha256, logActivity,
+  hit, lockedFor, clearLimit, tooMany, clientIp, isEmail, logActivity,
 } from '../auth';
+import {
+  relyingParty, newChallenge, getChallenge, finishChallenge, listPasskeys, savePasskey, deviceName, userHandle,
+} from '../passkeys';
 
 export const authRouter = Router();
+
+type Rp = ReturnType<typeof relyingParty>;
+
+/** Passkeys are created on the device and must be verified by it (fingerprint, face or device PIN). */
+const PASSKEY_SELECTION = { residentKey: 'required', userVerification: 'required' } as const;
+const HINT_MAX = 120;
+/** After signing in with a passkey, a new password can be set without typing the old one (for 15 minutes). */
+const RECENT_PASSKEY_MS = 15 * 60 * 1000;
 
 async function findByLogin(identifier: string) {
   const raw = identifier.trim();
@@ -24,6 +36,35 @@ async function findByLogin(identifier: string) {
   );
 }
 
+/** The password hint is optional. It must not give the password away. */
+function checkHint(raw: unknown, password = ''): { hint: string } | { error: string } {
+  const hint = String(raw ?? '').trim();
+  if (hint.length > HINT_MAX) return { error: `Keep the hint under ${HINT_MAX} characters.` };
+  if (hint && password && hint.toLowerCase().includes(password.toLowerCase())) {
+    return { error: 'Your hint must not contain your password.' };
+  }
+  return { hint };
+}
+
+const noPasskeys = (res: Response, e: unknown) => res.status(503).json({ error: (e as Error).message });
+
+/** The saved credential if the browser's passkey checks out for this challenge, otherwise null. */
+async function checkNewPasskey(response: unknown, challenge: string, rp: Rp) {
+  try {
+    const v = await verifyRegistrationResponse({
+      response: response as any,
+      expectedChallenge: challenge,
+      expectedOrigin: rp.origin,
+      expectedRPID: rp.rpID,
+    });
+    return v.verified ? v.registrationInfo.credential : null;
+  } catch {
+    return null;
+  }
+}
+
+// --- Sign-up: the account is created only after a passkey is saved on this device ---
+
 authRouter.post('/register', async (req, res) => {
   const settings = await db.getSettings();
   if (settings.allowRegistration === false) {
@@ -32,7 +73,7 @@ authRouter.post('/register', async (req, res) => {
   const wait = hit(`register:${clientIp(req)}`, 10, 60 * 60 * 1000);
   if (wait) return tooMany(res, wait);
 
-  const { name, email, password, role } = req.body || {};
+  const { name, email, password, role, hint, source } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanName = String(name || '').trim();
   if (!cleanName) return res.status(400).json({ error: 'Please enter your name' });
@@ -43,8 +84,16 @@ authRouter.post('/register', async (req, res) => {
   if (!pw.ok) {
     return res.status(400).json({ error: 'Password does not meet security requirements.', passwordFailures: pw.failures });
   }
+  const h = checkHint(hint, password);
+  if ('error' in h) return res.status(400).json({ error: h.error });
   if (cleanEmail === config.admin.email || (await db.findOne('users', { email: cleanEmail }))) {
     return res.status(409).json({ error: 'An account with this email already exists' });
+  }
+  let rp: Rp;
+  try {
+    rp = relyingParty(req, (await getSettings()).siteName);
+  } catch (e) {
+    return noPasskeys(res, e);
   }
 
   const user = {
@@ -56,14 +105,49 @@ authRouter.post('/register', async (req, res) => {
     verified: false,
     avatarUrl: '',
     bio: '',
+    hint: h.hint,
     passwordHash: await hashPassword(password),
     createdAt: new Date().toISOString(),
   };
+  const options = await generateRegistrationOptions({
+    rpName: rp.rpName,
+    rpID: rp.rpID,
+    userName: cleanEmail,
+    userID: userHandle(user.id),
+    userDisplayName: cleanName,
+    attestationType: 'none',
+    authenticatorSelection: PASSKEY_SELECTION,
+  });
+  const challengeId = await newChallenge('signup', options.challenge, { user, source: source === 'gate' ? 'gate' : '' });
+  res.json({ challengeId, options });
+});
+
+authRouter.post('/register/finish', async (req, res) => {
+  const row: any = await getChallenge(req.body?.challengeId, 'signup');
+  if (!row) return res.status(400).json({ error: 'That sign-up took too long. Please start again.' });
+  let rp: Rp;
+  try {
+    rp = relyingParty(req, (await getSettings()).siteName);
+  } catch (e) {
+    return noPasskeys(res, e);
+  }
+  const cred = await checkNewPasskey(req.body?.response, row.challenge, rp);
+  if (!cred) return res.status(400).json({ error: 'We could not save a passkey on this device. Please try again.' });
+
+  const user = row.user;
+  if (await db.findOne('users', { email: user.email })) {
+    await finishChallenge(row.id);
+    return res.status(409).json({ error: 'An account with this email already exists' });
+  }
   await db.put('users', user);
+  await savePasskey(user.id, cred, deviceName(req.headers['user-agent']));
+  await finishChallenge(row.id);
   await logActivity('signup', `New ${user.role.toLowerCase()} account: ${user.email}`, user.id);
-  bump({ signups: 1, signupsGate: req.body?.source === 'gate' ? 1 : 0 });
+  bump({ signups: 1, signupsGate: row.source === 'gate' ? 1 : 0 });
   res.status(201).json({ user: publicUser(user), token: await createSession(user.id) });
 });
+
+// --- Sign-in with a password (admins also need their PIN) ---
 
 authRouter.post('/login', async (req, res) => {
   const { email, password, pin } = req.body || {};
@@ -103,8 +187,137 @@ authRouter.post('/login', async (req, res) => {
   res.json({ user: publicUser(user), token: await createSession(user.id) });
 });
 
-authRouter.get('/session', async (req, res) => {
-  res.json({ user: publicUser((req as any).user) });
+// --- Sign-in with a passkey: no password, no typing. The passkey on the device says who it is. ---
+
+authRouter.post('/passkey/start', async (req, res) => {
+  const wait = hit(`passkey-ip:${clientIp(req)}`, 60, 15 * 60 * 1000);
+  if (wait) return tooMany(res, wait);
+  let rp: Rp;
+  try {
+    rp = relyingParty(req, (await getSettings()).siteName);
+  } catch (e) {
+    return noPasskeys(res, e);
+  }
+  // No account is named here: the device offers the passkeys saved for this site.
+  const options = await generateAuthenticationOptions({ rpID: rp.rpID, userVerification: 'required' });
+  const challengeId = await newChallenge('login', options.challenge);
+  res.json({ challengeId, options });
+});
+
+authRouter.post('/passkey/finish', async (req, res) => {
+  const wait = hit(`passkey-ip:${clientIp(req)}`, 60, 15 * 60 * 1000);
+  if (wait) return tooMany(res, wait);
+  const row: any = await getChallenge(req.body?.challengeId, 'login');
+  if (!row) return res.status(400).json({ error: 'That sign-in took too long. Please try again.' });
+  let rp: Rp;
+  try {
+    rp = relyingParty(req, (await getSettings()).siteName);
+  } catch (e) {
+    return noPasskeys(res, e);
+  }
+  const response = req.body?.response;
+  const pk: any = typeof response?.id === 'string' ? await db.findOne('passkeys', { credentialId: response.id }) : null;
+  const user: any = pk ? await db.get('users', pk.userId) : null;
+  if (!pk || !user || user.disabled) {
+    return res.status(401).json({ error: 'That passkey isn’t set up for an account on this site.' });
+  }
+  if (user.role === 'ADMIN') return res.status(403).json({ error: 'Admins sign in with a password and PIN.' });
+
+  let verified: any = null;
+  try {
+    verified = await verifyAuthenticationResponse({
+      response,
+      expectedChallenge: row.challenge,
+      expectedOrigin: rp.origin,
+      expectedRPID: rp.rpID,
+      credential: {
+        id: pk.credentialId,
+        publicKey: Buffer.from(pk.publicKey, 'base64url'),
+        counter: pk.counter,
+        transports: pk.transports,
+      },
+    });
+  } catch {
+    verified = null;
+  }
+  if (!verified?.verified) return res.status(401).json({ error: 'The passkey wasn’t accepted. Please try again.' });
+  await db.put('passkeys', { ...pk, counter: verified.authenticationInfo.newCounter, lastUsedAt: new Date().toISOString() });
+  await finishChallenge(row.id);
+  res.json({ user: publicUser(user), token: await createSession(user.id, 'passkey') });
+});
+
+// --- Passkeys on the signed-in account (for adding a second device, or replacing one) ---
+
+authRouter.get('/passkeys', requireUser, async (req, res) => {
+  res.json({ passkeys: await listPasskeys((req as any).user.id) });
+});
+
+authRouter.post('/passkeys/start', requireUser, async (req, res) => {
+  const user = (req as any).user;
+  if (user.role === 'ADMIN') return res.status(403).json({ error: 'Admin accounts sign in with a password and PIN.' });
+  let rp: Rp;
+  try {
+    rp = relyingParty(req, (await getSettings()).siteName);
+  } catch (e) {
+    return noPasskeys(res, e);
+  }
+  const existing: any[] = await db.list('passkeys', { userId: user.id });
+  const options = await generateRegistrationOptions({
+    rpName: rp.rpName,
+    rpID: rp.rpID,
+    userName: user.email || user.username || user.id,
+    userID: userHandle(user.id),
+    userDisplayName: user.name,
+    attestationType: 'none',
+    excludeCredentials: existing.map((p) => ({ id: p.credentialId, transports: p.transports })),
+    authenticatorSelection: PASSKEY_SELECTION,
+  });
+  const challengeId = await newChallenge('add', options.challenge, { userId: user.id });
+  res.json({ challengeId, options });
+});
+
+authRouter.post('/passkeys/finish', requireUser, async (req, res) => {
+  const user = (req as any).user;
+  const row: any = await getChallenge(req.body?.challengeId, 'add');
+  if (!row || row.userId !== user.id) return res.status(400).json({ error: 'That took too long. Please try again.' });
+  let rp: Rp;
+  try {
+    rp = relyingParty(req, (await getSettings()).siteName);
+  } catch (e) {
+    return noPasskeys(res, e);
+  }
+  const cred = await checkNewPasskey(req.body?.response, row.challenge, rp);
+  if (!cred) return res.status(400).json({ error: 'We could not save that passkey. Please try again.' });
+  await savePasskey(user.id, cred, deviceName(req.headers['user-agent']));
+  await finishChallenge(row.id);
+  await logActivity('update', `Added a passkey for ${user.email || user.username}`, user.id);
+  res.status(201).json({ passkeys: await listPasskeys(user.id) });
+});
+
+authRouter.delete('/passkeys/:id', requireUser, async (req, res) => {
+  const user = (req as any).user;
+  const mine: any[] = await db.list('passkeys', { userId: user.id });
+  const target = mine.find((p) => p.id === req.params.id);
+  if (!target) return res.status(404).json({ error: 'Passkey not found' });
+  if (mine.length <= 1) return res.status(400).json({ error: 'Keep at least one passkey, so you can always sign in.' });
+  await db.remove('passkeys', target.id);
+  await logActivity('update', `Removed a passkey for ${user.email || user.username}`, user.id);
+  res.json({ passkeys: await listPasskeys(user.id) });
+});
+
+// --- Forgot password: show the hint saved at sign-up (then sign in with a passkey) ---
+
+/**
+ * Returns the hint for this email, or null. Unknown emails and accounts without a hint get the same answer,
+ * and requests are rate limited, so this doesn't become a list of accounts.
+ */
+authRouter.post('/password-hint', async (req, res) => {
+  const target = String(req.body?.email || '').trim();
+  if (!target) return res.status(400).json({ error: 'Enter your email' });
+  const wait = hit(`hint-ip:${clientIp(req)}`, 30, 60 * 60 * 1000) || hit(`hint-id:${target.toLowerCase()}`, 10, 15 * 60 * 1000);
+  if (wait) return tooMany(res, wait);
+  const user: any = await findByLogin(target);
+  res.json({ hint: user && !user.disabled && user.hint ? String(user.hint) : null });
 });
 
 authRouter.post('/logout', async (req, res) => {
@@ -113,9 +326,13 @@ authRouter.post('/logout', async (req, res) => {
   res.json({ ok: true });
 });
 
+authRouter.get('/session', async (req, res) => {
+  res.json({ user: publicUser((req as any).user) });
+});
+
 authRouter.put('/profile', requireUser, async (req, res) => {
   const user = (req as any).user;
-  const { name, bio, avatarUrl, password, currentPassword, pin } = req.body || {};
+  const { name, bio, avatarUrl, password, currentPassword, pin, hint } = req.body || {};
   if (name !== undefined) {
     const n = String(name).trim();
     if (!n || n.length > 80) return res.status(400).json({ error: 'Please enter a valid name' });
@@ -123,12 +340,22 @@ authRouter.put('/profile', requireUser, async (req, res) => {
   }
   if (bio !== undefined) user.bio = String(bio).slice(0, 1000);
   if (avatarUrl !== undefined) user.avatarUrl = String(avatarUrl).slice(0, 2000);
+  if (hint !== undefined) {
+    const h = checkHint(hint, typeof password === 'string' ? password : '');
+    if ('error' in h) return res.status(400).json({ error: h.error });
+    user.hint = h.hint;
+  }
   if (password) {
-    if (!(await verifyPassword(String(currentPassword || ''), user.passwordHash))) {
+    const current: any = await db.findOne('sessions', { token: bearer(req) || '' });
+    const freshPasskey = current?.via === 'passkey' && Date.now() - new Date(current.createdAt).getTime() < RECENT_PASSKEY_MS;
+    if (!freshPasskey && !(await verifyPassword(String(currentPassword || ''), user.passwordHash))) {
       return res.status(400).json({ error: 'Your current password is incorrect' });
     }
     const pw = checkPassword(String(password), { email: user.email, name: user.name });
     if (!pw.ok) return res.status(400).json({ error: 'Password does not meet security requirements.', passwordFailures: pw.failures });
+    if ('error' in checkHint(user.hint, String(password))) {
+      return res.status(400).json({ error: 'Your hint would give this new password away. Change the hint too.' });
+    }
     user.passwordHash = await hashPassword(String(password));
   }
   if (pin !== undefined && pin !== '') {
@@ -148,87 +375,4 @@ authRouter.put('/profile', requireUser, async (req, res) => {
     }
   }
   res.json({ user: publicUser(user) });
-});
-
-// --- Password reset with an emailed 6-digit code ---
-// 1. POST /forgot-password { email }            → emails a code (same reply whether or not the account exists)
-// 2. POST /verify-reset-code { email, code }    → optional check so the page can move to "choose password"
-// 3. POST /reset-password { email, code, password } → sets the password and signs in (PIN accounts sign in again)
-
-const codeHash = (userId: string, code: string) => sha256(`${userId}:${code}`);
-const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-
-authRouter.post('/forgot-password', async (req, res) => {
-  const target = String(req.body?.email || '').trim();
-  if (!target) return res.status(400).json({ error: 'Email is required' });
-  const wait =
-    hit(`forgot-ip:${clientIp(req)}`, 10, 60 * 60 * 1000) || hit(`forgot-id:${target.toLowerCase()}`, 3, 15 * 60 * 1000);
-  if (wait) return tooMany(res, wait);
-
-  const user: any = await findByLogin(target);
-  let devCode: string | undefined;
-  if (user?.email && !user.disabled) {
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    await db.removeWhere('passwordResetCodes', { userId: user.id });
-    await db.put('passwordResetCodes', {
-      id: newId(),
-      userId: user.id,
-      codeHash: codeHash(user.id, code),
-      attempts: 0,
-      expiresAt: new Date(Date.now() + config.resetCodeTtlMs).toISOString(),
-      createdAt: new Date().toISOString(),
-    });
-    const settings = await getSettings();
-    // Not awaited: waiting for the mail service would reveal (by timing) which accounts exist. Errors are logged.
-    void sendResetCode(user.email, code, { siteName: settings.siteName, minutes: config.resetCodeTtlMs / 60000 });
-    // Local development without an email service: show the code on screen (never in production, never for admins).
-    if (mailProvider() === 'console' && !config.isProd && user.role !== 'ADMIN') devCode = code;
-  }
-  // emailed: whether an email service is set up. Says nothing about any account, so it's safe to show.
-  res.json({ ok: true, devCode, emailed: mailProvider() !== 'console' });
-});
-
-/**
- * Returns the reset record if the code is right; counts wrong guesses and locks after too many.
- * Every failure gives the same reply, so it can't be used to find out which accounts exist.
- */
-async function checkCode(email: string, code: string): Promise<{ user: any } | { error: string; status: number }> {
-  const generic = { error: 'That code is incorrect or has expired. After 5 wrong tries you need a new code.', status: 400 };
-  const user: any = await findByLogin(email);
-  if (!user || user.disabled || !/^\d{6}$/.test(code)) return generic;
-  const row: any = await db.findOne('passwordResetCodes', { userId: user.id });
-  if (!row || new Date(row.expiresAt).getTime() < Date.now() || row.attempts >= config.resetCodeMaxAttempts) return generic;
-  if (!sameHash(row.codeHash, codeHash(user.id, code))) {
-    await db.put('passwordResetCodes', { ...row, attempts: (row.attempts || 0) + 1 });
-    return generic;
-  }
-  return { user };
-}
-
-authRouter.post('/verify-reset-code', async (req, res) => {
-  const wait = hit(`verify-ip:${clientIp(req)}`, 30, 15 * 60 * 1000);
-  if (wait) return tooMany(res, wait);
-  const r = await checkCode(String(req.body?.email || ''), String(req.body?.code || '').trim());
-  if ('error' in r) return res.status(r.status).json({ error: r.error });
-  res.json({ ok: true });
-});
-
-authRouter.post('/reset-password', async (req, res) => {
-  const wait = hit(`verify-ip:${clientIp(req)}`, 30, 15 * 60 * 1000);
-  if (wait) return tooMany(res, wait);
-  const { email, code, password } = req.body || {};
-  const r = await checkCode(String(email || ''), String(code || '').trim());
-  if ('error' in r) return res.status(r.status).json({ error: r.error });
-  const { user } = r;
-  const pw = checkPassword(String(password || ''), { email: user.email, name: user.name });
-  if (!pw.ok) return res.status(400).json({ error: 'Password does not meet security requirements.', passwordFailures: pw.failures });
-
-  user.passwordHash = await hashPassword(String(password));
-  await db.put('users', user);
-  await db.removeWhere('passwordResetCodes', { userId: user.id }); // one use only
-  await db.removeWhere('sessions', { userId: user.id }); // sign out everywhere
-  await logActivity('update', `Password reset by email code for ${user.email}`, user.id);
-  // An emailed code must not skip the PIN: PIN accounts go back through normal sign-in.
-  if (user.role === 'ADMIN' && user.pin) return res.json({ requiresSignIn: true });
-  res.json({ user: publicUser(user), token: await createSession(user.id) });
 });
