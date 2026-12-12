@@ -524,6 +524,7 @@ async function buildSitemaps(origin: string): Promise<Map<string, string>> {
     ...(actors.length ? [url('/actors', newest)] : []),
     ...actors.filter((a) => a.count >= 2).slice(0, 5000).map((a) => url(`/actor/${a.slug}`, newest)),
     url('/advertise'),
+    url('/portfolio'),
   ];
   files.set('sitemap-pages.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.join('')}</urlset>\n`);
   const chunks = Math.max(1, Math.ceil(videos.length / PER_FILE));

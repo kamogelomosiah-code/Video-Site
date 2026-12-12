@@ -1,0 +1,58 @@
+{
+  "name": "Kamogelo Mosia",
+  "nickname": "Kamo",
+  "email": "kamogelomosiah@gmail.com",
+  "phone": "067 742 6447 / 061 362 4165",
+  "location": "Johannesburg, Gauteng, South Africa",
+  "availability": "Available immediately for IT internships, full-stack contracts, and permanent software engineering roles.",
+  "profession": "Software & IT Solutions Engineer",
+  "overview": "IT Internship Candidate and final-year BSc IT Student (coursework completed, degree conferral pending). Passionate about software system configurations, hardware diagnostic troubleshooting, web applications development, and AI tools integration.",
+  "links": [
+    {
+      "label": "GitHub",
+      "url": "https://github.com/kamogelomosiah-code"
+    }
+  ],
+  "education": [
+    {
+      "degree": "BSc Information Technology in Computer Science & Informatics",
+      "years": "2019 - 2024",
+      "institution": "University of Johannesburg (UJ)",
+      "details": "Completed theoretical coursework. Degree conferral pending. Key modules: Software Engineering, DBMS, Networking, Systems Design, OOP, Algorithms. Passed Informatics 1A and IT Management 1A with distinction."
+    },
+    {
+      "degree": "National Senior Certificate with Bachelor's Pass",
+      "years": "2016",
+      "institution": "Hoërskool Birchleigh",
+      "details": "Achieved 71% in Information Technology (top of class)."
+    }
+  ],
+  "experience": [
+    {
+      "title": "Cashier and Customer Service Representative",
+      "year": "2021",
+      "company": "Dis-Chem Pharmacy",
+      "details": "Managed transactions on CRM/POS systems and helped resolve system problems."
+    },
+    {
+      "title": "Cashier and Sales Assistant",
+      "year": "2016",
+      "company": "F-Stop Photolab",
+      "details": "Handled cash bookkeeping and hardware/software queries."
+    }
+  ],
+  "projects": [
+    {
+      "name": "AfroFlix",
+      "url": "https://afroflix.site",
+      "description": "A live video streaming site for adult (18+) content."
+    }
+  ],
+  "skills": [
+    "JavaScript, TypeScript, PHP, Python (learning)",
+    "React, Node.js, Express, Laravel",
+    "SQL: MySQL, PostgreSQL, schema design",
+    "Git, GitHub, Docker (learning), Postman",
+    "IT support: hardware, Windows, networking basics"
+  ]
+}

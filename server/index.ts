@@ -12,6 +12,7 @@ import fs from 'fs';
 import zlib from 'zlib';
 import { adminRouter } from './routes/admin';
 import { meRouter } from './me';
+import { portfolioRouter } from './portfolio';
 import { apiV1 } from './apiV1';
 import { startTracking } from './meTrack';
 
@@ -138,6 +139,7 @@ async function main() {
   app.use('/api/auth', authRouter);
   app.use('/api/admin', adminRouter);
   app.use('/api/me', meRouter);
+  app.use('/api/portfolio', portfolioRouter);
   app.use('/api/v1', apiV1);
   app.use('/api', publicRouter);
   // A video click: counts it and sends the visitor to the original website.
@@ -202,6 +204,14 @@ async function main() {
     res.sendFile(path.join(process.cwd(), 'budget', 'index.html'));
   });
 
+  // --- Portfolio: its own page and look (portfolio/index.html), open to everyone ---
+  if (config.isProd) {
+    app.get('/portfolio', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(path.join(process.cwd(), 'dist', 'portfolio', 'index.html'));
+    });
+  }
+
   // --- Front end ---
   // Every page address gets real HTML for search engines (title, description, structured data, content).
   const isPage = (p: string) => !/\.[a-z0-9]{1,8}$/i.test(p) && !p.startsWith('/@') && !p.startsWith('/src/') && !p.startsWith('/node_modules/');
@@ -209,6 +219,9 @@ async function main() {
     const { createServer } = await import('vite');
     const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
     app.use(vite.middlewares);
+    app.get('/portfolio', async (req, res, next) => {
+      try { res.type('html').send(await vite.transformIndexHtml(req.originalUrl, fs.readFileSync(path.join(process.cwd(), 'portfolio', 'index.html'), 'utf8'))); } catch (e) { next(e); }
+    });
     const page = htmlHandler((url) => vite.transformIndexHtml(url, fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8')));
     app.get(/.*/, (req, res, next) => (isPage(req.path) ? page(req, res) : next()));
   } else {

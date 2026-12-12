@@ -1,0 +1,166 @@
+@import "tailwindcss" source("../");
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Material 3 colour roles. Light by default; dark follows the device or the toggle. */
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --color-primary: var(--md-primary);
+  --color-on-primary: var(--md-on-primary);
+  --color-primary-container: var(--md-primary-container);
+  --color-on-primary-container: var(--md-on-primary-container);
+  --color-secondary-container: var(--md-secondary-container);
+  --color-on-secondary-container: var(--md-on-secondary-container);
+  --color-tertiary-container: var(--md-tertiary-container);
+  --color-on-tertiary-container: var(--md-on-tertiary-container);
+  --color-surface: var(--md-surface);
+  --color-surface-low: var(--md-surface-low);
+  --color-surface-container: var(--md-surface-container);
+  --color-surface-high: var(--md-surface-high);
+  --color-on-surface: var(--md-on-surface);
+  --color-on-surface-variant: var(--md-on-surface-variant);
+  --color-outline: var(--md-outline);
+  --color-outline-variant: var(--md-outline-variant);
+}
+
+:root {
+  --md-primary: #4655c4;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #dfe0ff;
+  --md-on-primary-container: #2d3aa9;
+  --md-secondary-container: #e1e0f9;
+  --md-on-secondary-container: #44455a;
+  --md-tertiary-container: #ffd8e8;
+  --md-on-tertiary-container: #73334f;
+  --md-surface: #fbf8ff;
+  --md-surface-low: #f5f2fb;
+  --md-surface-container: #efecf5;
+  --md-surface-high: #e9e6f0;
+  --md-on-surface: #1b1b21;
+  --md-on-surface-variant: #46464f;
+  --md-outline: #777680;
+  --md-outline-variant: #c7c5d0;
+  color-scheme: light;
+}
+.dark {
+  --md-primary: #bcc2ff;
+  --md-on-primary: #142291;
+  --md-primary-container: #2d3aa9;
+  --md-on-primary-container: #dfe0ff;
+  --md-secondary-container: #44455a;
+  --md-on-secondary-container: #e1e0f9;
+  --md-tertiary-container: #5b1d38;
+  --md-on-tertiary-container: #ffd8e8;
+  --md-surface: #131318;
+  --md-surface-low: #1b1b21;
+  --md-surface-container: #1f1f25;
+  --md-surface-high: #2a2930;
+  --md-on-surface: #e4e1ea;
+  --md-on-surface-variant: #c7c5d0;
+  --md-outline: #91909a;
+  --md-outline-variant: #46464f;
+  color-scheme: dark;
+}
+
+html { scroll-behavior: smooth; scroll-padding-top: 5rem; overflow-x: clip; }
+body { overflow-x: clip; }
+body { background: var(--md-surface); color: var(--md-on-surface); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+
+/* Material state layer: a soft tint on hover and press. */
+.state { position: relative; isolation: isolate; overflow: hidden; }
+.state::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity .15s cubic-bezier(.2, 0, 0, 1); pointer-events: none; }
+.state:hover::after { opacity: .08; }
+.state:active::after { opacity: .12; }
+:where(a, button, input, textarea):focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+
+/* ---------- Motion ---------- */
+:root { --ease: cubic-bezier(.2, 0, 0, 1); --spring: cubic-bezier(.34, 1.56, .64, 1); }
+
+/* Colours glide when the theme changes with the time of day. */
+body, header, section, article, footer, .tint { transition: background-color .8s var(--ease), color .8s var(--ease), border-color .8s var(--ease); }
+.art rect, .art circle, .art path, .art text { transition: fill .8s var(--ease), stroke .8s var(--ease); }
+
+@keyframes rise { from { opacity: 0; transform: translateY(16px) scale(.98); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .6s var(--ease) backwards; }
+
+/* Hero words arrive one by one, out of a soft blur. */
+@keyframes word { from { opacity: 0; filter: blur(10px); transform: translateY(.5em) rotate(4deg); } to { opacity: 1; filter: none; transform: none; } }
+.word { display: inline-block; animation: word .8s var(--ease) backwards; animation-delay: calc(var(--i) * 70ms + 100ms); }
+
+/* Living aurora behind the hero; it leans toward the pointer. */
+.aurora { position: absolute; inset: -20% -10% auto; height: 120%; z-index: -1; pointer-events: none; overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.aurora span { position: absolute; width: 46vmax; height: 46vmax; border-radius: 50%; filter: blur(70px); opacity: .5; will-change: transform;
+  translate: calc(var(--px, 0) * 40px) calc(var(--py, 0) * 30px); transition: translate 1.2s var(--ease); }
+.aurora span:nth-child(1) { background: var(--md-primary-container); top: -10%; left: -5%; animation: orbit 18s ease-in-out infinite; }
+.aurora span:nth-child(2) { background: var(--md-tertiary-container); top: 5%; right: -10%; animation: orbit 22s ease-in-out infinite reverse; }
+.aurora span:nth-child(3) { background: var(--md-secondary-container); top: 35%; left: 30%; width: 30vmax; height: 30vmax; animation: orbit 26s ease-in-out infinite; animation-delay: -8s; }
+@keyframes orbit { 0%, 100% { transform: translate(0, 0) scale(1); } 33% { transform: translate(6vmax, 4vmax) scale(1.12); } 66% { transform: translate(-4vmax, 6vmax) scale(.92); } }
+
+/* Scroll reveal: sections and cards fade up as they enter, in a cascade. */
+[data-reveal] { opacity: 0; transform: translateY(28px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--i, 0) * 90ms); }
+[data-reveal].in { opacity: 1; transform: none; }
+
+/* Section titles draw their own underline. */
+.title { position: relative; display: inline-block; padding-bottom: 6px; }
+.title::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--md-primary); transform: scaleX(0); transform-origin: left; transition: transform .9s var(--ease) .2s; border-radius: 2px; }
+.in .title::after, .title.in::after { transform: scaleX(1); }
+
+/* Project cards: 3D tilt and a spotlight that follows the pointer. */
+.tilt { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift, 0)); transition: transform .5s var(--ease), box-shadow .5s var(--ease), background-color .8s var(--ease); transform-style: preserve-3d; will-change: transform; }
+.tilt:hover { --lift: -4px; box-shadow: 0 24px 48px -20px rgb(0 0 0 / .35); }
+.tilt::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2; opacity: 0; transition: opacity .4s;
+  background: radial-gradient(320px circle at var(--x, 50%) var(--y, 50%), color-mix(in srgb, var(--md-primary) 18%, transparent), transparent 60%); }
+.tilt:hover::before { opacity: 1; }
+.tilt .art { transition: transform .7s var(--ease); }
+.tilt:hover .art { transform: scale(1.05); }
+
+/* Buttons that are pulled toward the pointer. */
+.magnet { transition: transform .35s var(--spring); transform: translate(var(--mx, 0), var(--my, 0)); }
+
+/* Reading progress along the top (browsers with scroll-driven animations). */
+.progress { position: fixed; inset: 0 0 auto; height: 3px; z-index: 60; background: linear-gradient(90deg, var(--md-primary), var(--md-on-tertiary-container)); transform-origin: left; transform: scaleX(0); }
+@supports (animation-timeline: scroll()) { .progress { animation: grow linear both; animation-timeline: scroll(root); } }
+@keyframes grow { to { transform: scaleX(1); } }
+
+/* Chat grows out of its button with a spring. */
+@keyframes sheet { from { opacity: 0; transform: translateY(24px) scale(.9); } to { opacity: 1; transform: none; } }
+.sheet { transform-origin: bottom right; animation: sheet .45s var(--spring) backwards; }
+@keyframes bubble { from { opacity: 0; transform: translateY(8px) scale(.94); } to { opacity: 1; transform: none; } }
+.bubble { animation: bubble .35s var(--spring) backwards; }
+.fab { animation: rise .6s var(--spring) 1.2s backwards; }
+.fab:hover { transform: translateY(-2px); }
+
+/* "Open to work" dot breathes. */
+@keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 rgb(16 185 129 / .5); } 50% { box-shadow: 0 0 0 6px rgb(16 185 129 / 0); } }
+.breathe { animation: breathe 2.4s ease-in-out infinite; }
+
+/* Illustration motion */
+.art-drift { animation: orbit 16s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.art-drift-slow { animation: orbit 24s ease-in-out infinite reverse; transform-box: fill-box; transform-origin: center; }
+@keyframes artPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+.art-pulse { animation: artPulse 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes artWave { 0% { opacity: 0; transform: translateX(-6px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateX(10px); } }
+.art-wave { animation: artWave 1.8s var(--ease) infinite; }
+@keyframes artBar { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.82); } }
+.art-bar { transform-box: fill-box; transform-origin: bottom; animation: artBar 3s ease-in-out infinite; }
+@keyframes artFloat { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-10px) rotate(-2deg); } }
+.art-float { animation: artFloat 4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes artDash { to { stroke-dashoffset: -28; } }
+.art-dash { animation: artDash 1.2s linear infinite; }
+@keyframes artRipple { from { transform: scale(.8); opacity: .5; } to { transform: scale(1.6); opacity: 0; } }
+.art-ripple { animation: artRipple 2.2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes artPop { 0%, 15% { opacity: 0; transform: scale(.6); } 25%, 85% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
+.art-pop { animation: artPop 4.5s var(--spring) infinite; transform-box: fill-box; transform-origin: left center; }
+@keyframes artTyping { 0%, 100% { transform: translateY(0); opacity: .4; } 50% { transform: translateY(-4px); opacity: 1; } }
+.art-typing { animation: artTyping 1s ease-in-out infinite; }
+/* Pause illustrations that are off screen. */
+.paused .art * { animation-play-state: paused !important; }
+
+/* Theme switch: the new colours spread out in a circle from the button. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  [data-reveal] { opacity: 1; transform: none; }
+  html { scroll-behavior: auto; }
+}

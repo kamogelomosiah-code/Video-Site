@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kamogelo Mosia · Software & IT</title>
+    <meta name="description" content="Kamogelo (Kamo) Mosia: software and IT engineer in Johannesburg. Projects, experience and how to get in touch." />
+    <meta property="og:title" content="Kamogelo Mosia · Software & IT" />
+    <meta property="og:description" content="Projects, experience and how to get in touch." />
+    <meta name="theme-color" content="#4655c4" />
+    <link rel="icon" href="/portfolio/icon.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://afroflix.site/portfolio" />
+    <meta property="og:url" content="https://afroflix.site/portfolio" />
+    <meta property="og:type" content="profile" />
+    <script>
+      // Pick light or dark before anything is drawn: dark from 18:30 to 06:00, unless chosen this visit.
+      try {
+        var t = sessionStorage.getItem('portfolio-theme');
+        if (!t) { var d = new Date(), m = d.getHours() * 60 + d.getMinutes(); t = m >= 1110 || m < 360 ? 'dark' : 'light'; }
+        if (t === 'dark') document.documentElement.classList.add('dark');
+      } catch (e) {}
+    </script>
+    <!-- The font never blocks the first paint: text shows straight away and switches when it arrives. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" /></noscript>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/portfolio/src/main.tsx"></script>
+  </body>
+</html>

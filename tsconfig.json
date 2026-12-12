@@ -27,6 +27,7 @@
     "src",
     "server",
     "shared",
+    "portfolio",
     "vite.config.ts"
   ]
 }

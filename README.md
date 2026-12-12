@@ -5,12 +5,13 @@ One repository, one server, one domain. It holds everything I run on the web:
 | Address | What it is | Who it is for |
 |---|---|---|
 | **`/`** | **Afroflix**: a video directory. Visitors search and browse; each video has its own page, then a click opens it on its original site | Visitors |
+| **`/portfolio`** | **Portfolio**: one page about me (projects, experience, education, contact) with a small chat. Its own look and a small bundle | Visitors |
 | **`/me`** | **My projects**: my portfolio and GitHub project manager, with a drive and an AI assistant | Visitors (showcase) and me (manage) |
 | **`/hub`** | **Apps hub**: a landing page about me with all my apps | Visitors |
 | **`/budget`** | **Household budget**: a single-page budgeting tool | Me |
 | **`/admin`** | **Admin panel** for the video site: videos, categories, ads, users, settings, analytics | Me |
 
-It replaces the separate portfolio repositories (`portfolio`, `kamo-portfolio-ai`): their purpose now lives at `/me` and `/budget`.
+It replaces the separate portfolio repositories (`Portfolio`, `kamo-portfolio-ai`): the portfolio page lives at `/portfolio` (folder `portfolio/`), the project manager at `/me` and the budget at `/budget`.
 
 **Stack:** React 19 + Vite + Tailwind front end, Express 5 back end, MongoDB in production (a local `data.json` file in development). Hosted on Render.
 
@@ -39,6 +40,13 @@ My portfolio and project manager, connected to my GitHub account (`GITHUB_USER`,
 - **API** (`/me/api`, owner): your own data API at `/api/v1` backed by MongoDB. Create services (named record sets), CRUD them with filters/sort/paging, make a service publicly readable or open for form posts, and issue keys limited to some services. Client: `<script src="/api/v1/sdk.js">` → `new KamoAPI({url, key}).collection('todos').create({...})`.
 
 GitHub data is cached for 10 minutes and live sites are checked every 5 minutes. Without `GITHUB_TOKEN` GitHub allows 60 requests an hour, which the cache keeps well within; with a token you get 5,000 and your private repos in the owner view.
+
+## Portfolio (`/portfolio`)
+
+The `portfolio/` folder is its own small page, built by Vite as a second entry (`portfolio/index.html`) with its own styles,
+so it does not load the video site's code. Edit my details in **`portfolio/me.json`**: the page and the chat both use them.
+The chat (`POST /api/portfolio/chat`, 15 messages a minute per visitor) answers with a small Hugging Face model when `HF_TOKEN`
+is set (`PORTFOLIO_HF_MODEL` picks another), otherwise with simple built-in answers; its code loads only when the chat is opened.
 
 ## Apps hub (`/hub`) and budget (`/budget`)
 
