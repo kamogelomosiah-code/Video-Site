@@ -137,15 +137,16 @@ export function useIsPhone() {
   return phone;
 }
 
-export function AdSlot({ slot, className, variant = 'banner' }: { slot: AdSlotId; className?: string; variant?: 'banner' | 'card' }) {
+export function AdSlot({ slot, className, variant = 'banner', preloaded }: { slot: AdSlotId; className?: string; variant?: 'banner' | 'card'; preloaded?: AdUnit | null }) {
   const { settings } = useSettings();
   const phone = useIsPhone();
   const info = AD_SLOTS.find((s) => s.id === slot)!;
   // The admin can set their own sizes (Admin → Ads → Ad spaces), separately for phones and larger screens.
   const def = { ...adSlotSize(slot, settings.adSizes, phone), label: info.label };
-  const [ad, setAd] = useState<(AdUnit & { adsenseClientId?: string }) | null | undefined>(undefined);
+  const [ad, setAd] = useState<(AdUnit & { adsenseClientId?: string }) | null | undefined>(preloaded);
   const insRef = useRef<HTMLModElement>(null);
   useEffect(() => {
+    if (preloaded !== undefined) return; // already fetched by the caller
     let alive = true;
     api.get<AdUnit | null>(`/ads/${slot}`).then((a) => alive && setAd(a)).catch(() => alive && setAd(null));
     return () => {
@@ -217,7 +218,7 @@ export function AdSlot({ slot, className, variant = 'banner' }: { slot: AdSlotId
         <iframe
           title={ad.name}
           sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-          srcDoc={`<!doctype html><body style="margin:0;background:transparent;color:#e4e4e7;font-family:system-ui,sans-serif">${ad.htmlSnippet}</body>`}
+          srcDoc={`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank"><body style="margin:0;background:transparent;color:#e4e4e7;font-family:system-ui,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;overflow:hidden">${ad.htmlSnippet}</body>`}
           className="absolute inset-0 h-full w-full border-0"
         />,
       );

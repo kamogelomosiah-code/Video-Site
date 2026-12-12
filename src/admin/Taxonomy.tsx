@@ -115,6 +115,60 @@ function schedule(a: AdUnit) {
 }
 
 
+
+/** Pull the size out of pasted ad code (width="300" height="250", size=300x250, 300x250) to suggest an ad space. */
+function guessSlot(code: string): string {
+  const m = /size=(\d{2,4})x(\d{2,4})/i.exec(code) || /width=["']?(\d{2,4})["']?[^>]*?height=["']?(\d{2,4})/i.exec(code) || /(\d{3,4})\s*[x×]\s*(\d{2,4})/i.exec(code);
+  if (!m) return 'home_mid';
+  const key = `${m[1]}x${m[2]}`;
+  return ({ '300x250': 'banner_300x250', '300x100': 'banner_300x100', '728x90': 'footer', '970x90': 'home_top', '970x250': 'home_mid', '320x100': 'home_top', '320x50': 'footer' } as Record<string, string>)[key] || 'home_mid';
+}
+
+/** Paste any ad code, choose where it shows, press Add. Works for ExoClick and other networks (iframe, script, ins, HTML). */
+function QuickAddAd({ onAdded }: { onAdded: () => void }) {
+  const { toast } = useToast();
+  const { settings, refresh } = useSettings();
+  const [code, setCode] = useState('');
+  const [slot, setSlot] = useState('home_mid');
+  const [touched, setTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const paste = (v: string) => { setCode(v); if (!touched) setSlot(guessSlot(v)); };
+  const add = async () => {
+    setBusy(true);
+    try {
+      await api.post('/admin/ads', { name: '', slot, type: 'html', htmlSnippet: code.trim(), enabled: true, weight: 10 });
+      setCode(''); setTouched(false);
+      toast('Ad added. It shows in that space now.');
+      onAdded();
+    } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+  const flip = async (v: boolean) => {
+    try { await api.put('/admin/settings', { adWatchBreak: v }); await refresh(); } catch (e: any) { toast(e.message, 'error'); }
+  };
+  return (
+    <section className="mb-8 rounded-2xl border border-brand-500/30 bg-brand-500/[.06] p-4 sm:p-6" data-testid="ad-quick-add">
+      <h2 className="font-semibold">Add an ad: paste the code, pick the space</h2>
+      <p className="mt-1 max-w-2xl text-sm text-zinc-400">
+        Paste exactly what ExoClick (or any ad network) gives you — an iframe, a script, an &lt;ins&gt; tag or plain HTML. It appears in the space you choose, in its own size.
+        The space <b className="text-zinc-200">Before the video</b> is the window shown when a visitor taps Watch, right before they leave for the original site.
+      </p>
+      <div className="mt-4 space-y-3">
+        <Textarea rows={5} value={code} onChange={(e) => paste(e.target.value)} spellCheck={false} placeholder={'<iframe src="//a.magsrv.com/iframe.php?idzone=…&size=300x250" width="300" height="250" scrolling="no" frameborder="0"></iframe>'} data-testid="quick-code" />
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="block min-w-0 flex-1 basis-60 text-sm">
+            <span className="mb-1 block font-medium text-zinc-300">Show it in</span>
+            <select value={slot} onChange={(e) => { setSlot(e.target.value); setTouched(true); }} className="h-11 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-sm" data-testid="quick-slot">
+              {AD_SLOTS.map((x) => <option key={x.id} value={x.id}>{x.label} — {x.size} ({x.where})</option>)}
+            </select>
+          </label>
+          <Button onClick={add} loading={busy} disabled={!code.trim()} data-testid="quick-add">Add ad</Button>
+        </div>
+        <Toggle label="Show the “Before the video” window when someone taps Watch" hint="Needs at least one ad in that space; otherwise visitors go straight to the video." checked={settings.adWatchBreak} onChange={flip} />
+      </div>
+    </section>
+  );
+}
+
 /** The simplest way to add an ad network: paste whatever script it gives you, and it goes on every page. */
 function AdHeadCodePanel() {
   const { settings, refresh } = useSettings();
@@ -734,6 +788,7 @@ export function AdsAdmin() {
   };
   return (
     <>
+      <QuickAddAd onAdded={() => setVer((n) => n + 1)} />
       <ResourceAdmin<AdUnit>
         reloadKey={ver}
         title="Ads"

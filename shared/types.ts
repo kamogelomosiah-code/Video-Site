@@ -136,6 +136,8 @@ export interface SiteSettings {
   privacyPolicy: string;
   termsOfService: string;
   adsEnabled: boolean;
+  /** Show an ad window (space “Before the video”) when a visitor taps Watch. */
+  adWatchBreak: boolean;
   adsenseClientId: string;
   adsTxtContent: string;
   /** The ad network's AD Code, pasted as the network gives it: its script (added to every public page), and its ad spot(s) and start-up call. */
@@ -194,6 +196,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   privacyPolicy: '',
   termsOfService: '',
   adsEnabled: true,
+  adWatchBreak: true,
   adsenseClientId: '',
   adsTxtContent: '',
   // The ad network's AD Code: its script goes on every page, and its ad spot fills empty ad spaces (turn ads off with "Show ads").
@@ -228,6 +231,8 @@ export const AD_SLOTS = [
   // The ad network's own banner shapes. They show the network's banner automatically (Format IDs in Admin → Ads) until you add your own ad to the space.
   { id: 'banner_300x250', label: 'Banner 300×250', where: 'Video pages (after “Up next”) and further down the home page', size: '300 × 250', width: 300, ratio: 300 / 250, w: 300, h: 250, mw: 300, mh: 250 },
   { id: 'banner_300x100', label: 'Banner 300×100', where: 'Video pages, under the tags', size: '300 × 100', width: 300, ratio: 3, w: 300, h: 100, mw: 300, mh: 100 },
+  // Shown in a window when a visitor taps Watch, just before they leave for the original site.
+  { id: 'watch_interstitial', label: 'Before the video', where: 'A window shown when a visitor taps Watch, just before they go to the original site', size: '300 × 250', width: 300, ratio: 300 / 250, w: 300, h: 250, mw: 300, mh: 250 },
   { id: 'footer', label: 'Footer banner', where: 'Every page, above the footer', size: '728 × 90', width: 728, ratio: 728 / 90, w: 728, h: 90, mw: 320, mh: 100 },
 ] as const;
 

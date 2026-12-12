@@ -123,8 +123,8 @@ const RESOURCES: Resource[] = [
     },
     defaults: () => ({ enabled: true, type: 'image', weight: 10, impressions: 0, clicks: 0 }),
     beforeSave: (doc) => {
-      if (!doc.name) throw new Error('Name is required');
       if (!AD_SLOTS.some((s) => s.id === doc.slot)) throw new Error('Choose one of the ad spaces');
+      if (!String(doc.name || '').trim()) doc.name = `${AD_SLOTS.find((s) => s.id === doc.slot)!.label} ad`;
       if (!['image', 'html', 'adsense', 'feed', 'network'].includes(doc.type)) throw new Error('Choose an ad type');
       if (doc.type === 'feed' && !doc.feedUrl) throw new Error('Add the address of the partner feed (https://…)');
       if (doc.feedKeyHeader && !/^[A-Za-z0-9-]{1,60}$/.test(doc.feedKeyHeader)) throw new Error('The key header name can only use letters, numbers and dashes');

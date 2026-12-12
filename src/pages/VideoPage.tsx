@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ExternalLink, Eye, Film, Play, ThumbsDown, ThumbsUp } from 'lucide-react';
-import type { PublicVideo, VideoDetail } from '../../shared/types';
+import type { AdUnit, PublicVideo, VideoDetail } from '../../shared/types';
 import { api } from '../lib/api';
 import { useSeo } from '../lib/seo';
 import { useSettings } from '../lib/settings';
@@ -11,6 +11,7 @@ import { visitorId } from '../lib/visitor';
 import { remember, trackGate } from '../lib/track';
 import { useAuth } from '../lib/auth';
 import SignupGate from '../components/SignupGate';
+import WatchBreak from '../components/WatchBreak';
 import { AdSlot, Thumb, VideoGrid } from '../components/Media';
 import { Empty, cx, useToast } from '../components/ui';
 
@@ -44,6 +45,7 @@ export default function VideoPage() {
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [gate, setGate] = useState(false);
+  const [breakAd, setBreakAd] = useState<AdUnit | null>(null);
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const nav = useNavigate();
@@ -139,10 +141,21 @@ export default function VideoPage() {
       if (e.data?.gate) { setGate(true); trackGate(); } else toast(e.message, 'error');
     }
   };
+  /** Before leaving: the “Before the video” ad window, if an ad is set up for it. Otherwise straight to the video. */
+  const startWatch = async () => {
+    setGate(false);
+    if (settings.adsEnabled && settings.adWatchBreak) {
+      try {
+        const ad = await api.get<AdUnit | null>('/ads/watch_interstitial');
+        if (ad) { setBreakAd(ad); return; }
+      } catch { /* no ad window: carry on to the video */ }
+    }
+    openWatch();
+  };
   const onWatch = (e: React.MouseEvent) => {
     e.preventDefault();
     if (settings.requireSignupToWatch && !user) { setGate(true); trackGate(); return; }
-    openWatch();
+    startWatch();
   };
 
   /** Like / dislike: tap again to undo. Shown at once, then confirmed by the server. */
@@ -311,7 +324,8 @@ export default function VideoPage() {
       {/* Phones and tablets: the ad comes after "Up next", so the next videos are seen first. */}
       {!wide && <AdSlot slot="home_mid" className="mt-8" />}
 
-      <SignupGate open={gate} onClose={() => setGate(false)} video={v} site={site} onContinue={openWatch} />
+      <SignupGate open={gate} onClose={() => setGate(false)} video={v} site={site} onContinue={startWatch} />
+      <WatchBreak ad={breakAd} video={v} site={site} onClose={() => setBreakAd(null)} onContinue={() => { setBreakAd(null); openWatch(); }} />
 
       {similar.length > 8 && (
         <section aria-labelledby="more-title" className="mt-10 lg:col-span-2">
