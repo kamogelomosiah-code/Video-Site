@@ -16,6 +16,7 @@
     "test:api": "tsx scripts/check-api.ts"
   },
   "dependencies": {
+    "@fontsource/poppins": "^5.3.1",
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.0",
     "@tailwindcss/vite": "^4.3.3",
