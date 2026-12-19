@@ -63,6 +63,10 @@ export interface Category {
   name: string;
   slug: string;
   description?: string;
+  coverUrl?: string;
+  coverFocus?: Focus;
+  thumbnailUrl?: string;
+  thumbFocus?: Focus;
   order: number;
   active: boolean;
   tags?: string[];

@@ -16,6 +16,7 @@ interface Scraped { title: string; link: string; thumbnail?: string; description
 type Suggestion = { slug: string; name: string; confidence: number; reasons: string[]; isNew?: boolean; also?: string[] };
 type Result = { url: string; ok: true; source: string; videos: Scraped[]; via?: string[]; pages?: string[] } | { url: string; ok: false; error: string };
 type EpornerResult = { ok: true; videos: Scraped[]; page: number; totalPages: number; totalCount: number };
+type EpornerCategory = { name: string; slug: string };
 type Row = Scraped & { key: string; selected: boolean; category: string; from: string; order: number };
 
 /** How much a found video tells us (a picture, names, tags, description, numbers from its site). */
@@ -37,9 +38,11 @@ export default function AddFromUrl() {
   usePageTitle('Admin · Add from URL');
   const { toast } = useToast();
   const { data: categories } = useFetch(() => api.get<Category[]>('/admin/categories'), []);
+  const { data: epornerCategories } = useFetch(() => api.get<{ items: EpornerCategory[] }>('/admin/videos/eporner/categories').then((r) => r.items).catch(() => [] as EpornerCategory[]), []);
   const [sourceMode, setSourceMode] = useState<'url' | 'eporner'>('url');
   const [text, setText] = useState('');
   const [epornerQuery, setEpornerQuery] = useState('');
+  const [epornerCategory, setEpornerCategory] = useState('');
   const [epornerOrder, setEpornerOrder] = useState('latest');
   const [epornerPage, setEpornerPage] = useState(1);
   const [epornerTotalPages, setEpornerTotalPages] = useState(1);
@@ -113,17 +116,22 @@ export default function AddFromUrl() {
     try {
       const result = await api.post<EpornerResult>('/admin/videos/eporner/search', {
         query: epornerQuery.trim(),
+        category: epornerCategory,
         order: epornerOrder,
         page,
       });
-      setRows(result.videos.map((v, i) => ({
+      const newRows = result.videos.map((v, i) => ({
         ...v,
         key: `eporner:${v.link}`,
         selected: false,
         category: v.suggested?.slug || '',
         from: v.link,
-        order: i,
-      })));
+        order: (page - 1) * 50 + i,
+      }));
+      setRows((current) => {
+        const merged = page === epornerPage + 1 ? [...current, ...newRows] : newRows;
+        return [...new Map(merged.map((row) => [row.key, row])).values()];
+      });
       setErrors([]);
       setVia(['Eporner official API']);
       setEpornerPage(result.page);
@@ -257,6 +265,10 @@ export default function AddFromUrl() {
           </p>
           <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
             <Input value={epornerQuery} onChange={(e) => setEpornerQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void searchEporner(1); } }} maxLength={100} placeholder="Search words or video ID (blank = latest)" aria-label="Search Eporner" />
+            <Select value={epornerCategory} onChange={(e) => setEpornerCategory(e.target.value)} aria-label="Eporner category">
+              <option value="">All Eporner categories</option>
+              {(epornerCategories || []).map((c) => <option key={c.slug} value={c.name}>{c.name}</option>)}
+            </Select>
             <Select value={epornerOrder} onChange={(e) => setEpornerOrder(e.target.value)} aria-label="Eporner sort order">
               <option value="latest">Latest</option>
               <option value="most-popular">Most popular</option>
@@ -269,10 +281,10 @@ export default function AddFromUrl() {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Button onClick={() => void searchEporner(1)} loading={busy} data-testid="search-eporner"><Search className="h-4 w-4" /> Search Eporner</Button>
-            {epornerTotalCount > 0 && <span className="text-sm text-zinc-400">{epornerTotalCount.toLocaleString()} matching videos · page {epornerPage} of {epornerTotalPages}</span>}
+            {epornerTotalCount > 0 && <span className="text-sm text-zinc-400">{rows.length.toLocaleString()} loaded · {epornerTotalCount.toLocaleString()} matching videos · page {epornerPage} of {epornerTotalPages}</span>}
             <div className="ml-auto flex gap-2">
               <Button variant="secondary" disabled={busy || epornerPage <= 1} onClick={() => void searchEporner(epornerPage - 1)}>Previous</Button>
-              <Button variant="secondary" disabled={busy || epornerPage >= epornerTotalPages} onClick={() => void searchEporner(epornerPage + 1)}>Next</Button>
+              <Button variant="secondary" disabled={busy || epornerPage >= epornerTotalPages} onClick={() => void searchEporner(epornerPage + 1)}>Load next 50</Button>
             </div>
           </div>
           {error && <Alert>{error}</Alert>}

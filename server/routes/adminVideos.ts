@@ -159,8 +159,40 @@ adminVideos.post('/scan', async (req, res) => {
 });
 
 /** Searches one bounded page from Eporner's official API; nothing is saved until reviewed and imported. */
+let epornerCategoriesCache: { at: number; items: Array<{ name: string; slug: string }> } | null = null;
+adminVideos.get('/eporner/categories', async (_req, res) => {
+  if (epornerCategoriesCache && Date.now() - epornerCategoriesCache.at < 15 * 60_000) {
+    return res.json({ items: epornerCategoriesCache.items });
+  }
+  let response: Response;
+  try {
+    response = await fetch('https://www.eporner.com/api/v2/categories/', { signal: AbortSignal.timeout(15_000) });
+  } catch (e: any) {
+    console.warn(`[eporner] Category request failed: ${e?.message || 'network error'}`);
+    return res.status(502).json({ error: 'Could not load Eporner categories. Try again shortly.' });
+  }
+  if (!response.ok) return res.status(response.status === 503 ? 503 : 502).json({ error: `Eporner categories returned HTTP ${response.status}.` });
+  let data: any;
+  try {
+    data = await response.json();
+  } catch {
+    return res.status(502).json({ error: 'Eporner categories returned invalid JSON.' });
+  }
+  if (!Array.isArray(data?.categories)) return res.status(502).json({ error: 'Eporner categories response is missing its category list.' });
+  const items = data.categories.flatMap((item: any) => {
+    const name = String(item?.name || '').trim();
+    const slug = String(item?.slug || '').trim();
+    return name && slug ? [{ name, slug }] : [];
+  });
+  epornerCategoriesCache = { at: Date.now(), items };
+  res.setHeader('Cache-Control', 'private, max-age=900');
+  res.json({ items });
+});
+
 adminVideos.post('/eporner/search', async (req, res) => {
-  const query = String(req.body?.query || '').trim().slice(0, 100) || 'all';
+  const category = String(req.body?.category || '').trim().slice(0, 80);
+  const search = String(req.body?.query || '').trim().slice(0, 100);
+  const query = [category, search].filter(Boolean).join(' ').slice(0, 100) || 'all';
   const singleId = /^[A-Za-z0-9]{11}$/.test(query);
   const page = Math.max(1, Math.min(100_000, Math.floor(Number(req.body?.page) || 1)));
   const orders = new Set(['latest', 'longest', 'shortest', 'top-rated', 'most-popular', 'top-weekly', 'top-monthly']);
@@ -545,6 +577,7 @@ adminVideos.post('/import', async (req, res) => {
         slug,
       ),
     );
+    if (/(?:^|\.)eporner\.com$/i.test(new URL(video.link).hostname)) doc.thumbPicked = true;
     toSave.push(doc);
     byId.set(id, doc);
     if (mode !== 'add') byLink.set(key, doc);

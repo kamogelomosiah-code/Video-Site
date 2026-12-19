@@ -44,7 +44,7 @@ export default function TrendingPage() {
   // The whole list is shuffled each time it loads, so its order is different on every visit.
   const trending = useMemo(() => {
     const all = week || [];
-    const weekly = all.filter((v) => v.weekViews > 0);
+    const weekly = all.filter((v) => v.weekViews > 0 || (v.likes || 0) > 0);
     const featured = weekly.length >= 6;
     return { featured, items: shuffle(featured ? weekly : all) };
   }, [week]);
@@ -125,7 +125,7 @@ export default function TrendingPage() {
         </h2>
         <p className="mb-4 text-sm text-zinc-500">
           {featured
-            ? 'The videos watched most in the last 7 days, shuffled on every visit.'
+            ? 'Videos are ranked by recent views and likes, shuffled on every visit.'
             : trending.items.length
               ? 'The most watched videos, shuffled on every visit.'
               : 'Not much has been watched yet. Check back soon.'}

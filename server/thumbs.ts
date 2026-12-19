@@ -148,8 +148,8 @@ export async function makeHd(doc: any, opts: HdOptions = {}): Promise<ThumbResul
   const fromPp = doc.thumbSource === 'pornpics' && doc.thumbHd !== false;
   const want = !!opts.pornpics && (!fromPp || !!opts.redo);
   if (opts.pornpics && fromPp && !opts.redo) return { thumbnailUrl: doc.thumbnailUrl, w: doc.thumbW || 0, h: doc.thumbH || 0, hd: true, changed: false, source: 'pornpics', kept: true };
-  // A picture chosen by hand in the editor is kept by bulk runs (unless they redo everything).
-  if (opts.pornpics && doc.thumbPicked && doc.thumbHd !== false && !opts.redo) return { thumbnailUrl: doc.thumbnailUrl, w: doc.thumbW || 0, h: doc.thumbH || 0, hd: true, changed: false, source: doc.thumbSource || '', kept: true };
+  // A picture chosen by hand or preserved from the source site is kept by bulk runs (unless they redo everything).
+  if (opts.pornpics && doc.thumbPicked && !opts.redo) return { thumbnailUrl: doc.thumbnailUrl, w: doc.thumbW || 0, h: doc.thumbH || 0, hd: !!doc.thumbHd, changed: false, source: doc.thumbSource || '', kept: true };
   const used = opts.used || new Set<string>();
   // Redoing: this video's own current picture and gallery don't count as "used by another video".
   if (fromPp) { used.delete(doc.thumbnailUrl); used.delete(`g:${doc.thumbFrom}`); }

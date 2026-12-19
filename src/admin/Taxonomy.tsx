@@ -89,6 +89,8 @@ export function CategoriesAdmin() {
         searchText={(c) => `${c.name} ${c.slug} ${(c.tags || []).join(' ')}`}
         fields={[
           { key: 'name', label: 'Name', type: 'text', required: true, half: true },
+          { key: 'coverUrl', label: 'Category thumbnail', type: 'image', hint: 'Shown on the home page category cards. Leave blank to use a video thumbnail from this category.' },
+          { key: 'coverFocus', label: 'Thumbnail framing', type: 'focus', source: 'coverUrl', ratio: 16 / 9 },
           { key: 'order', label: 'Position', type: 'number', half: true, hint: '1 shows first.' },
           { key: 'tags', label: 'Matching tags', type: 'tags', hint: 'Videos with any of these tags, people or site labels belong here, and auto-categorise uses them as keywords.' },
           { key: 'active', label: 'Show on the site', type: 'toggle', defaultOn: true },

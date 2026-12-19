@@ -276,7 +276,7 @@ export const clearTrendingCache = () => {
 };
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 
-/** Pinned videos first, then most-clicked in the last 7 days, then most viewed overall. */
+/** Pinned videos first, then recent views and likes from visitors, then overall views and likes. */
 export async function trending(limit = 10): Promise<{ items: PublicVideo[]; tags: string[] }> {
   if (trendCache && Date.now() - trendCache.at < 60_000) return trendCache.value;
   const visible: Filter = { published: { $ne: false } };
@@ -292,13 +292,25 @@ export async function trending(limit = 10): Promise<{ items: PublicVideo[]; tags
     const days: any[] = await db.find('dailyViews', { filter: { day: { $gte: daysAgo(7) } } });
     const totals = new Map<string, number>();
     for (const d of days) totals.set(d.mediaId, (totals.get(d.mediaId) || 0) + (d.count || 0));
-    const topIds = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit * 2).map(([id]) => id);
+    const topIds = [...new Set([
+      ...[...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit * 3).map(([id]) => id),
+      ...(await db.find<any>('media', { filter: visible, sort: { likes: -1, createdAt: -1 }, limit: limit * 2 })).map((m) => m.id),
+    ])];
     if (topIds.length) {
       const docs: any[] = await db.find('media', { filter: { ...visible, id: { $in: topIds } } });
-      add(docs.sort((a, b) => (totals.get(b.id) || 0) - (totals.get(a.id) || 0)));
+      add(docs.sort((a, b) =>
+        ((totals.get(b.id) || 0) + (b.likes || 0) * 3 + (b.views || 0) * 0.02)
+        - ((totals.get(a.id) || 0) + (a.likes || 0) * 3 + (a.views || 0) * 0.02)));
     }
   }
-  if (ordered.length < limit) add(await db.find('media', { filter: visible, sort: { views: -1, createdAt: -1 }, limit }));
+  if (ordered.length < limit) {
+    const [popular, liked] = await Promise.all([
+      db.find<any>('media', { filter: visible, sort: { views: -1, createdAt: -1 }, limit: limit * 2 }),
+      db.find<any>('media', { filter: visible, sort: { likes: -1, createdAt: -1 }, limit: limit * 2 }),
+    ]);
+    add([...new Map([...popular, ...liked].map((m) => [m.id, m])).values()]
+      .sort((a, b) => ((b.likes || 0) * 3 + (b.views || 0) * 0.02) - ((a.likes || 0) * 3 + (a.views || 0) * 0.02)));
+  }
 
   const counts = new Map<string, number>();
   for (const m of ordered) for (const t of m.tags || []) counts.set(String(t).toLowerCase(), (counts.get(String(t).toLowerCase()) || 0) + 1);
@@ -324,15 +336,23 @@ export async function trendingWeek(limit = 24): Promise<Array<PublicVideo & { we
   const items: Array<PublicVideo & { weekViews: number }> = [];
   const seen = new Set<string>();
   if (ranked.length) {
-    const docs: any[] = await db.find('media', { filter: { ...visible, id: { $in: ranked } } });
-    for (const m of docs.sort((a, b) => (totals.get(b.id) || 0) - (totals.get(a.id) || 0))) {
+    const likeRanked = await db.find<any>('media', { filter: visible, sort: { likes: -1, createdAt: -1 }, limit: limit * 2 });
+    const ids = [...new Set([...ranked, ...likeRanked.map((m) => m.id)])];
+    const docs: any[] = await db.find('media', { filter: { ...visible, id: { $in: ids } } });
+    for (const m of docs.sort((a, b) =>
+      ((totals.get(b.id) || 0) + (b.likes || 0) * 3) - ((totals.get(a.id) || 0) + (a.likes || 0) * 3))) {
       if (items.length >= limit) break;
       seen.add(m.id);
       items.push({ ...toPublic(m), weekViews: totals.get(m.id) || 0 });
     }
   }
   if (items.length < limit) {
-    const more: any[] = await db.find('media', { filter: visible, sort: videoSort('views'), limit: limit * 2 });
+    const [popular, liked] = await Promise.all([
+      db.find<any>('media', { filter: visible, sort: videoSort('views'), limit: limit * 2 }),
+      db.find<any>('media', { filter: visible, sort: { likes: -1, createdAt: -1 }, limit: limit * 2 }),
+    ]);
+    const more = [...new Map([...popular, ...liked].map((m) => [m.id, m])).values()]
+      .sort((a, b) => ((b.likes || 0) * 3 + (b.views || 0) * 0.02) - ((a.likes || 0) * 3 + (a.views || 0) * 0.02));
     for (const m of more) {
       if (items.length >= limit) break;
       if (seen.has(m.id)) continue;

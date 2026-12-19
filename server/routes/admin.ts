@@ -77,7 +77,7 @@ const RESOURCES: Resource[] = [
     path: 'categories',
     collection: 'categories',
     label: 'category',
-    schema: { name: 'string', slug: 'string', description: 'text', order: 'number', active: 'boolean', tags: 'tags' },
+    schema: { name: 'string', slug: 'string', description: 'text', coverUrl: 'url', coverFocus: 'focus', order: 'number', active: 'boolean', tags: 'tags' },
     defaults: () => ({ active: true, order: 0, tags: [] }),
     beforeSave: async (doc, existing) => {
       if (!doc.name) throw new Error('Name is required');
