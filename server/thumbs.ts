@@ -148,8 +148,8 @@ export async function makeHd(doc: any, opts: HdOptions = {}): Promise<ThumbResul
   const fromPp = doc.thumbSource === 'pornpics' && doc.thumbHd !== false;
   const want = !!opts.pornpics && (!fromPp || !!opts.redo);
   if (opts.pornpics && fromPp && !opts.redo) return { thumbnailUrl: doc.thumbnailUrl, w: doc.thumbW || 0, h: doc.thumbH || 0, hd: true, changed: false, source: 'pornpics', kept: true };
-  // A picture chosen by hand in the editor is kept by bulk runs (unless they redo everything).
-  if (opts.pornpics && doc.thumbPicked && doc.thumbHd !== false && !opts.redo) return { thumbnailUrl: doc.thumbnailUrl, w: doc.thumbW || 0, h: doc.thumbH || 0, hd: true, changed: false, source: doc.thumbSource || '', kept: true };
+  // A picture chosen by hand or preserved from the source site is kept by bulk runs (unless they redo everything).
+  if (opts.pornpics && doc.thumbPicked && !opts.redo) return { thumbnailUrl: doc.thumbnailUrl, w: doc.thumbW || 0, h: doc.thumbH || 0, hd: !!doc.thumbHd, changed: false, source: doc.thumbSource || '', kept: true };
   const used = opts.used || new Set<string>();
   // Redoing: this video's own current picture and gallery don't count as "used by another video".
   if (fromPp) { used.delete(doc.thumbnailUrl); used.delete(`g:${doc.thumbFrom}`); }
@@ -186,7 +186,7 @@ export async function makeHd(doc: any, opts: HdOptions = {}): Promise<ThumbResul
 
 // --- Upgrading every video, in the background ---
 export const job = { running: false, pornpics: false, replaceAll: false, total: 0, done: 0, upgraded: 0, replaced: 0, kept: 0, noMatch: 0, hd: 0, notHd: 0, startedAt: '', finishedAt: '', queued: false };
-type RunOpts = { onlyUnchecked?: boolean; pornpics?: boolean; replaceAll?: boolean; redo?: boolean };
+type RunOpts = { onlyUnchecked?: boolean; pornpics?: boolean; replaceAll?: boolean; redo?: boolean; ids?: string[]; lowOnly?: boolean };
 let pendingRun: RunOpts | null = null;
 
 /** Pictures and galleries already in use, so no two videos get the same one. */
@@ -205,11 +205,21 @@ export async function usedPictures(exceptId?: string): Promise<Set<string>> {
 export async function upgradeAll(opts: RunOpts = {}) {
   if (job.running) {
     const p = pendingRun;
-    pendingRun = { onlyUnchecked: !!(p?.onlyUnchecked ?? true) && !!opts.onlyUnchecked, pornpics: !!(p?.pornpics || opts.pornpics), replaceAll: !!(p?.replaceAll || opts.replaceAll), redo: !!(p?.redo || opts.redo) };
+    pendingRun = {
+      onlyUnchecked: !!(p?.onlyUnchecked ?? true) && !!opts.onlyUnchecked,
+      pornpics: !!(p?.pornpics || opts.pornpics),
+      replaceAll: !!(p?.replaceAll || opts.replaceAll),
+      redo: !!(p?.redo || opts.redo),
+      ids: p?.ids && opts.ids ? [...new Set([...p.ids, ...opts.ids])] : p?.ids || opts.ids,
+      lowOnly: !!(p?.lowOnly || opts.lowOnly),
+    };
     job.queued = true;
     return job;
   }
-  const docs: any[] = await db.find('media', { filter: opts.onlyUnchecked ? { thumbChecked: { $exists: false } } : {}, sort: { createdAt: -1 }, limit: 500_000 });
+  const filter = opts.ids
+    ? { id: { $in: [...new Set(opts.ids)] }, ...(opts.lowOnly ? { thumbHd: { $ne: true } } : {}) }
+    : opts.onlyUnchecked ? { thumbChecked: { $exists: false } } : {};
+  const docs: any[] = await db.find('media', { filter, sort: { createdAt: -1 }, limit: 500_000 });
   const used = await usedPictures();
   Object.assign(job, { running: true, pornpics: !!opts.pornpics, replaceAll: !!opts.replaceAll, total: docs.length, done: 0, upgraded: 0, replaced: 0, kept: 0, noMatch: 0, hd: 0, notHd: 0, startedAt: new Date().toISOString(), finishedAt: '', queued: false });
   (async () => {

@@ -261,12 +261,12 @@ export function ThumbFinder({ video, onClose, onSaved }: { video: ThumbInfo | nu
 }
 
 /** Banner + button to make every thumbnail HD, with live progress. */
-export function HdAllBar({ onDone }: { onDone: () => void }) {
+export function HdAllBar({ onDone, reloadKey }: { onDone: () => void; reloadKey?: number }) {
   const [s, setS] = useState<any>(null);
   const [redo, setRedo] = useState(false);
   const [replaceAll, setReplaceAll] = useState(false);
   const load = () => api.get<any>('/admin/videos/thumbs/hd').then(setS).catch(() => {});
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [reloadKey]);
   useEffect(() => {
     if (!s?.running) return;
     const t = setTimeout(async () => { const was = s.running; await load(); if (was) onDone(); }, 2000);

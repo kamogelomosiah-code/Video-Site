@@ -31,14 +31,29 @@ const fresh = () => {
 export const clearDiscoverCache = () => { cache = { at: 0 }; };
 
 /** Published categories that have at least one video, with how many. */
-export async function categoriesWithCounts(): Promise<Array<{ id: string; slug: string; name: string; count: number; order: number }>> {
+export async function categoriesWithCounts(): Promise<Array<{ id: string; slug: string; name: string; count: number; order: number; thumbnailUrl?: string; thumbFocus?: any }>> {
   const c = fresh();
   if (c.cats) return c.cats;
   const cats: any[] = (await db.list('categories')).filter((x: any) => x.active !== false && x.slug !== 'all');
-  const out: Array<{ id: string; slug: string; name: string; count: number; order: number }> = [];
-  for (const cat of cats) {
-    const count = await db.count('media', await videoFilter({ category: cat.slug, publicOnly: true }));
-    if (count > 0) out.push({ id: cat.id, slug: cat.slug, name: cat.name, count, order: cat.order ?? 0 });
+  const out: Array<{ id: string; slug: string; name: string; count: number; order: number; thumbnailUrl?: string; thumbFocus?: any }> = [];
+  const listed = await Promise.all(cats.map(async (cat) => {
+    const filter = await videoFilter({ category: cat.slug, publicOnly: true });
+    const [count, sample] = await Promise.all([
+      db.count('media', filter),
+      db.find<any>('media', { filter, sort: { views: -1, createdAt: -1 }, limit: 1 }),
+    ]);
+    return { cat, count, sample: sample[0] };
+  }));
+  for (const { cat, count, sample } of listed) {
+    if (count > 0) out.push({
+      id: cat.id,
+      slug: cat.slug,
+      name: cat.name,
+      count,
+      order: cat.order ?? 0,
+      thumbnailUrl: cat.coverUrl || sample?.thumbnailUrl || undefined,
+      thumbFocus: cat.coverFocus || sample?.thumbFocus || undefined,
+    });
   }
   // Categories that come from the videos themselves: a video's category with no matching category set up
   // in the admin still shows (named from the video), so every video's category can be browsed.
@@ -48,17 +63,28 @@ export async function categoriesWithCounts(): Promise<Array<{ id: string; slug: 
   const off: any[] = (await db.list('categories')).filter((x: any) => x.active === false);
   for (const x of off) [x.slug, String(x.name || '').toLowerCase()].forEach((k) => k && hidden.add(k));
   const docs: any[] = await db.find('media', { filter: { published: { $ne: false }, categoryKey: { $exists: true, $ne: '' } }, limit: 200_000 });
-  const found = new Map<string, { name: string; count: number }>();
+  const found = new Map<string, { name: string; count: number; cover?: any }>();
   for (const d of docs) {
     const key = String(d.categoryKey || d.category || '').toLowerCase().trim();
     if (!key || key === 'all' || known.has(key) || hidden.has(key)) continue;
     const f = found.get(key) || { name: '', count: 0 };
     f.count++;
     if (!f.name && d.category) f.name = String(d.category);
+    if (d.thumbnailUrl && (!f.cover || (d.views || 0) > (f.cover.views || 0))) f.cover = d;
     found.set(key, f);
   }
   const pretty = (s: string) => s.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\b\w/g, (m) => m.toUpperCase());
-  for (const [key, f] of found) out.push({ id: `auto:${key}`, slug: key, name: pretty(f.name && f.name.toLowerCase() !== key ? f.name : key), count: f.count, order: 1000 });
+  for (const [key, f] of found) {
+    out.push({
+      id: `auto:${key}`,
+      slug: key,
+      name: pretty(f.name && f.name.toLowerCase() !== key ? f.name : key),
+      count: f.count,
+      order: 1000,
+      thumbnailUrl: f.cover?.thumbnailUrl,
+      thumbFocus: f.cover?.thumbFocus,
+    });
+  }
   // No categories at all: the most common topics from the tags stand in, so there is always something to browse.
   if (!out.length) {
     for (const t of await topicsFromTags(10)) out.push({ id: `tag:${t.key}`, slug: t.key, name: pretty(t.label), count: t.count, order: 1000 });
@@ -119,7 +145,7 @@ async function recentClicks(): Promise<Map<string, number>> {
 /**
  * Orders videos by "worth watching now". Score =
  *   (recent views×1 + all-time views×0.05 + likes×3 − dislikes×2 + pinned×5 + 1) / (age in days + 2)^1.2
- *   × (1 + 1.2 per tag the visitor likes, up to 3)
+ *   × (1 + 1.2 per tag the visitor likes, up to 3) × performer metadata quality
  * then spaced out so the same creator or category doesn't fill a whole row.
  */
 export function smartOrder(docs: any[], recent: Map<string, number>, likes: string[] = []): any[] {
@@ -130,7 +156,8 @@ export function smartOrder(docs: any[], recent: Map<string, number>, likes: stri
     const engagement = (recent.get(d.id) || 0) + (d.views || 0) * 0.05 + (d.likes || 0) * 3 - (d.dislikes || 0) * 2 + (d.featured ? 5 : 0);
     const hot = (Math.max(0, engagement) + 1) / Math.pow(ageDays + 2, 1.2);
     const matches = pref.size ? (d.tagKeys || []).filter((t: string) => pref.has(foldText(t))).length + (pref.has(d.categoryKey) ? 1 : 0) : 0;
-    return { d, s: hot * (1 + 1.2 * Math.min(matches, 3)) };
+    const performerQuality = d.actorCount > 0 || d.actors?.length ? 1 : 0.25;
+    return { d, s: hot * (1 + 1.2 * Math.min(matches, 3)) * performerQuality };
   }).sort((a, b) => b.s - a.s);
   // Variety: take the best video that doesn't repeat the previous creator/category when one is close behind.
   const out: any[] = [];

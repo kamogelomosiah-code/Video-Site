@@ -14,10 +14,12 @@ import { Alert, Empty, cx } from '../components/ui';
 /** A performer or category a search points at, with a few of its most viewed videos. */
 type Entry = { slug: string; name: string; count: number; videos: PublicVideo[] };
 type Performer = Entry & { cover?: string; coverFocus?: any };
+type ExternalVideo = { id: string; title: string; url: string; thumbnail: string; duration: string; views: number; categories: string[]; performers: string[] };
 type Browse = {
   q: string;
   performers: { total: number; items: Performer[] };
   categories: { total: number; items: Entry[] };
+  eporner: { items: ExternalVideo[]; unavailable: boolean };
 };
 type Tab = 'performer' | 'category';
 
@@ -71,7 +73,7 @@ export default function SearchPage() {
           <header className="mb-5">
             <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Results for “{q}”</h1>
           </header>
-          <VideoMatches q={q} />
+          <VideoMatches q={q} external={data.eporner} />
         </>
       ) : data ? (
         <>
@@ -85,6 +87,7 @@ export default function SearchPage() {
           <div role="tabpanel" aria-label={tab === 'performer' ? 'Performers' : 'Categories'}>
             {tab === 'performer' ? <Performers q={q} total={people} items={data.performers.items} /> : <CategoryMatches q={q} total={cats} items={data.categories.items} />}
           </div>
+          <VideoMatches q={q} external={data.eporner} />
         </>
       ) : null}
     </div>
@@ -92,24 +95,55 @@ export default function SearchPage() {
 }
 
 /** Nothing matches a performer or a category: fall back to the videos whose titles, tags or text match. */
-function VideoMatches({ q }: { q: string }) {
+function VideoMatches({ q, external }: { q: string; external: Browse['eporner'] }) {
   const { data, loading } = useFetch(() => api.get<{ items: PublicVideo[]; total: number; loose?: boolean }>(`/videos?q=${encodeURIComponent(q)}&limit=24`), [q]);
-  if (loading && !data) return <GridSkeleton />;
-  if (!data?.items.length) {
+  if (loading && !data && !external.items.length) return <GridSkeleton />;
+  if (!data?.items.length && !external.items.length) {
     return (
-      <Empty title={`Nothing matches “${q}”`} icon={<SearchX className="h-10 w-10" />}>
-        Try a different word or check the spelling. You can also browse the{' '}
-        <Link to="/actors" className="text-brand-300 hover:underline">performers</Link> or the{' '}
-        <Link to="/" className="text-brand-300 hover:underline">categories</Link>.
-      </Empty>
+      <section className="mt-8" aria-labelledby="video-results-title">
+        <h2 id="video-results-title" className="mb-3 text-lg font-bold">Videos</h2>
+        {external.unavailable && <p className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200" role="status">Videos from the external catalog are temporarily unavailable. Your site search is still working.</p>}
+        <Empty title={`Nothing matches “${q}”`} icon={<SearchX className="h-10 w-10" />}>
+          Try a different word or check the spelling. You can also browse the{' '}
+          <Link to="/actors" className="text-brand-300 hover:underline">performers</Link> or the{' '}
+          <Link to="/" className="text-brand-300 hover:underline">categories</Link>.
+        </Empty>
+      </section>
     );
   }
   return (
-    <section aria-label="Videos" data-testid="search-videos">
-      <p className="mb-4 text-sm text-zinc-400">
-        {data.loose ? `No video matches every word of “${q}”. Here are the closest matches.` : `No performer or category matches “${q}”. These videos match:`}
-      </p>
-      <VideoGrid items={data.items} />
+    <section className="mt-8 space-y-8" aria-label="Video search results" data-testid="search-videos">
+      {external.unavailable && <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200" role="status">Videos from the external catalog are temporarily unavailable. Your site search is still working.</p>}
+      {data?.items.length ? (
+        <div>
+          <h2 className="mb-3 text-lg font-bold">Videos on this site</h2>
+          <p className="mb-4 text-sm text-zinc-400">
+            {data.loose ? `No video matches every word of “${q}”. Here are the closest matches.` : `${data.total.toLocaleString()} matching videos on this site.`}
+          </p>
+          <VideoGrid items={data.items} />
+        </div>
+      ) : null}
+      {external.items.length > 0 && (
+        <div>
+          <h2 className="mb-3 text-lg font-bold">More videos from Eporner</h2>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" data-testid="external-search-videos">
+            {external.items.map((video) => (
+              <li key={video.id}>
+                <a href={video.url} target="_blank" rel="noopener noreferrer" className="group block min-h-11 rounded-2xl outline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400">
+                  <div className="relative aspect-video overflow-hidden rounded-2xl bg-zinc-900">
+                    <Thumb src={video.thumbnail} alt={video.title} className="h-full w-full" />
+                    {video.duration && <span className="absolute bottom-2 right-2 rounded bg-black/80 px-1.5 py-0.5 text-xs">{video.duration}</span>}
+                  </div>
+                  <h3 className="mt-2 line-clamp-2 text-sm font-semibold group-hover:text-brand-300">{video.title}</h3>
+                  <p className="mt-1 truncate text-xs text-zinc-500">
+                    {[...video.categories, ...video.performers].slice(0, 3).join(' · ') || `${video.views.toLocaleString()} views`}
+                  </p>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

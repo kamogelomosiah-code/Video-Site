@@ -98,13 +98,54 @@ publicRouter.get('/search/suggest', async (req, res) => {
 });
 
 /** The search page: matching performers and categories, each with a few of their videos. */
+const epornerSearchCache = new Map<string, { at: number; items: any[]; unavailable: boolean }>();
+async function epornerSearch(q: string) {
+  const key = q.trim().toLowerCase();
+  const cached = epornerSearchCache.get(key);
+  if (cached && Date.now() - cached.at < 60_000) return cached;
+  const params = new URLSearchParams({ query: q.slice(0, 100), per_page: '12', page: '1', order: 'latest', thumbsize: 'big', thumbs: 'default', fields: 'categories,pornstars' });
+  try {
+    const response = await fetch(`https://www.eporner.com/api/v2/video/search/?${params}`, { signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data: any = await response.json();
+    if (!Array.isArray(data?.videos)) throw new Error('Missing video list');
+    const items = data.videos.flatMap((v: any) => {
+      let url: URL;
+      try { url = new URL(String(v?.url || '')); } catch { return []; }
+      if (url.protocol !== 'https:' || !(url.hostname === 'eporner.com' || url.hostname.endsWith('.eporner.com'))) return [];
+      const thumbnail = String(v.default_thumb?.src || '');
+      let image: URL | null = null;
+      try { image = new URL(thumbnail); } catch { /* omit invalid image */ }
+      return [{
+        id: String(v.id || ''),
+        title: String(v.title || '').slice(0, 200),
+        url: url.toString(),
+        thumbnail: image?.protocol === 'https:' && (image.hostname === 'eporner.com' || image.hostname.endsWith('.eporner.com')) ? image.toString() : '',
+        duration: String(v.length_min || ''),
+        views: Number(v.views) || 0,
+        categories: (Array.isArray(v.categories) ? v.categories : []).map((c: any) => String(c?.name || '').trim()).filter(Boolean).slice(0, 5),
+        performers: (Array.isArray(v.pornstars) ? v.pornstars : []).map((p: any) => String(p?.name || '').trim()).filter(Boolean).slice(0, 5),
+      }];
+    }).filter((v: any) => v.id && v.title);
+    const result = { at: Date.now(), items, unavailable: false };
+    epornerSearchCache.set(key, result);
+    return result;
+  } catch (e: any) {
+    console.warn(`[search] Eporner API request failed: ${e?.message || 'invalid response'}`);
+    return { at: Date.now(), items: [], unavailable: true };
+  }
+}
+
 publicRouter.get('/search/browse', async (req, res) => {
   const q = String(req.query.q || '').slice(0, 100);
   const limit = Math.min(24, Math.max(1, Number(req.query.limit) || 12));
   res.setHeader('Cache-Control', 'public, max-age=30');
-  const r = await browseSearch(q, { limit });
+  const [r, eporner] = await Promise.all([
+    browseSearch(q, { limit }),
+    q.trim().length >= 2 ? epornerSearch(q.trim()) : Promise.resolve({ items: [], unavailable: false }),
+  ]);
   if (q.trim() && !isBot(req)) trackSearch(q, r.performers.total + r.categories.total);
-  res.json(r);
+  res.json({ ...r, eporner: { items: eporner.items, unavailable: eporner.unavailable } });
 });
 
 /**

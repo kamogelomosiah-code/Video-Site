@@ -14,6 +14,7 @@ import { addSampleContent, removeSampleContent, sampleStatus } from '../sample';
 import { getSettings } from './public';
 import { adminVideos } from './adminVideos';
 import { clearTrendingCache } from '../videos';
+import { actorIndex, clearActorIndex, listActors } from '../actors';
 
 export const adminRouter = Router();
 adminRouter.use(requireAdmin);
@@ -77,7 +78,7 @@ const RESOURCES: Resource[] = [
     path: 'categories',
     collection: 'categories',
     label: 'category',
-    schema: { name: 'string', slug: 'string', description: 'text', order: 'number', active: 'boolean', tags: 'tags' },
+    schema: { name: 'string', slug: 'string', description: 'text', coverUrl: 'url', coverFocus: 'focus', order: 'number', active: 'boolean', tags: 'tags' },
     defaults: () => ({ active: true, order: 0, tags: [] }),
     beforeSave: async (doc, existing) => {
       if (!doc.name) throw new Error('Name is required');
@@ -183,6 +184,33 @@ adminRouter.get('/categories/suggestions', async (_req, res) => {
     .slice(0, 24)
     .map((e) => ({ ...e, name: e.name.replace(/\b\w/g, (c) => c.toUpperCase()) }));
   res.json({ counts, uncategorised: videos.filter((v) => !v.categoryKey).length, total: videos.length, suggestions });
+});
+
+adminRouter.get('/actors', async (req, res) => {
+  const q = String(req.query.q || '').slice(0, 80);
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(60, Math.max(1, Number(req.query.limit) || 60));
+  res.json(await listActors({ q, page, limit }));
+});
+
+adminRouter.put('/actors/:slug', async (req, res) => {
+  const slug = String(req.params.slug || '').toLowerCase();
+  const actor = (await actorIndex()).find((item) => item.slug === slug);
+  if (!actor) return res.status(404).json({ error: 'That performer no longer exists' });
+  const coverUrl = String(req.body?.coverUrl || '').trim();
+  if (coverUrl && !SAFE_URL.test(coverUrl)) return res.status(400).json({ error: 'Thumbnail must be an https:// address or an uploaded image' });
+  const profile = {
+    id: slug,
+    name: actor.name,
+    coverUrl,
+    coverFocus: cleanFocus(req.body?.coverFocus) ?? null,
+    updatedAt: new Date().toISOString(),
+  };
+  await db.put('actor_profiles', profile);
+  clearActorIndex();
+  clearSeoCache();
+  await logActivity('update', `Updated performer thumbnail: ${actor.name}`, (req as any).user.id);
+  res.json({ ...actor, cover: coverUrl || undefined, coverFocus: profile.coverFocus });
 });
 
 for (const r of RESOURCES) {

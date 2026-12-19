@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Check, CheckSquare, ChevronLeft, ChevronRight, ImageUp, ChevronDown, Eye, EyeOff, Download, ExternalLink, Globe, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Sparkles, Star, Tags, Trash2, Wand2, X } from 'lucide-react';
+import { Check, CheckSquare, ChevronLeft, ChevronRight, ImageUp, ChevronDown, Download, ExternalLink, Globe, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Sparkles, Star, Tags, Trash2, Wand2, X } from 'lucide-react';
 import type { Category } from '../../shared/types';
 import type { Focus } from '../../shared/image';
 import { actorPath } from '../../shared/seo';
@@ -406,6 +406,30 @@ export default function VideosAdmin() {
     else next.set(key, value);
     setParams(next, { replace: true });
   };
+  const openCuration = () => {
+    const next = new URLSearchParams(params);
+    next.set('needs', 'actors');
+    next.set('sort', 'low-engagement');
+    next.delete('status');
+    next.delete('category');
+    next.delete('q');
+    next.set('limit', '100');
+    setParams(next, { replace: true });
+  };
+  const improveSelectedThumbnails = async () => {
+    if (allMatching || !selected.size) return;
+    setBusyBulk(true);
+    try {
+      const result = await api.post<{ requested: number }>('/admin/videos/thumbs/selected', { ids: [...selected] });
+      toast(`Queued thumbnail improvement for up to ${result.requested} selected video(s)`);
+      setSelected(new Set());
+      reload();
+    } catch (x: any) {
+      toast(x.message, 'error');
+    } finally {
+      setBusyBulk(false);
+    }
+  };
 
   const ids = data?.items.map((r) => r.id) || [];
   const allOnPage = ids.length > 0 && ids.every((id) => selected.has(id));
@@ -535,6 +559,7 @@ export default function VideosAdmin() {
             <div className="absolute right-0 top-full z-30 mt-2 w-64 max-w-full rounded-2xl bg-zinc-950 p-1.5 shadow-2xl shadow-black/50">
               <Link to="/admin/videos/scrape" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm min-h-11 hover:bg-zinc-900 sm:min-h-10 md:hidden"><Globe className="h-4 w-4 text-zinc-400" /> Add from URL</Link>
               <button type="button" onClick={(e) => { closeMenu(e); setTidyOpen(true); }} data-testid="open-tidy" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900"><Wand2 className="h-4 w-4 text-zinc-400" /><span>Tidy up<span className="block text-xs text-zinc-500">Categories, tags, names and duplicates</span></span></button>
+              <button type="button" onClick={(e) => { closeMenu(e); openCuration(); }} data-testid="review-curation" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900"><Trash2 className="h-4 w-4 text-zinc-400" /><span>Review low-ranked videos<span className="block text-xs text-zinc-500">Actorless videos, lowest interactions first</span></span></button>
               <button type="button" onClick={(e) => { closeMenu(e); autoSort(); }} disabled={sorting} data-testid="auto-categorise" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900 disabled:opacity-50"><Sparkles className="h-4 w-4 text-zinc-400" /><span>Auto-categorise<span className="block text-xs text-zinc-500">Sort videos that have no category</span></span></button>
               <button type="button" onClick={(e) => { closeMenu(e); exportAll(); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900"><Download className="h-4 w-4 text-zinc-400" /><span>Export all<span className="block text-xs text-zinc-500">Download every video as JSON</span></span></button>
             </div>
@@ -553,7 +578,7 @@ export default function VideosAdmin() {
           </span>
         </div>
       </div>
-      <HdAllBar onDone={reload} />
+      <HdAllBar onDone={reload} reloadKey={version} />
 
       <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:rounded-2xl md:bg-zinc-900/50 md:p-2 2xl:flex-nowrap">
         <div className="flex flex-1 gap-2 md:min-w-[16rem]">
@@ -588,6 +613,7 @@ export default function VideosAdmin() {
           <option value="oldest">Oldest first</option>
           <option value="updated">Recently edited</option>
           <option value="views">Most viewed</option>
+          <option value="low-engagement">Lowest interactions</option>
           <option value="likes">Most liked</option>
           <option value="source-views">Most viewed on its site</option>
           <option value="source-newest">Newest on its site</option>
@@ -613,6 +639,9 @@ export default function VideosAdmin() {
         </div>
       )}
 
+      {needs === 'actors' && sort === 'low-engagement' && (
+        <Alert kind="info">Review these actorless videos from lowest views and likes first. Select videos to remove them; nothing is deleted automatically.</Alert>
+      )}
       {/* Phones: status, category and order live behind the filter button, so the list starts right under the search. */}
       {showFilters && (
         <div className="grid grid-cols-2 gap-2 md:hidden" data-testid="mobile-filters">
@@ -640,6 +669,7 @@ export default function VideosAdmin() {
             <option value="oldest">Oldest first</option>
             <option value="updated">Recently edited</option>
             <option value="views">Most viewed</option>
+            <option value="low-engagement">Lowest interactions</option>
             <option value="likes">Most liked</option>
             <option value="source-views">Most viewed on its site</option>
             <option value="source-newest">Newest on its site</option>
@@ -653,6 +683,9 @@ export default function VideosAdmin() {
           <span className="text-sm font-medium">{selectionCount.toLocaleString()} selected</span>
           {/* Delete sits next to the count so it is always visible on a phone (the bar wraps, it never scrolls off-screen). */}
           <Button variant="danger" loading={busyBulk} onClick={() => bulk('delete')}><Trash2 className="h-4 w-4" /> Delete</Button>
+          <Button variant="secondary" loading={busyBulk} disabled={allMatching || selected.size > 100} onClick={improveSelectedThumbnails} title={allMatching ? 'Select up to 100 videos individually' : 'Find better images for selected low-resolution thumbnails'}>
+            <ImageUp className="h-4 w-4" /> Improve thumbnails
+          </Button>
           <Button variant="secondary" loading={busyBulk} onClick={() => bulk('publish')}>Show</Button>
           <Button variant="secondary" loading={busyBulk} onClick={() => bulk('unpublish')}>Hide</Button>
           <Button variant="secondary" loading={busyBulk} onClick={() => setListsOpen(true)} data-testid="bulk-tags"><Tags className="h-4 w-4" /> Tags &amp; names</Button>
@@ -724,10 +757,10 @@ export default function VideosAdmin() {
         </Empty>
       ) : (
         <>
-        {/* Phones: tap a card to edit it. Show/Hide and Trending are one tap on the card. */}
-        <ul className={cx('space-y-2 md:hidden', loading && 'opacity-60')} data-testid="admin-cards">
+        {/* Phones: a two-column video grid; tapping a card edits it, or selects it in select mode. */}
+        <ul className={cx('grid grid-cols-2 gap-3 md:hidden', loading && 'opacity-60')} data-testid="admin-cards">
           {selectMode && (
-            <li className="flex items-center justify-between px-1 text-sm text-zinc-400">
+            <li className="col-span-2 flex items-center justify-between px-1 text-sm text-zinc-400">
               <span>Tap videos to select</span>
               <span className="flex gap-3">
                 <button type="button" className="font-medium text-brand-400" onClick={() => setSelected(new Set(ids))}>This page</button>
@@ -740,67 +773,34 @@ export default function VideosAdmin() {
             return (
               <li
                 key={r.id}
-                className={cx('flex items-center overflow-hidden rounded-2xl', on ? 'bg-brand-500/10' : 'bg-zinc-900/50')}
+                className={cx('overflow-hidden rounded-2xl', on ? 'bg-brand-500/10' : 'bg-zinc-900/50')}
                 data-testid="admin-card"
               >
-                {/* One compact row: tap to edit (or select); the two icons change it in place */}
                 <button
                   type="button"
                   onClick={() => (selectMode ? toggle(r.id) : setEditing(r))}
-                  className="ripple flex min-w-0 flex-1 items-center gap-3 p-2.5 text-left"
+                  className="ripple block w-full text-left"
                   aria-label={selectMode ? `Select ${r.title}` : `Edit ${r.title}`}
                 >
-                  {selectMode && (
-                    <span className={cx('flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors', on ? 'border-brand-500 bg-brand-500 text-[var(--on-accent)]' : 'border-zinc-600')} aria-hidden>
-                      {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
-                    </span>
-                  )}
-                  <span className="relative shrink-0">
-                    <Thumb src={r.thumbnailUrl} focus={r.thumbFocus} alt="" className={cx('h-14 w-24 rounded-lg', !r.published && 'opacity-40 grayscale')} />
-                    <HdBadge v={r} onClick={() => setFinding(r)} />
+                  <span className="relative block">
+                    <Thumb src={r.thumbnailUrl} focus={r.thumbFocus} alt="" className={cx('aspect-video w-full rounded-none', !r.published && 'opacity-40 grayscale')} />
+                    {selectMode && (
+                      <span className={cx('absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-full border-2 transition-colors', on ? 'border-brand-500 bg-brand-500 text-[var(--on-accent)]' : 'border-white bg-black/60')} aria-hidden>
+                        {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                      </span>
+                    )}
+                    <HdBadge v={r} />
                     {r.duration && <span className="absolute bottom-1 right-1 on-media rounded bg-black/80 px-1 text-[10px] font-medium leading-4">{r.duration}</span>}
                   </span>
-                  <span className="min-w-0 flex-1">
+                  <span className="block min-w-0 p-2">
                     <span className={cx('line-clamp-2 block text-sm font-medium leading-snug', !r.published && 'text-zinc-400')}>{r.title}</span>
-                    <span className="mt-1 flex items-center gap-1.5 truncate text-xs text-zinc-500">
+                    <span className="mt-1 block truncate text-xs text-zinc-500">
                       {!r.published && <span className="rounded bg-zinc-800 px-1.5 py-px font-medium text-zinc-300">Hidden</span>}
                       {r.featured && <span className="rounded bg-brand-500/15 px-1.5 py-px font-medium text-brand-300">Trending</span>}
-                      <span className="truncate">{formatViews(r.views)} {r.views === 1 ? 'view' : 'views'}{r.actors?.length ? ` · ${r.actors.slice(0, 2).join(', ')}` : ''}</span>
+                      <span>{formatViews(r.views)} views{r.actors?.length ? ` · ${r.actors.slice(0, 2).join(', ')}` : ' · No performers'}</span>
                     </span>
                   </span>
                 </button>
-                {!selectMode && (
-                  <div className="grid shrink-0 grid-cols-2 pr-1">
-                    <button
-                      type="button"
-                      onClick={() => setFinding(r)}
-                      className={cx('ripple col-span-2 flex h-11 w-full items-center justify-center rounded-full sm:h-10', r.thumbHd === false ? 'text-amber-300' : 'text-zinc-500 hover:text-zinc-300')}
-                      aria-label={`Find a better picture for ${r.title}`}
-                      data-testid="find-image"
-                    >
-                      <ImageUp className="h-[18px] w-[18px]" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => quick(r, r.featured ? 'unpin' : 'pin')}
-                      className={cx('ripple flex h-11 w-11 items-center justify-center rounded-full sm:h-10 sm:w-10', r.featured ? 'text-brand-400' : 'text-zinc-500 hover:text-zinc-300')}
-                      aria-pressed={r.featured}
-                      aria-label={r.featured ? `Remove ${r.title} from Trending` : `Add ${r.title} to Trending`}
-                    >
-                      <Star className={cx('h-[18px] w-[18px]', r.featured && 'fill-current')} />
-                    </button>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={r.published}
-                      onClick={() => quick(r, r.published ? 'unpublish' : 'publish')}
-                      className={cx('ripple flex h-11 w-11 items-center justify-center rounded-full sm:h-10 sm:w-10', r.published ? 'text-zinc-300' : 'text-zinc-600')}
-                      aria-label={`${r.published ? 'Hide' : 'Show'} ${r.title}`}
-                    >
-                      {r.published ? <Eye className="h-[18px] w-[18px]" /> : <EyeOff className="h-[18px] w-[18px]" />}
-                    </button>
-                  </div>
-                )}
               </li>
             );
           })}

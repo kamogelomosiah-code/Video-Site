@@ -5,7 +5,7 @@ import type { Category, PublicVideo } from '../../shared/types';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { useSeo } from '../lib/seo';
-import { actorPath, categoryPath, tagLabel, tagPath } from '../../shared/seo';
+import { actorPath, categoryPath, tagLabel, tagPath, videoPath } from '../../shared/seo';
 import type { Actor } from './Actors';
 import { useDebounced, useFetch } from '../lib/utils';
 import { AdSlot, GridSkeleton, Thumb, VideoGrid } from '../components/Media';
@@ -14,6 +14,8 @@ import { rememberPlace } from '../lib/track';
 import { Alert, Button, Empty, cx } from '../components/ui';
 
 type Page = { items: PublicVideo[]; total: number; page: number; pages: number; loose?: boolean };
+type Trending = { items: PublicVideo[]; tags: string[] };
+type ListedCategory = Category & { count: number };
 const chunk = <T,>(list: T[], n: number) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 
 type ActorDetails = Actor & { related: Actor[]; tags: string[]; categories: string[] };
@@ -42,6 +44,7 @@ function BackToTop() {
 
 /** Admin-managed featured pictures at the top of the home page. */
 export type Slide = { id: string; image: string; focus?: any; title: string; text?: string; callout?: string; link?: string; buttonLabel?: string };
+const fromVideo = (v: PublicVideo): Slide => ({ id: v.id, image: v.thumbnailUrl || '', focus: v.thumbFocus, title: v.title, text: v.creatorName, link: videoPath(v) });
 /** The slide's button: pages on this site open in place, other websites in a new tab. */
 function SlideButton({ s }: { s: Slide }) {
   const cls = 'ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold sm:h-10 text-zinc-950 shadow-lg transition-colors hover:bg-zinc-200';
@@ -119,7 +122,8 @@ function Slides({ items, callout }: { items: Slide[]; callout: string }) {
 }
 
 /** The top of the home page: rotating featured videos (if any), then the search box. */
-function Hero({ slides, loading }: {
+function Hero({ tags, slides, loading }: {
+  tags: string[];
   slides: Slide[];
   /** The featured videos are still on their way: keep their space so nothing below jumps when they arrive. */
   loading?: boolean;
@@ -144,6 +148,15 @@ function Hero({ slides, loading }: {
         <div className={cx(!show ? 'mx-auto mt-6 max-w-2xl text-left' : 'md:hidden')}>
           <SiteSearch variant="hero" />
         </div>
+        {tags.length > 0 && (
+          <div className={cx('scrollbar-none -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0', !show && 'sm:justify-center', show && 'md:mt-0')}>
+            {tags.map((t) => (
+              <Link key={t} to={tagPath(t)} className="ripple flex h-11 shrink-0 items-center rounded-lg border border-zinc-800 px-3 text-xs text-zinc-300 transition-colors hover:bg-white/[.06] hover:text-white sm:h-8">
+                #{t}
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );
@@ -163,6 +176,7 @@ export default function Home() {
   const tag = (route.tag || '').toLowerCase();
   const actor = (route.actor || '').toLowerCase();
   const q = urlQ.trim(); // the search box sends people to /?q=…
+  const listing = category !== 'all' || !!tag || !!actor;
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<PublicVideo[]>([]);
   const [meta, setMeta] = useState({ total: 0, pages: 0, loose: false });
@@ -172,7 +186,9 @@ export default function Home() {
   const order = 'newest';
   useEffect(() => setPage(1), [q, category, tag, actor]);
 
-  const { data: categories } = useFetch(() => api.get<Category[]>('/categories'), []);
+  const { data: categoryData } = useFetch(() => api.get<ListedCategory[]>('/categories'), []);
+  const categories = categoryData ?? undefined;
+  const { data: trending } = useFetch(() => api.get<Trending>('/trending'), []);
   const { data: actorInfo, loading: actorLoading } = useFetch(() => (actor ? api.get<ActorDetails>(`/actors/${encodeURIComponent(actor)}`).catch(() => null) : Promise.resolve(null)), [actor]);
   const heroFetch = useFetch(() => api.get<Slide[]>('/hero').catch(() => [] as Slide[]), []);
   const heroList = heroFetch.loading ? undefined : heroFetch.data || [];
@@ -183,6 +199,12 @@ export default function Home() {
 
   useEffect(() => {
     let alive = true;
+    if (!listing) {
+      setItems([]);
+      setMeta({ total: 0, pages: 0, loose: false });
+      setLoading(false);
+      return () => { alive = false; };
+    }
     setLoading(true);
     setError('');
     const qs = new URLSearchParams({ page: String(page), limit: '48' });
@@ -205,7 +227,7 @@ export default function Home() {
     return () => {
       alive = false;
     };
-  }, [q, category, tag, actor, page]);
+  }, [q, category, tag, actor, page, listing]);
 
 
 
@@ -221,7 +243,6 @@ export default function Home() {
     io.observe(el);
     return () => io.disconnect();
   }, [loading, page, meta.pages]);
-  const listing = category !== 'all' || !!tag || !!actor; // a category, tag or performer landing page
   const actorName = actorInfo?.name || (actorLoading ? '' : actor.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
   const heading = actor ? actorName : tag ? `${tagLabel(tag)} videos` : cat ? `${cat.name} videos` : '';
   useSeo(
@@ -261,27 +282,57 @@ export default function Home() {
             </div>
           )}
         </header>
-      ) : (
-        <Hero
-          slides={heroList || []}
-          loading={heroList === undefined}
-        />
-      )}
+      ) : <Hero
+        tags={trending?.tags || []}
+        slides={heroList?.length ? heroList : (trending?.items || []).filter((v) => v.thumbnailUrl).slice(0, 5).map(fromVideo)}
+        loading={!trending || heroList === undefined}
+      />}
 
-      <h2 className="mb-1 scroll-mt-24 text-lg font-bold" id="list-title">
-        {listing ? 'Videos' : 'All videos'}
-      </h2>
+      {!listing && (
+        <section className="mb-8" aria-labelledby="browse-categories-title" data-testid="home-categories">
+          <div className="mb-4 flex items-end justify-between gap-3">
+            <div>
+              <h2 id="browse-categories-title" className="text-xl font-bold">Browse categories</h2>
+              <p className="mt-1 text-sm text-zinc-400">Choose a category to explore its videos.</p>
+            </div>
+          </div>
+          {categories === undefined ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" aria-busy="true" aria-label="Loading categories">
+              {Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton aspect-video rounded-2xl" />)}
+            </div>
+          ) : categories.length ? (
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" data-testid="category-cards">
+              {categories.map((c) => (
+                <li key={c.slug}>
+                  <Link to={categoryPath(c.slug)} className="group block min-h-11 overflow-hidden rounded-2xl bg-zinc-900 outline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400" data-testid="category-card">
+                    <div className="relative aspect-video overflow-hidden bg-zinc-800">
+                      {c.thumbnailUrl && <Thumb src={c.thumbnailUrl} focus={c.thumbFocus} alt="" className="h-full w-full transition-transform duration-300 group-hover:scale-105" />}
+                      <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-transparent" />
+                      <span className="absolute inset-x-3 bottom-3">
+                        <span className="block truncate text-base font-bold text-white">{c.name}</span>
+                        <span className="text-xs text-zinc-200">{c.count.toLocaleString()} videos</span>
+                      </span>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty title="No categories yet" icon={<Film className="h-10 w-10" />}>Videos will appear here once they have categories.</Empty>
+          )}
+        </section>
+      )}
+      {listing && <h2 className="mb-1 scroll-mt-24 text-lg font-bold" id="list-title">Videos</h2>}
       {/* The category chips stay just under the top bar while you scroll, so switching is always one tap away. */}
-      {!!categories?.length && !tag && !actor && (
+      {!!categories?.length && listing && !tag && !actor && (
         <div className="sticky top-16 z-30 -mx-4 mb-4 bg-zinc-950 px-4 py-2.5" data-testid="chip-bar">
-          <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4" role="tablist" aria-label="Categories">
-            {[{ slug: 'all', name: 'All' }, ...categories].map((c) => (
+          <nav className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4" aria-label="Categories">
+            {[{ id: 'all', slug: 'all', name: 'All', count: 0, order: 0, active: true }, ...categories].map((c) => (
               // Real links, so search engines can follow them to each category page.
               <Link
                 key={c.slug}
                 to={c.slug === 'all' ? '/' : categoryPath(c.slug)}
-                role="tab"
-                aria-selected={category === c.slug}
+                aria-current={category === c.slug ? 'page' : undefined}
                 className={cx(
                   // Material filter chip: a check appears when it's on
                   'ripple flex h-11 shrink-0 items-center gap-1.5 rounded-lg border sm:h-9 px-3.5 text-sm',
@@ -290,21 +341,21 @@ export default function Home() {
               >
                 {category === c.slug && <Check className="h-4 w-4" strokeWidth={2.6} />}
                 {c.name}
-                {(c as any).count > 0 && <span className="text-xs font-normal opacity-60">{(c as any).count}</span>}
+                {c.slug !== 'all' && c.count > 0 && <span className="text-xs font-normal opacity-60">{c.count}</span>}
               </Link>
             ))}
             {/* Performers are one tap away too (phones have no header menu). */}
-          </div>
+          </nav>
         </div>
       )}
-      {(!categories?.length || tag || actor) && <div className="mb-4" />}
+      {listing && (!categories?.length || tag || actor) && <div className="mb-4" />}
 
-      {error && <Alert>{error}</Alert>}
-      {loading && page === 1 ? (
+      {listing && error && <Alert>{error}</Alert>}
+      {listing && loading && page === 1 ? (
         <GridSkeleton />
-      ) : items.length === 0 && !error ? (
+      ) : listing && items.length === 0 && !error ? (
         <Empty title="No videos here yet" icon={<Film className="h-10 w-10" />}>{settings.siteName} is adding videos — check back soon.</Empty>
-      ) : (
+      ) : listing ? (
         <>
           {/* The entire feed is shown here, with categories available from the filter chips above. */}
           {blocks.map((block, i) => {
@@ -336,7 +387,7 @@ export default function Home() {
             )
           )}
         </>
-      )}
+      ) : null}
       <BackToTop />
     </div>
   );
