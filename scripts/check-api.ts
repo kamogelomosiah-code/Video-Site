@@ -55,7 +55,7 @@ async function main() {
   const admin = login.data.token as string;
 
   // --- Bulk import (2,000 rows in batches of 500, like the import page) ---
-  const rows = Array.from({ length: 2000 }, (_, i) => ({
+  const rows: Record<string, unknown>[] = Array.from({ length: 2000 }, (_, i) => ({
     title: `${TAG} video ${i}`,
     link: `https://videos.example.org/${TAG.toLowerCase()}/${i}`,
     thumbnail: `https://img.example.org/${i}.jpg`,
@@ -76,6 +76,14 @@ async function main() {
   check('import reports the 2 bad rows without stopping', failed === 2, `failed ${failed}`);
   const again = await api('POST', '/api/admin/videos/import', { items: rows.slice(0, 500), mode: 'skip' }, admin);
   check('re-importing the same rows skips them', again.data.skipped === 500 && again.data.created === 0, JSON.stringify({ c: again.data.created, s: again.data.skipped }));
+  const noCategory = await api('POST', '/api/admin/videos/import', {
+    items: [{ title: `${TAG} category fallback`, link: `https://videos.example.org/${TAG.toLowerCase()}/fallback` }],
+    mode: 'skip',
+    createCategories: true,
+  }, admin);
+  const fallbackVideo = (await api('GET', `/api/admin/videos?q=${TAG.toLowerCase()}+category+fallback`, undefined, admin)).data.items?.[0];
+  check('import assigns a category when none can be inferred', noCategory.data.created === 1 && !!fallbackVideo?.category, fallbackVideo?.category || 'missing category');
+  if (fallbackVideo?.id) await api('DELETE', `/api/admin/videos/${fallbackVideo.id}`, undefined, admin);
   const newCat = await api('GET', '/api/admin/categories', undefined, admin);
   check('missing categories are created from the file', newCat.data.some((c: any) => String(c.name).toLowerCase() === 'brand new category'));
 
@@ -145,6 +153,16 @@ async function main() {
 
   // --- Users, passkeys and password hints ---
   const email = `${TAG.toLowerCase()}@example.org`;
+  const creatorEmail = `creator-${TAG.toLowerCase()}@example.org`;
+  const creatorSignup = await api('POST', '/api/auth/register', {
+    name: 'Role Test',
+    email: creatorEmail,
+    password: 'Blue!Ocean#2026',
+    hint: 'a test hint',
+    role: 'CREATOR',
+    passkey: false,
+  });
+  check('public sign-up always creates a regular user', creatorSignup.status === 201 && creatorSignup.data.user?.role === 'CONSUMER', `status ${creatorSignup.status}`);
   // Sign-up starts with a passkey challenge; the account is only created once the passkey is saved on a device.
   const reg = await api('POST', '/api/auth/register', { name: 'API Test', email, password: 'Blue!Ocean#2026', hint: 'a test hint' });
   check('sign-up starts with a passkey challenge', reg.status === 200 && !!reg.data.challengeId && !!reg.data.options?.challenge, `status ${reg.status}`);
@@ -172,10 +190,11 @@ async function main() {
   const left = await api('GET', `/api/videos?q=${TAG.toLowerCase()}`);
   check('test videos cleaned up', left.data.total === 0);
   const users: any[] = (await api('GET', '/api/admin/users', undefined, admin)).data;
-  const mine = users.find((u) => u.email === email);
-  if (mine) await api('DELETE', `/api/admin/users/${mine.id}`, undefined, admin);
+  for (const mine of users.filter((u) => u.email === email || u.email === creatorEmail)) {
+    await api('DELETE', `/api/admin/users/${mine.id}`, undefined, admin);
+  }
   const after: any[] = (await api('GET', '/api/admin/users', undefined, admin)).data;
-  check('test user cleaned up', !after.some((u) => u.email === email));
+  check('test users cleaned up', !after.some((u) => u.email === email || u.email === creatorEmail));
 
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length) {

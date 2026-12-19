@@ -15,6 +15,7 @@ interface Scraped { title: string; link: string; thumbnail?: string; description
   thumbnails?: string[]; uploadDate?: string; sourceViews?: number; sourceRating?: number; quality?: string; studio?: string }
 type Suggestion = { slug: string; name: string; confidence: number; reasons: string[]; isNew?: boolean; also?: string[] };
 type Result = { url: string; ok: true; source: string; videos: Scraped[]; via?: string[]; pages?: string[] } | { url: string; ok: false; error: string };
+type EpornerResult = { ok: true; videos: Scraped[]; page: number; totalPages: number; totalCount: number };
 type Row = Scraped & { key: string; selected: boolean; category: string; from: string; order: number };
 
 /** How much a found video tells us (a picture, names, tags, description, numbers from its site). */
@@ -36,14 +37,21 @@ export default function AddFromUrl() {
   usePageTitle('Admin · Add from URL');
   const { toast } = useToast();
   const { data: categories } = useFetch(() => api.get<Category[]>('/admin/categories'), []);
+  const [sourceMode, setSourceMode] = useState<'url' | 'eporner'>('url');
   const [text, setText] = useState('');
+  const [epornerQuery, setEpornerQuery] = useState('');
+  const [epornerOrder, setEpornerOrder] = useState('latest');
+  const [epornerPage, setEpornerPage] = useState(1);
+  const [epornerTotalPages, setEpornerTotalPages] = useState(1);
+  const [epornerTotalCount, setEpornerTotalCount] = useState(0);
+  const [sourceCategory, setSourceCategory] = useState('');
+  const [sourceActor, setSourceActor] = useState('');
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [errors, setErrors] = useState<{ url: string; error: string }[]>([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [scan, setScan] = useState(true);
-  const [pages, setPages] = useState(3);
   const [details, setDetails] = useState(true);
   const [onlyUnsorted, setOnlyUnsorted] = useState(false);
   const [filter, setFilter] = useState('');
@@ -69,8 +77,8 @@ export default function AddFromUrl() {
     try {
       let results: Result[];
       if (scan) {
-        // Scan each page for every video on it (a few pages at a time).
-        results = await Promise.all(urls.slice(0, 10).map((url) => api.post<Result>('/admin/videos/scan', { url, pages, details }).catch((x: any) => ({ url, ok: false as const, error: x.message }))));
+        // Scan only each submitted page for every video listed on it.
+        results = await Promise.all(urls.slice(0, 10).map((url) => api.post<Result>('/admin/videos/scan', { url, details }).catch((x: any) => ({ url, ok: false as const, error: x.message }))));
       } else {
         results = (await api.post<{ results: Result[] }>('/admin/videos/scrape', { urls: urls.slice(0, 25) })).results;
         // Suggest where each one goes.
@@ -98,10 +106,48 @@ export default function AddFromUrl() {
     }
   };
 
+  const searchEporner = async (page: number) => {
+    setBusy(true);
+    setError('');
+    setDone(null);
+    try {
+      const result = await api.post<EpornerResult>('/admin/videos/eporner/search', {
+        query: epornerQuery.trim(),
+        order: epornerOrder,
+        page,
+      });
+      setRows(result.videos.map((v, i) => ({
+        ...v,
+        key: `eporner:${v.link}`,
+        selected: false,
+        category: v.suggested?.slug || '',
+        from: v.link,
+        order: i,
+      })));
+      setErrors([]);
+      setVia(['Eporner official API']);
+      setEpornerPage(result.page);
+      setEpornerTotalPages(result.totalPages);
+      setEpornerTotalCount(result.totalCount);
+      setSourceCategory('');
+      setSourceActor('');
+      if (!result.videos.length) setError('No videos found on this Eporner API page.');
+    } catch (x: any) {
+      setError(x.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const checked = rows.filter((r) => r.selected);
+  const sourceCategories = [...new Set(rows.flatMap((r) => r.genres || []))].sort((a, b) => a.localeCompare(b));
+  const sourceActors = [...new Set(rows.flatMap((r) => r.people || []))].sort((a, b) => a.localeCompare(b));
   const shown = rows
-    .filter((r) => (!onlyUnsorted || !r.category) && (!filter || `${r.title} ${r.creator || ''} ${r.studio || ''} ${(r.people || []).join(' ')} ${r.link}`.toLowerCase().includes(filter.toLowerCase())))
+    .filter((r) => (!onlyUnsorted || !r.category)
+      && (!filter || `${r.title} ${r.creator || ''} ${r.studio || ''} ${(r.people || []).join(' ')} ${(r.genres || []).join(' ')} ${(r.tags || []).join(' ')} ${r.link}`.toLowerCase().includes(filter.toLowerCase()))
+      && (!sourceCategory || r.genres?.includes(sourceCategory))
+      && (!sourceActor || r.people?.includes(sourceActor)))
     .sort((a, b) =>
       order === 'details' ? richness(b) - richness(a) || a.order - b.order
       : order === 'views' ? (b.sourceViews || 0) - (a.sourceViews || 0) || a.order - b.order
@@ -145,8 +191,8 @@ export default function AddFromUrl() {
     }
   };
 
-  const stepNow = Math.min(7, Math.floor(elapsed / 6));
-  const STEPS = ['the page', 'its next pages', 'feeds', 'a real browser', 'the video sitemap', 'the site’s video pages', 'the site’s search', 'each video’s page'];
+  const STEPS = ['the submitted page', 'JavaScript-loaded content', 'each video’s details'];
+  const stepNow = Math.min(STEPS.length - 1, Math.floor(elapsed / 6));
   // Well-known genres the site has no category for yet, suggested for some videos: offered as "(new)" and
   // created when those videos are added.
   const newCats = new Map<string, string>();
@@ -166,32 +212,24 @@ export default function AddFromUrl() {
       <div>
         <h1 className="text-2xl font-bold">Add from URL</h1>
         <p className="mt-1 max-w-3xl text-sm text-zinc-400">
-          Paste a link to one video, or to a page that lists many. We look through the page and the rest of the site in several ways until we find the videos,
-          read their details, pick a category, and let you check everything before anything is added.
+          Import links from a page or search Eporner’s official API. Review the categories and performers before anything is added.
         </p>
       </div>
 
-      <section className="space-y-4 rounded-2xl bg-zinc-900/50 p-4 sm:p-6">
+      <div className="flex gap-2" role="tablist" aria-label="Video source">
+        <button type="button" role="tab" aria-selected={sourceMode === 'url'} onClick={() => setSourceMode('url')} className={cx('min-h-11 rounded-xl px-4 text-sm font-semibold', sourceMode === 'url' ? 'bg-brand-500 text-[var(--on-accent)]' : 'bg-zinc-900 text-zinc-300')}>From links</button>
+        <button type="button" role="tab" aria-selected={sourceMode === 'eporner'} onClick={() => setSourceMode('eporner')} className={cx('min-h-11 rounded-xl px-4 text-sm font-semibold', sourceMode === 'eporner' ? 'bg-brand-500 text-[var(--on-accent)]' : 'bg-zinc-900 text-zinc-300')}>Eporner API</button>
+      </div>
+
+      {sourceMode === 'url' ? <section className="space-y-4 rounded-2xl bg-zinc-900/50 p-4 sm:p-6">
         <label className="block space-y-1.5">
           <span className="block text-sm font-medium text-zinc-300">Links <span className="font-normal text-zinc-500">· one per line</span></span>
           <Textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={'https://www.example.com/watch/123\nhttps://www.example.com/videos'} className="font-mono text-xs sm:text-sm" spellCheck={false} />
         </label>
         <div className="grid gap-3 lg:grid-cols-2">
-          <span data-testid="scan-mode-wrap"><Toggle label="Find every video on the page" hint="For list pages: follows Next pages, feeds, sitemaps and the site’s own search. Off: read each link as one video." checked={scan} onChange={setScan} /></span>
+          <span data-testid="scan-mode-wrap"><Toggle label="Find every video on the page" hint="Reads all video links shown on this page only. Off: read each link as one video." checked={scan} onChange={setScan} /></span>
           {scan && <Toggle label="Open each video’s page" hint="Reads tags, people, captions and the full-size picture. Better categories; a little slower." checked={details} onChange={setDetails} />}
         </div>
-        {scan && (
-          <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-300">
-            <span className="text-zinc-400">“Next” pages to follow</span>
-            <div className="inline-flex flex-wrap rounded-full bg-zinc-900/70 p-1" role="radiogroup" aria-label="Pages to follow" data-testid="scan-pages">
-              {[1, 3, 5, 10, 20].map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={pages === n} onClick={() => setPages(n)} className={cx('h-11 rounded-full px-4 text-sm font-medium transition-colors sm:h-8 sm:px-3 sm:text-xs', pages === n ? 'bg-brand-500 text-[var(--on-accent)]' : 'text-zinc-400 hover:text-white')}>
-                  {n === 1 ? 'Just this one' : n}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
         <div className="flex flex-col gap-3 border-t border-white/[.06] pt-4 sm:flex-row sm:items-center">
           <Button onClick={fetchAll} loading={busy} disabled={!urls.length} data-testid="fetch-urls" className="w-full sm:w-auto">
             {!busy && <Search className="h-4 w-4" />} {busy ? 'Searching…' : scan ? 'Find videos' : 'Read details'}{urls.length > 1 ? ` (${Math.min(urls.length, scan ? 10 : 25)} links)` : ''}
@@ -212,7 +250,35 @@ export default function AddFromUrl() {
             </ul>
           </Alert>
         )}
-      </section>
+      </section> : (
+        <section className="space-y-4 rounded-2xl bg-zinc-900/50 p-4 sm:p-6">
+          <p className="text-sm text-zinc-400">
+            Search one page at a time (up to 50 videos), or enter an 11-character video ID to look up one item. Filter results by source category or performer. The official API imports links and metadata, not video files.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+            <Input value={epornerQuery} onChange={(e) => setEpornerQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void searchEporner(1); } }} maxLength={100} placeholder="Search words or video ID (blank = latest)" aria-label="Search Eporner" />
+            <Select value={epornerOrder} onChange={(e) => setEpornerOrder(e.target.value)} aria-label="Eporner sort order">
+              <option value="latest">Latest</option>
+              <option value="most-popular">Most popular</option>
+              <option value="top-weekly">Top this week</option>
+              <option value="top-monthly">Top this month</option>
+              <option value="top-rated">Top rated</option>
+              <option value="longest">Longest</option>
+              <option value="shortest">Shortest</option>
+            </Select>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={() => void searchEporner(1)} loading={busy} data-testid="search-eporner"><Search className="h-4 w-4" /> Search Eporner</Button>
+            {epornerTotalCount > 0 && <span className="text-sm text-zinc-400">{epornerTotalCount.toLocaleString()} matching videos · page {epornerPage} of {epornerTotalPages}</span>}
+            <div className="ml-auto flex gap-2">
+              <Button variant="secondary" disabled={busy || epornerPage <= 1} onClick={() => void searchEporner(epornerPage - 1)}>Previous</Button>
+              <Button variant="secondary" disabled={busy || epornerPage >= epornerTotalPages} onClick={() => void searchEporner(epornerPage + 1)}>Next</Button>
+            </div>
+          </div>
+          {error && <Alert>{error}</Alert>}
+          <p className="text-xs text-zinc-500">Choose videos to import after reviewing their source categories and performers. See the <a className="underline hover:text-zinc-300" href="https://www.eporner.com/api/v2/#terms" target="_blank" rel="noopener noreferrer">Eporner API terms</a>.</p>
+        </section>
+      )}
 
       {rows.length > 0 && (
         <section className="overflow-hidden rounded-2xl bg-zinc-900/50">
@@ -233,6 +299,18 @@ export default function AddFromUrl() {
                 <option value="newest">Newest on its site</option>
                 <option value="uncategorised">Needs a category first</option>
               </Select>
+              {sourceMode === 'eporner' && sourceCategories.length > 0 && (
+                <Select value={sourceCategory} onChange={(e) => setSourceCategory(e.target.value)} className="md:w-52" aria-label="Filter by Eporner category">
+                  <option value="">All source categories</option>
+                  {sourceCategories.map((name) => <option key={name} value={name}>{name}</option>)}
+                </Select>
+              )}
+              {sourceMode === 'eporner' && sourceActors.length > 0 && (
+                <Select value={sourceActor} onChange={(e) => setSourceActor(e.target.value)} className="md:w-52" aria-label="Filter by Eporner performer">
+                  <option value="">All source performers</option>
+                  {sourceActors.map((name) => <option key={name} value={name}>{name}</option>)}
+                </Select>
+              )}
               <Select value="" onChange={(e) => setRows((rs) => rs.map((r) => (r.selected ? { ...r, category: e.target.value === '__none' ? '' : e.target.value } : r)))} className="md:w-56" aria-label="Category for all selected">
                 <option value="">Set category for selected…</option>
                 <option value="__none">No category</option>

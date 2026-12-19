@@ -131,7 +131,7 @@ authRouter.post('/register', async (req, res) => {
   const wait = lockedFor(registerKey, 10);
   if (wait) return tooMany(res, wait);
 
-  const { name, email, password, pin, questions, role, hint, source } = req.body || {};
+  const { name, email, password, pin, questions, hint, source } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanName = String(name || '').trim();
   if (!cleanName) return res.status(400).json({ error: 'Please enter your name' });
@@ -167,7 +167,7 @@ authRouter.post('/register', async (req, res) => {
     name: cleanName,
     email: cleanEmail,
     username: cleanEmail,
-    role: role === 'CREATOR' ? 'CREATOR' : 'CONSUMER', // public sign-up can never create admins
+    role: 'CONSUMER',
     verified: false,
     avatarUrl: '',
     bio: '',
@@ -188,7 +188,7 @@ authRouter.post('/register', async (req, res) => {
   }
   if (!rp) {
     await db.put('users', user);
-    await logActivity('signup', `New ${user.role.toLowerCase()} account: ${user.email}`, user.id);
+    await logActivity('signup', `New user account: ${user.email}`, user.id);
     bump({ signups: 1, signupsGate: source === 'gate' ? 1 : 0 });
     return res.status(201).json({ user: publicUser(user), token: await createSession(user.id) });
   }
@@ -225,7 +225,7 @@ authRouter.post('/register/finish', async (req, res) => {
   await db.put('users', user);
   await savePasskey(user.id, cred, deviceName(req.headers['user-agent']));
   await finishChallenge(row.id);
-  await logActivity('signup', `New ${user.role.toLowerCase()} account: ${user.email}`, user.id);
+  await logActivity('signup', `New user account: ${user.email}`, user.id);
   bump({ signups: 1, signupsGate: row.source === 'gate' ? 1 : 0 });
   res.status(201).json({ user: publicUser(user), token: await createSession(user.id) });
 });

@@ -144,11 +144,11 @@ adminVideos.post('/ai-cleanup', async (req, res) => {
 });
 
 const rank = async (v: any) => { const r = await rankCategories({ title: v.title, tags: v.tags, description: v.description, creatorName: v.creator, people: [...(Array.isArray(v.people) ? v.people : []), ...(Array.isArray(v.actors) ? v.actors : [])], genres: v.genres, text: v.text }); return { suggested: r.guess, candidates: r.candidates }; };
-/** Body: { url }: finds every video on one page and returns them as a list, each with a suggested category. */
+/** Body: { url }: finds every video on the submitted page and returns them with suggested categories. */
 adminVideos.post('/scan', async (req, res) => {
   const url = String(req.body?.url || '').trim();
   if (!url) return res.status(400).json({ error: 'Paste a link to a page' });
-  const r = await scanUrl(url, { pages: Number(req.body?.pages) || 1, details: req.body?.details !== false });
+  const r = await scanUrl(url, { details: req.body?.details !== false });
   if (!r.ok) return res.json(r);
   // Which of these are already on the site, and where each would go.
   const keys = r.videos.map((v) => linkKey(v.link));
@@ -156,6 +156,100 @@ adminVideos.post('/scan', async (req, res) => {
   for (let i = 0; i < keys.length; i += 500) for (const d of await db.find<any>('media', { filter: { linkKey: { $in: keys.slice(i, i + 500) } } })) have.add(d.linkKey);
   const videos = await Promise.all(r.videos.map(async (v) => ({ ...v, exists: have.has(linkKey(v.link)), ...(await rank(v)) })));
   res.json({ ...r, videos });
+});
+
+/** Searches one bounded page from Eporner's official API; nothing is saved until reviewed and imported. */
+adminVideos.post('/eporner/search', async (req, res) => {
+  const query = String(req.body?.query || '').trim().slice(0, 100) || 'all';
+  const singleId = /^[A-Za-z0-9]{11}$/.test(query);
+  const page = Math.max(1, Math.min(100_000, Math.floor(Number(req.body?.page) || 1)));
+  const orders = new Set(['latest', 'longest', 'shortest', 'top-rated', 'most-popular', 'top-weekly', 'top-monthly']);
+  const order = orders.has(String(req.body?.order)) ? String(req.body.order) : 'latest';
+  const params = new URLSearchParams(singleId
+    ? { id: query, thumbsize: 'big', thumbs: 'default', fields: 'categories,pornstars,quality' }
+    : { query, page: String(page), per_page: '50', order, thumbsize: 'big', thumbs: 'default', fields: 'categories,pornstars,quality' });
+  const endpoint = singleId ? 'video/id' : 'video/search';
+
+  let response: Response;
+  try {
+    response = await fetch(`https://www.eporner.com/api/v2/${endpoint}/?${params}`, { signal: AbortSignal.timeout(15_000) });
+  } catch (e: any) {
+    console.warn(`[eporner] API request failed: ${e?.message || 'network error'}`);
+    return res.status(502).json({ error: 'Could not reach the Eporner API. Try again shortly.' });
+  }
+  if (!response.ok) {
+    if (response.status === 503) {
+      const retryAfter = response.headers.get('retry-after');
+      if (retryAfter) res.setHeader('Retry-After', retryAfter);
+      return res.status(503).json({ error: 'The Eporner API is temporarily unavailable. Please try again later.' });
+    }
+    return res.status(502).json({ error: `The Eporner API returned HTTP ${response.status}.` });
+  }
+
+  let data: any;
+  try {
+    data = await response.json();
+  } catch {
+    return res.status(502).json({ error: 'The Eporner API returned invalid JSON.' });
+  }
+  const sourceVideos = singleId ? (data?.id ? [data] : []) : data?.videos;
+  if (!Array.isArray(sourceVideos)) return res.status(502).json({ error: 'The Eporner API response did not contain a video list.' });
+
+  const videos = sourceVideos.flatMap((v: any) => {
+    const link = String(v?.url || '');
+    const imageUrl = (raw: unknown) => {
+      try {
+        const image = new URL(String(raw || ''));
+        return image.protocol === 'https:' && (image.hostname === 'eporner.com' || image.hostname.endsWith('.eporner.com')) ? image.toString() : '';
+      } catch {
+        return '';
+      }
+    };
+    try {
+      const parsed = new URL(link);
+      if (parsed.protocol !== 'https:' || !(parsed.hostname === 'eporner.com' || parsed.hostname.endsWith('.eporner.com'))) return [];
+    } catch {
+      return [];
+    }
+    const categories = (Array.isArray(v.categories) ? v.categories : []).map((c: any) => String(c?.name || '').trim()).filter(Boolean).slice(0, 10);
+    const people = (Array.isArray(v.pornstars) ? v.pornstars : []).map((p: any) => String(p?.name || '').trim()).filter(Boolean).slice(0, 20);
+    const thumbs = (Array.isArray(v.thumbs) ? v.thumbs : []).map((t: any) => imageUrl(t?.src)).filter(Boolean).slice(0, 12);
+    const rating = Number(v.rate);
+    return [{
+      title: String(v.title || '').trim().slice(0, 200),
+      link,
+      thumbnail: imageUrl(v.default_thumb?.src),
+      thumbnails: thumbs,
+      duration: Number(v.length_sec) || undefined,
+      tags: String(v.keywords || '').split(',').map((x: string) => x.trim()).filter(Boolean).slice(0, 25),
+      people,
+      genres: categories,
+      uploadDate: String(v.added || ''),
+      sourceViews: Number(v.views) || undefined,
+      sourceRating: Number.isFinite(rating) && rating > 0 ? Math.round(rating * 20) : undefined,
+      quality: String(v.quality?.max || ''),
+    }];
+  }).filter((v: any) => v.title && v.link);
+
+  const keys = videos.map((v: any) => linkKey(v.link));
+  const have = new Set<string>();
+  for (let i = 0; i < keys.length; i += 500) {
+    for (const d of await db.find<any>('media', { filter: { linkKey: { $in: keys.slice(i, i + 500) } } })) have.add(d.linkKey);
+  }
+  const reviewed = await Promise.all(videos.map(async (v: any) => ({
+    ...v,
+    exists: have.has(linkKey(v.link)),
+    ...(await rank({ title: v.title, tags: v.tags, people: v.people, genres: v.genres, quality: v.quality })),
+  })));
+  res.json({
+    ok: true,
+    source: 'eporner',
+    url: `https://www.eporner.com/api/v2/${endpoint}/`,
+    videos: reviewed,
+    page: singleId ? 1 : Number(data.page) || page,
+    totalPages: singleId ? 1 : Number(data.total_pages) || 1,
+    totalCount: singleId ? videos.length : Number(data.total_count) || 0,
+  });
 });
 
 // --- Automatic categories ---
@@ -397,6 +491,7 @@ adminVideos.post('/import', async (req, res) => {
   const now = new Date().toISOString();
 
   let autoPlaced = 0;
+  let fallbackCategory = '';
   for (const { row, video, present } of rows) {
     const key = linkKey(video.link);
     const existing = (video.id && byId.get(video.id)) || (mode !== 'add' ? byLink.get(key) : undefined);
@@ -410,6 +505,14 @@ adminVideos.post('/import', async (req, res) => {
         autoPlaced++;
         if (!present.includes('category')) present.push('category');
         if (g.also?.length) { video.tags = withAlso(video.tags, g); if (!present.includes('tags')) present.push('tags'); }
+      } else {
+        if (!fallbackCategory) {
+          const fallback = await resolveCategories(['Uncategorised'], { create: true });
+          fallbackCategory = fallback.map.get('Uncategorised') || 'uncategorised';
+          if (fallback.created.length) newCategories.push(...fallback.created);
+        }
+        slug = fallbackCategory;
+        if (!present.includes('category')) present.push('category');
       }
     }
 

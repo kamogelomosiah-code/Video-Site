@@ -1047,20 +1047,16 @@ async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (next < items.length) await fn(items[next++]); }));
 }
 
-export interface ScanOptions { pages?: number; details?: boolean; browser?: boolean }
+export interface ScanOptions { details?: boolean; browser?: boolean }
 export type ScanResult = ScrapeResult & { pages?: string[]; via?: string[] };
 
 /**
- * Scan a page (and the pages after it) for every video; returns them as a list to choose from (nothing is saved).
- * It keeps trying different ways until it has real videos:
- *   the page itself (several browser identities) → its "Next" pages → its RSS/Atom feeds → a real browser
- *   (for pages built with JavaScript) → the site's video sitemap → the site's video/listing pages →
- *   the site's own search, with words from the link → finally the page itself as one item.
+ * Scan one submitted page for every video it lists, then optionally open those video pages for details.
+ * Browser rendering and oEmbed are used only as ways to read the submitted link itself.
  * It only comes back empty when the site can't be reached at all.
  */
 export async function scanUrl(input: string, opts: ScanOptions = {}): Promise<ScanResult> {
   const url = input.trim();
-  const maxPages = Math.max(1, Math.min(20, opts.pages ?? 1));
   const deadline = Date.now() + 110_000;
   const via = new Set<string>();
   try {
@@ -1081,60 +1077,31 @@ export async function scanUrl(input: string, opts: ScanOptions = {}): Promise<Sc
       return n;
     };
     const real = () => [...all.values()].filter((v) => !v.maybe).length;
-    const enough = () => real() >= 3;
     const pages: string[] = [];
-    let first: { finalUrl: string; html: string } | null = null;
-    // 1. The page and its "Next" pages
-    let next = start;
-    while (next && pages.length < maxPages && Date.now() < deadline) {
-      let page: { finalUrl: string; html: string };
-      try { page = pages.length ? await fetchPage(next, { browserLike: true }) : await fetchPageAny(next); } catch (e) { if (!pages.length) throw e; break; }
-      if (pages.includes(page.finalUrl)) break;
-      pages.push(page.finalUrl);
-      first ||= page;
-      const added = add(scanPage(page.html, page.finalUrl), 'page');
-      if (pages.length > 1 && !added) break;
-      next = nextPageOf(page.html, page.finalUrl);
-      if (next && pages.length < maxPages) await new Promise((r) => setTimeout(r, 250));
-    }
-    const base = first?.finalUrl || start;
-    const html = first?.html || '';
-    // 2. The page may be a single video
+    // Scan only the submitted page; each video can still be opened separately for its own metadata.
+    const page = await fetchPageAny(start);
+    pages.push(page.finalUrl);
+    add(scanPage(page.html, page.finalUrl), 'page');
+    const base = page.finalUrl;
+    const html = page.html;
+    // The page may be a single video.
     if (real() < 1) {
       const single = extractVideos(html, base).videos.filter((v) => v.thumbnail || v.duration);
       if (single.length && (readJsonLd(html).length || /video/i.test(readMeta(html).first('og:type', 'og:video', 'twitter:player')))) add(single, 'page');
     }
-    // 3. Feeds
-    if (!enough() && Date.now() < deadline) add(await fromFeeds(html, base).catch(() => []), 'feed');
-    // 4. A real browser, for pages built with JavaScript
-    if (!enough() && opts.browser !== false && Date.now() < deadline) {
+    // Render the same submitted page for sites that build their video list with JavaScript.
+    if (real() < 3 && opts.browser !== false && Date.now() < deadline) {
       const r = await renderInBrowser(base);
       if (r) add(scanPage(r.html, r.finalUrl), 'browser');
     }
-    // 5. The site's video sitemap
-    if (!enough() && Date.now() < deadline) add(await fromSitemaps(base).catch(() => []), 'sitemap');
-    // 6. The site's video and listing pages (Videos, Latest, a category…)
-    if (!enough() && Date.now() < deadline) {
-      for (const u of listingLinks(html, base, 6)) {
-        if (enough() || Date.now() > deadline - 30_000) break;
-        try { const pg = await fetchPage(u, { browserLike: true }); add(scanPage(pg.html, pg.finalUrl), 'site pages'); } catch { /* next */ }
-      }
-    }
-    // 7. The site's own search, with words from the link and title
-    if (!enough() && html && Date.now() < deadline) {
-      for (const u of siteSearchUrls(html, base, searchTerms(base, html))) {
-        if (enough() || Date.now() > deadline - 30_000) break;
-        try { const pg = await fetchPage(u, { browserLike: true }); add(scanPage(pg.html, pg.finalUrl), 'site search'); } catch { /* next */ }
-      }
-    }
-    // 8. Known video sites (YouTube, Vimeo…) answer oEmbed even when their page can't be read
+    // Known video sites (YouTube, Vimeo…) answer oEmbed even when their page can't be read.
     if (!all.size) {
       const single = await scrapeUrl(start);
       // A page that only has a title and picture may not be a video: let the person decide.
       if (single.ok) add(single.videos.map((v) => ({ ...v, maybe: !knownVideo(v.link) && !v.duration && single.source !== 'json-ld' })), single.source === 'oembed' ? 'oembed' : 'page');
     }
-    // 9. Last resort: the page itself, so a working link always gives something to check
-    if (!all.size && first) {
+    // Last resort: the submitted page itself, so a working link always gives something to check
+    if (!all.size) {
       const v = extractVideos(html, base).videos[0] || { title: readMeta(html).title, link: base };
       if (v.title) add([{ ...v, link: base, maybe: true }], 'page');
     }

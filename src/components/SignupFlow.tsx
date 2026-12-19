@@ -9,7 +9,7 @@ import PinInput from './PinInput';
 import SecurityQuestions, { newQuestions, questionsProblem, type QA } from './SecurityQuestions';
 import { Alert, Button, Field, Input, cx } from './ui';
 
-type Details = { name: string; email: string; pin: string; confirm: string; hint: string; role: 'CONSUMER' | 'CREATOR' };
+type Details = { name: string; email: string; pin: string; confirm: string; hint: string };
 
 /**
  * Creating an account: name, email, a 6-digit PIN and three one-word security questions (for a forgotten PIN).
@@ -18,7 +18,7 @@ type Details = { name: string; email: string; pin: string; confirm: string; hint
 export default function SignupFlow({ source, onDone }: { source?: string; onDone?: (user: User) => void }) {
   const { setSession } = useAuth();
   const [step, setStep] = useState<'details' | 'passkey'>('details');
-  const [form, setForm] = useState<Details>({ name: '', email: '', pin: '', confirm: '', hint: '', role: 'CONSUMER' });
+  const [form, setForm] = useState<Details>({ name: '', email: '', pin: '', confirm: '', hint: '' });
   const [questions, setQuestions] = useState<QA[]>(newQuestions());
   const [pending, setPending] = useState<{ challengeId: string; options: any } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -40,7 +40,7 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
     setBusy(true);
     try {
       const r = await api.post<{ challengeId?: string; options?: any; user?: User; token?: string }>('/auth/register', {
-        name, email, pin: form.pin, questions, role: form.role, hint: form.hint.trim(), source, passkey: canPasskey,
+        name, email, pin: form.pin, questions, hint: form.hint.trim(), source, passkey: canPasskey,
       });
       if (r.token && r.user) {
         setSession(r.user, r.token);
@@ -88,7 +88,7 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
     setError('');
     try {
       const r = await api.post<{ user: User; token: string }>('/auth/register', {
-        name: form.name.trim(), email: form.email.trim().toLowerCase(), pin: form.pin, questions, role: form.role, hint: form.hint.trim(), source, passkey: false,
+        name: form.name.trim(), email: form.email.trim().toLowerCase(), pin: form.pin, questions, hint: form.hint.trim(), source, passkey: false,
       });
       setSession(r.user, r.token);
       markJustSignedIn();
@@ -155,18 +155,6 @@ export default function SignupFlow({ source, onDone }: { source?: string; onDone
       >
         <Input value={form.hint} onChange={(e) => set('hint')(e.target.value)} maxLength={120} autoComplete="off" />
       </Field>
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium text-zinc-300">I want to</legend>
-        <div className="grid grid-cols-2 gap-2">
-          {[{ v: 'CONSUMER', t: 'Watch', d: 'Browse & comment' }, { v: 'CREATOR', t: 'Create', d: 'I make content' }].map((o) => (
-            <label key={o.v} className={cx('cursor-pointer rounded-xl border p-3', form.role === o.v ? 'border-brand-500 bg-brand-500/10' : 'border-zinc-800')}>
-              <input type="radio" name="role" value={o.v} checked={form.role === o.v} onChange={() => setForm((f) => ({ ...f, role: o.v as Details['role'] }))} className="sr-only" />
-              <span className="block text-sm font-semibold">{o.t}</span>
-              <span className="block text-xs text-zinc-500">{o.d}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
       {error && <Alert>{error}</Alert>}
       <Button type="submit" loading={busy} className="h-12 w-full text-base">{canPasskey ? 'Continue' : 'Create account'}</Button>
       <p className="text-center text-xs text-zinc-500">

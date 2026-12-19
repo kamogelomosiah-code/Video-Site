@@ -1,167 +1,22 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowUp, Check, ChevronRight, Hash, Film, Flame, Play, Sparkles, UserRound } from 'lucide-react';
+import { ArrowUp, Check, Film, Flame, Play } from 'lucide-react';
 import type { Category, PublicVideo } from '../../shared/types';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { useSeo } from '../lib/seo';
-import { actorPath, categoryPath, tagLabel, tagPath, videoPath } from '../../shared/seo';
+import { actorPath, categoryPath, tagLabel, tagPath } from '../../shared/seo';
 import type { Actor } from './Actors';
 import { useDebounced, useFetch } from '../lib/utils';
-import { AdSlot, GridSkeleton, Thumb, VideoGrid, VideoRow } from '../components/Media';
+import { AdSlot, GridSkeleton, Thumb, VideoGrid } from '../components/Media';
 import SiteSearch from '../components/SiteSearch';
-import { history, lastVisit, likedTags, rememberPlace, type Seen } from '../lib/track';
-import { Alert, Button, Empty, Spinner, cx } from '../components/ui';
+import { rememberPlace } from '../lib/track';
+import { Alert, Button, Empty, cx } from '../components/ui';
 
 type Page = { items: PublicVideo[]; total: number; page: number; pages: number; loose?: boolean };
-type Trending = { items: PublicVideo[]; tags: string[] };
-
 const chunk = <T,>(list: T[], n: number) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 
-function RowSkeleton() {
-  return (
-    <div className="flex gap-3 overflow-hidden sm:grid sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6" aria-hidden>
-      {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className={cx('w-[44%] shrink-0 sm:w-auto', i >= 3 && 'sm:hidden', i === 3 && 'lg:block', i === 4 && 'xl:block', i === 5 && '2xl:block')}>
-          <div className="skeleton aspect-video rounded-2xl" />
-          <div className="skeleton mt-3 h-3.5 w-11/12 rounded-full" />
-          <div className="skeleton mt-2 h-3 w-1/2 rounded-full" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-type Group = { kind: 'category' | 'tag'; key: string; name: string };
-
-/** "More in <category>" / "#topic": a swipeable row that loads only when it is about to scroll into view. */
-function GroupRow({ group }: { group: Group }) {
-  const ref = useRef<HTMLElement>(null);
-  const [items, setItems] = useState<PublicVideo[] | null>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const q = group.kind === 'category' ? `category=${encodeURIComponent(group.key)}` : `tag=${encodeURIComponent(group.key)}`;
-    const load = () => api.get<Page>(`/videos?${q}&sort=smart&limit=10`).then((r) => setItems(r.items)).catch(() => setItems([]));
-    if (typeof IntersectionObserver === 'undefined') return void load();
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); load(); } }, { rootMargin: '600px 0px' });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [group.kind, group.key]);
-  if (items && items.length < 3) return <div className="h-8" />;
-  const to = group.kind === 'category' ? categoryPath(group.key) : tagPath(group.key);
-  const title = group.kind === 'category' ? `More in ${group.name}` : `#${group.key}`;
-  return (
-    <section ref={ref} className="my-10 rounded-3xl bg-zinc-900/40 p-4 sm:p-5" aria-label={title} data-testid="category-row">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="text-base font-bold sm:text-lg">{title}</h2>
-        <Link to={to} className="ripple flex h-11 items-center gap-1 rounded-full px-3 text-sm font-semibold text-brand-300 hover:bg-white/[.05] sm:h-9">
-          See all <ChevronRight className="h-4 w-4" />
-        </Link>
-      </div>
-      {items ? <VideoRow items={items} /> : <RowSkeleton />}
-    </section>
-  );
-}
-
-type Topic = { tag: string; label: string; count: number; cover?: PublicVideo };
-
 type ActorDetails = Actor & { related: Actor[]; tags: string[]; categories: string[] };
-
-/** The performers in the most videos, as picture cards you swipe through (home page). */
-function ActorsRow({ actors }: { actors: Actor[] | undefined }) {
-  if (!actors || actors.length < 3) return null;
-  return (
-    <section className="mb-8" aria-labelledby="actors-title" data-testid="actors-row">
-      <h2 id="actors-title" className="mb-3 flex items-center gap-2 text-lg font-bold">
-        <UserRound className="h-5 w-5 text-brand-400" /> Popular performers
-        <Link to="/actors" className="ml-auto flex min-h-9 items-center gap-0.5 text-sm font-medium text-zinc-400 hover:text-white">See all <ChevronRight className="h-4 w-4" /></Link>
-      </h2>
-      <div className="scrollbar-none -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
-        {actors.map((a) => (
-          <Link key={a.slug} to={actorPath(a.name)} className="on-media ripple group relative aspect-[4/3] w-36 shrink-0 snap-start overflow-hidden rounded-2xl bg-zinc-900 sm:w-44">
-            {a.cover ? <Thumb src={a.cover} focus={a.coverFocus} alt="" className="absolute inset-0 h-full w-full" /> : <span className="absolute inset-0 grid place-items-center text-zinc-700"><UserRound className="h-10 w-10" /></span>}
-            <span className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
-            <span className="absolute inset-x-0 bottom-0 p-3">
-              <span className="block truncate text-sm font-bold">{a.name}</span>
-              <span className="text-xs text-zinc-300">{a.count} video{a.count === 1 ? '' : 's'}</span>
-            </span>
-          </Link>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/** Topics made from the videos' tags: picture cards you swipe through. */
-function TopicsRow({ topics }: { topics: Topic[] | undefined }) {
-  if (!topics) {
-    // Still loading: keep the row's space so the list below doesn't jump.
-    return (
-      <section className="mb-8" aria-hidden>
-        <div className="skeleton mb-3 h-6 w-40 rounded-full" />
-        <div className="flex gap-3 overflow-hidden">{Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton aspect-[4/3] w-36 shrink-0 rounded-2xl sm:w-44" />)}</div>
-      </section>
-    );
-  }
-  if (topics.length < 3) return null;
-  return (
-    <section className="mb-8" aria-labelledby="topics-title" data-testid="topics">
-      <h2 id="topics-title" className="mb-3 flex items-center gap-2 text-lg font-bold"><Hash className="h-5 w-5 text-brand-400" /> Popular topics</h2>
-      <div className="scrollbar-none -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
-        {topics.map((t) => (
-          <Link key={t.tag} to={tagPath(t.tag)} className="on-media ripple group relative aspect-[4/3] w-36 shrink-0 snap-start overflow-hidden rounded-2xl bg-zinc-900 sm:w-44">
-            {t.cover && <Thumb src={t.cover.thumbnailUrl} focus={t.cover.thumbFocus} alt="" className="absolute inset-0 h-full w-full" />}
-            <span className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
-            <span className="absolute inset-x-0 bottom-0 p-3">
-              <span className="block truncate text-sm font-bold">#{t.tag}</span>
-              <span className="text-xs text-zinc-300">{t.count} videos</span>
-            </span>
-          </Link>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/**
- * For returning visitors (from this browser's own history): what's new since last time and
- * "Because you watched …". (Where they left off is on the Trending page.)
- */
-function ForYou({ onShowNewest }: { onShowNewest: () => void }) {
-  const [seen] = useState<Seen[]>(() => history());
-  const [since] = useState(() => lastVisit());
-  const [fresh, setFresh] = useState(0);
-  const [because, setBecause] = useState<PublicVideo[] | null>(null);
-  const last = seen[0];
-  useEffect(() => {
-    if (since) api.get<Page>(`/videos?since=${encodeURIComponent(new Date(since).toISOString())}&limit=1`).then((r) => setFresh(r.total)).catch(() => {});
-    if (last) api.get<{ items: PublicVideo[] }>(`/videos/${encodeURIComponent(last.id)}/similar?limit=10`).then((r) => setBecause(r.items.filter((v) => !seen.some((x) => x.id === v.id)))).catch(() => {});
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <>
-      {fresh > 0 && (
-        <button type="button" onClick={onShowNewest} className="ripple mb-6 flex w-full items-center gap-3 rounded-2xl border border-brand-500/30 bg-brand-500/10 px-4 py-3 text-left text-sm" data-testid="new-since">
-          <Sparkles className="h-5 w-5 shrink-0 text-brand-300" />
-          <span className="flex-1"><b className="text-brand-200">{fresh} new video{fresh === 1 ? '' : 's'}</b> since your last visit</span>
-          <span className="font-semibold text-brand-300">Show</span>
-        </button>
-      )}
-      {last && !because && (
-        <section className="mb-8" aria-hidden>
-          <div className="skeleton mb-3 h-6 w-64 rounded-full" />
-          <RowSkeleton />
-        </section>
-      )}
-      {last && because && because.length >= 3 && (
-        <section className="mb-8" aria-labelledby="because-title" data-testid="because">
-          <h2 id="because-title" className="mb-3 line-clamp-1 text-lg font-bold">Because you watched <span className="text-brand-300">{last.title}</span></h2>
-          <VideoRow items={because} />
-        </section>
-      )}
-    </>
-  );
-}
 
 /** A small round button that appears after scrolling a long way, to jump back to the top. */
 function BackToTop() {
@@ -185,11 +40,8 @@ function BackToTop() {
   );
 }
 
-/** Big rotating pictures of the pinned / trending videos, with a call-out, to catch the eye. */
-/** One big picture at the top: from Admin → Home hero, or made from a Trending video. */
+/** Admin-managed featured pictures at the top of the home page. */
 export type Slide = { id: string; image: string; focus?: any; title: string; text?: string; callout?: string; link?: string; buttonLabel?: string };
-const fromVideo = (v: PublicVideo): Slide => ({ id: v.id, image: v.thumbnailUrl || '', focus: v.thumbFocus, title: v.title, text: v.creatorName, link: videoPath(v) });
-
 /** The slide's button: pages on this site open in place, other websites in a new tab. */
 function SlideButton({ s }: { s: Slide }) {
   const cls = 'ripple inline-flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold sm:h-10 text-zinc-950 shadow-lg transition-colors hover:bg-zinc-200';
@@ -267,8 +119,7 @@ function Slides({ items, callout }: { items: Slide[]; callout: string }) {
 }
 
 /** The top of the home page: rotating featured videos (if any), then the search box. */
-function Hero({ tags, slides, loading }: {
-  tags: string[];
+function Hero({ slides, loading }: {
   slides: Slide[];
   /** The featured videos are still on their way: keep their space so nothing below jumps when they arrive. */
   loading?: boolean;
@@ -293,15 +144,6 @@ function Hero({ tags, slides, loading }: {
         <div className={cx(!show ? 'mx-auto mt-6 max-w-2xl text-left' : 'md:hidden')}>
           <SiteSearch variant="hero" />
         </div>
-        {tags.length > 0 && (
-          <div className={cx('scrollbar-none -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0', !show && 'sm:justify-center', show && 'md:mt-0')}>
-            {tags.map((t) => (
-              <Link key={t} to={tagPath(t)} className="ripple flex h-11 shrink-0 items-center rounded-lg border border-zinc-800 px-3 text-xs sm:h-8 text-zinc-300 transition-colors hover:bg-white/[.06] hover:text-white">
-                #{t}
-              </Link>
-            ))}
-          </div>
-        )}
       </section>
     </div>
   );
@@ -327,22 +169,17 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Lists use the smart order (good right now + what this visitor likes); "Show newest" switches to date order.
-  const [order, setOrder] = useState<'smart' | 'newest'>('smart');
-  const [liked] = useState(() => likedTags());
-  useEffect(() => setPage(1), [q, category, tag, actor, order]);
+  const order = 'newest';
+  useEffect(() => setPage(1), [q, category, tag, actor]);
 
   const { data: categories } = useFetch(() => api.get<Category[]>('/categories'), []);
-  const { data: trending } = useFetch(() => api.get<Trending>('/trending'), []);
-  const { data: topicList } = useFetch(() => api.get<Topic[]>('/topics'), []);
-  const { data: topActors } = useFetch(() => api.get<{ items: Actor[] }>('/actors?limit=16').then((r) => r.items).catch(() => [] as Actor[]), []);
   const { data: actorInfo, loading: actorLoading } = useFetch(() => (actor ? api.get<ActorDetails>(`/actors/${encodeURIComponent(actor)}`).catch(() => null) : Promise.resolve(null)), [actor]);
   const heroFetch = useFetch(() => api.get<Slide[]>('/hero').catch(() => [] as Slide[]), []);
   const heroList = heroFetch.loading ? undefined : heroFetch.data || [];
   const loc = useLocation();
   useEffect(() => {
-    if (loc.hash === '#trending' && trending) document.getElementById('trending')?.scrollIntoView({ block: 'start' });
-  }, [loc.hash, loc.key, trending, items.length]);
+    if (loc.hash === '#trending') document.getElementById('list-title')?.scrollIntoView({ block: 'start' });
+  }, [loc.hash, loc.key, items.length]);
 
   useEffect(() => {
     let alive = true;
@@ -355,7 +192,6 @@ export default function Home() {
     if (actor) qs.set('actor', actor);
     if (!q) {
       qs.set('sort', order);
-      if (order === 'smart' && liked.length && category === 'all' && !tag && !actor) qs.set('for', liked.join(','));
     }
     api
       .get<Page>(`/videos?${qs}`)
@@ -369,24 +205,13 @@ export default function Home() {
     return () => {
       alive = false;
     };
-  }, [q, category, tag, actor, page, order]);
+  }, [q, category, tag, actor, page]);
 
 
 
   const cat = categories?.find((c) => c.slug === category);
   useEffect(() => { if (cat) rememberPlace({ kind: 'category', label: cat.name, path: categoryPath(cat.slug) }); }, [cat]);
   useEffect(() => { if (actorInfo) rememberPlace({ kind: 'performer', label: actorInfo.name, path: actorPath(actorInfo.name) }); }, [actorInfo]);
-  // Categories for the "More in …" rows: only ones that have videos in the list (so a row is never empty).
-  // Rows between blocks: categories that have videos in this list, and topics from the tags, taking turns.
-  const inList = new Set(items.map((v) => v.category).filter(Boolean));
-  const catGroups: Group[] = (categories || []).filter((c) => c.slug !== category && inList.has(c.slug)).map((c) => ({ kind: 'category', key: c.slug, name: c.name }));
-  const tagGroups: Group[] = (topicList || []).filter((t) => t.count >= 3).map((t) => ({ kind: 'tag', key: t.tag, name: t.label }));
-  const others: Group[] = [];
-  for (let i = 0; i < Math.max(catGroups.length, tagGroups.length); i++) {
-    if (catGroups[i]) others.push(catGroups[i]);
-    if (tagGroups[i]) others.push(tagGroups[i]);
-  }
-
   // Load the next page a little before the visitor reaches the end.
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -410,25 +235,6 @@ export default function Home() {
   );
 
   const blocks = chunk(items, 24);
-  // The home page's rows, shown after the first block of videos so the videos come first.
-  const homeRows = !listing ? (
-    <>
-      {trending && trending.items.length > 0 && (
-        <section id="trending" className="mb-8 scroll-mt-20" aria-labelledby="trending-title">
-          <h2 id="trending-title" className="mb-3 flex items-center gap-2 text-lg font-bold">
-            <Flame className="h-5 w-5 text-brand-400" /> Trending now
-          </h2>
-          <VideoRow items={trending.items.slice(0, 10)} />
-        </section>
-      )}
-      {/* Returning visitors: what's new, where they left off, more like what they watched. */}
-      <ForYou onShowNewest={() => { setOrder('newest'); document.getElementById('list-title')?.scrollIntoView({ block: 'start' }); }} />
-      <AdSlot slot="home_top" className="mb-8" />
-      <TopicsRow topics={topicList ?? undefined} />
-      <ActorsRow actors={topActors ?? undefined} />
-    </>
-  ) : null;
-
   // Search has its own page now: /?q=… (old links, or a search typed on the home page) moves there.
   if (q) return <Navigate to={`/search?${params.toString()}`} replace />;
   // Old links (?category=…) move to the category's own address.
@@ -457,15 +263,13 @@ export default function Home() {
         </header>
       ) : (
         <Hero
-          tags={trending?.tags || []}
-          // Your own slides (Admin → Home hero) if you have any, otherwise the Trending videos.
-          slides={heroList && heroList.length ? heroList : (trending?.items || []).filter((v) => v.thumbnailUrl).slice(0, 5).map(fromVideo)}
-          loading={!trending || heroList === undefined}
+          slides={heroList || []}
+          loading={heroList === undefined}
         />
       )}
 
       <h2 className="mb-1 scroll-mt-24 text-lg font-bold" id="list-title">
-        {order === 'newest' ? 'Newest' : listing ? 'Top picks' : liked.length ? 'Picked for you' : 'Fresh picks'}
+        {listing ? 'Videos' : 'All videos'}
       </h2>
       {/* The category chips stay just under the top bar while you scroll, so switching is always one tap away. */}
       {!!categories?.length && !tag && !actor && (
@@ -490,7 +294,6 @@ export default function Home() {
               </Link>
             ))}
             {/* Performers are one tap away too (phones have no header menu). */}
-            {!!topActors?.length && <Link to="/actors" className="ripple flex h-11 shrink-0 items-center gap-1.5 rounded-lg border sm:h-9 border-zinc-800 px-3.5 text-sm text-zinc-300 hover:bg-white/[.04]" data-testid="chip-actors"><UserRound className="h-4 w-4" /> Performers</Link>}
           </div>
         </div>
       )}
@@ -503,17 +306,12 @@ export default function Home() {
         <Empty title="No videos here yet" icon={<Film className="h-10 w-10" />}>{settings.siteName} is adding videos — check back soon.</Empty>
       ) : (
         <>
-          {/* The list in blocks of 24. On the home page the first block is followed by the trending, topics and
-              performers rows; after that come a row from another category or an ad, so there is always more further down. */}
+          {/* The entire feed is shown here, with categories available from the filter chips above. */}
           {blocks.map((block, i) => {
-            const extra = !listing && others.length ? others[(i / 2) % others.length] : null;
             return (
               <Fragment key={i}>
                 <VideoGrid items={block} insert={i === 0 && block.length > 5 ? { at: 5, node: <AdSlot key="infeed" slot="home_infeed" variant="card" /> } : undefined} />
-                {i === 0 && homeRows}
-                {(i < blocks.length - 1 || page >= meta.pages) && (
-                  i === 0 && homeRows ? <div className="h-8" /> : i % 2 === 0 && extra ? <GroupRow key={`row-${extra.kind}-${extra.key}-${i}`} group={extra} /> : i % 2 === 1 ? <AdSlot slot={i % 4 === 1 ? 'home_mid' : 'banner_300x250'} className="my-10" /> : <div className="h-8" />
-                )}
+                {(i < blocks.length - 1 || page >= meta.pages) && i % 2 === 1 && <AdSlot slot={i % 4 === 1 ? 'home_mid' : 'banner_300x250'} className="my-10" />}
               </Fragment>
             );
           })}
