@@ -13,6 +13,7 @@ import HeroAdmin from './HeroAdmin';
 import VideosAdmin from './VideosAdmin';
 import AddFromUrl from './AddFromUrl';
 import { AdsAdmin, CategoriesAdmin } from './Taxonomy';
+import ActorCoversAdmin from './ActorCoversAdmin';
 import UsersAdmin from './UsersAdmin';
 import SettingsAdmin from './SettingsAdmin';
 import ActivityAdmin from './ActivityAdmin';
@@ -24,6 +25,7 @@ const NAV = [
   { to: 'videos/scrape', label: 'Add from URL', icon: Globe },
   { to: 'hero', label: 'Home hero', icon: GalleryHorizontal },
   { to: 'categories', label: 'Categories', icon: Tags },
+  { to: 'performers', label: 'Performers', icon: Users },
   { to: 'ads', label: 'Ads', icon: Megaphone },
   { to: 'users', label: 'Users', icon: Users },
   { to: 'settings', label: 'Site settings', icon: Settings },
@@ -121,6 +123,7 @@ export default function AdminApp() {
             <Route path="videos/import" element={<Navigate to="/admin/videos/scrape" replace />} />
             <Route path="videos/scrape" element={<AddFromUrl />} />
             <Route path="categories" element={<CategoriesAdmin />} />
+            <Route path="performers" element={<ActorCoversAdmin />} />
             <Route path="ads" element={<AdsAdmin />} />
             <Route path="users" element={<UsersAdmin />} />
             <Route path="settings" element={<SettingsAdmin />} />

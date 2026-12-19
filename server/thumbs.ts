@@ -186,7 +186,7 @@ export async function makeHd(doc: any, opts: HdOptions = {}): Promise<ThumbResul
 
 // --- Upgrading every video, in the background ---
 export const job = { running: false, pornpics: false, replaceAll: false, total: 0, done: 0, upgraded: 0, replaced: 0, kept: 0, noMatch: 0, hd: 0, notHd: 0, startedAt: '', finishedAt: '', queued: false };
-type RunOpts = { onlyUnchecked?: boolean; pornpics?: boolean; replaceAll?: boolean; redo?: boolean };
+type RunOpts = { onlyUnchecked?: boolean; pornpics?: boolean; replaceAll?: boolean; redo?: boolean; ids?: string[]; lowOnly?: boolean };
 let pendingRun: RunOpts | null = null;
 
 /** Pictures and galleries already in use, so no two videos get the same one. */
@@ -205,11 +205,21 @@ export async function usedPictures(exceptId?: string): Promise<Set<string>> {
 export async function upgradeAll(opts: RunOpts = {}) {
   if (job.running) {
     const p = pendingRun;
-    pendingRun = { onlyUnchecked: !!(p?.onlyUnchecked ?? true) && !!opts.onlyUnchecked, pornpics: !!(p?.pornpics || opts.pornpics), replaceAll: !!(p?.replaceAll || opts.replaceAll), redo: !!(p?.redo || opts.redo) };
+    pendingRun = {
+      onlyUnchecked: !!(p?.onlyUnchecked ?? true) && !!opts.onlyUnchecked,
+      pornpics: !!(p?.pornpics || opts.pornpics),
+      replaceAll: !!(p?.replaceAll || opts.replaceAll),
+      redo: !!(p?.redo || opts.redo),
+      ids: p?.ids && opts.ids ? [...new Set([...p.ids, ...opts.ids])] : p?.ids || opts.ids,
+      lowOnly: !!(p?.lowOnly || opts.lowOnly),
+    };
     job.queued = true;
     return job;
   }
-  const docs: any[] = await db.find('media', { filter: opts.onlyUnchecked ? { thumbChecked: { $exists: false } } : {}, sort: { createdAt: -1 }, limit: 500_000 });
+  const filter = opts.ids
+    ? { id: { $in: [...new Set(opts.ids)] }, ...(opts.lowOnly ? { thumbHd: { $ne: true } } : {}) }
+    : opts.onlyUnchecked ? { thumbChecked: { $exists: false } } : {};
+  const docs: any[] = await db.find('media', { filter, sort: { createdAt: -1 }, limit: 500_000 });
   const used = await usedPictures();
   Object.assign(job, { running: true, pornpics: !!opts.pornpics, replaceAll: !!opts.replaceAll, total: docs.length, done: 0, upgraded: 0, replaced: 0, kept: 0, noMatch: 0, hd: 0, notHd: 0, startedAt: new Date().toISOString(), finishedAt: '', queued: false });
   (async () => {

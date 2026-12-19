@@ -32,8 +32,14 @@ export async function actorIndex(): Promise<ActorInfo[]> {
     }
     if (batch.length < 5000) break;
   }
+  const profiles: any[] = await db.list('actor_profiles');
+  const byProfile = new Map(profiles.map((profile) => [profile.id, profile]));
   const list = [...bySlug.values()]
     .map(({ coverViews, ...a }) => a)
+    .map((a) => {
+      const profile = byProfile.get(a.slug);
+      return profile ? { ...a, cover: profile.coverUrl || a.cover, coverFocus: profile.coverFocus || a.coverFocus || null } : a;
+    })
     .sort((a, b) => b.count - a.count || b.views - a.views || a.name.localeCompare(b.name));
   index = { at: Date.now(), list, bySlug: new Map(list.map((a) => [a.slug, a])) };
   return list;

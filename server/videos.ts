@@ -199,6 +199,7 @@ export function videoSort(name?: string): Sort {
   switch (name) {
     case 'oldest': return { createdAt: 1 };
     case 'views': return { views: -1, createdAt: -1 };
+    case 'low-engagement': return { views: 1, likes: 1, createdAt: -1 };
     case 'title': return { titleKey: 1 };
     case 'updated': return { updatedAt: -1, createdAt: -1 };
     case 'likes': return { likes: -1, views: -1 };
@@ -275,6 +276,8 @@ export const clearTrendingCache = () => {
   clearActorIndex(); // performers' counts and pictures change with the videos
 };
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+const engagementScore = (m: any, recent = 0) =>
+  ((recent || 0) + (m.likes || 0) * 3 + (m.views || 0) * 0.02) * (m.actorCount > 0 || m.actors?.length ? 1 : 0.25);
 
 /** Pinned videos first, then recent views and likes from visitors, then overall views and likes. */
 export async function trending(limit = 10): Promise<{ items: PublicVideo[]; tags: string[] }> {
@@ -298,9 +301,7 @@ export async function trending(limit = 10): Promise<{ items: PublicVideo[]; tags
     ])];
     if (topIds.length) {
       const docs: any[] = await db.find('media', { filter: { ...visible, id: { $in: topIds } } });
-      add(docs.sort((a, b) =>
-        ((totals.get(b.id) || 0) + (b.likes || 0) * 3 + (b.views || 0) * 0.02)
-        - ((totals.get(a.id) || 0) + (a.likes || 0) * 3 + (a.views || 0) * 0.02)));
+      add(docs.sort((a, b) => engagementScore(b, totals.get(b.id)) - engagementScore(a, totals.get(a.id))));
     }
   }
   if (ordered.length < limit) {
@@ -309,7 +310,7 @@ export async function trending(limit = 10): Promise<{ items: PublicVideo[]; tags
       db.find<any>('media', { filter: visible, sort: { likes: -1, createdAt: -1 }, limit: limit * 2 }),
     ]);
     add([...new Map([...popular, ...liked].map((m) => [m.id, m])).values()]
-      .sort((a, b) => ((b.likes || 0) * 3 + (b.views || 0) * 0.02) - ((a.likes || 0) * 3 + (a.views || 0) * 0.02)));
+      .sort((a, b) => engagementScore(b) - engagementScore(a)));
   }
 
   const counts = new Map<string, number>();
@@ -340,7 +341,7 @@ export async function trendingWeek(limit = 24): Promise<Array<PublicVideo & { we
     const ids = [...new Set([...ranked, ...likeRanked.map((m) => m.id)])];
     const docs: any[] = await db.find('media', { filter: { ...visible, id: { $in: ids } } });
     for (const m of docs.sort((a, b) =>
-      ((totals.get(b.id) || 0) + (b.likes || 0) * 3) - ((totals.get(a.id) || 0) + (a.likes || 0) * 3))) {
+      engagementScore(b, totals.get(b.id)) - engagementScore(a, totals.get(a.id)))) {
       if (items.length >= limit) break;
       seen.add(m.id);
       items.push({ ...toPublic(m), weekViews: totals.get(m.id) || 0 });
@@ -352,7 +353,7 @@ export async function trendingWeek(limit = 24): Promise<Array<PublicVideo & { we
       db.find<any>('media', { filter: visible, sort: { likes: -1, createdAt: -1 }, limit: limit * 2 }),
     ]);
     const more = [...new Map([...popular, ...liked].map((m) => [m.id, m])).values()]
-      .sort((a, b) => ((b.likes || 0) * 3 + (b.views || 0) * 0.02) - ((a.likes || 0) * 3 + (a.views || 0) * 0.02));
+      .sort((a, b) => engagementScore(b) - engagementScore(a));
     for (const m of more) {
       if (items.length >= limit) break;
       if (seen.has(m.id)) continue;

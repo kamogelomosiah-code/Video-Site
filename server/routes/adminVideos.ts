@@ -338,6 +338,13 @@ adminVideos.get('/thumbs/hd', async (_req, res) => {
   const [hd, low, unchecked, pornpics, total] = await Promise.all([db.count('media', { thumbHd: true }), db.count('media', { thumbHd: false }), db.count('media', { thumbChecked: { $exists: false } }), db.count('media', { thumbSource: 'pornpics' }), db.count('media', {})]);
   res.json({ ...hdJob, counts: { hd, low, unchecked, pornpics, total }, hdWidth: HD_WIDTH });
 });
+/** Queue selected low-resolution thumbnails for a best-source/HD search. */
+adminVideos.post('/thumbs/selected', async (req, res) => {
+  const ids: string[] = Array.isArray(req.body?.ids) ? [...new Set<string>(req.body.ids.map((id: unknown) => String(id)).filter((id: string) => !!id))] : [];
+  if (!ids.length) return res.status(400).json({ error: 'Select at least one video' });
+  if (ids.length > 100) return res.status(400).json({ error: 'Improve thumbnails for at most 100 selected videos at a time' });
+  res.json({ ...(await upgradeAll({ ids, lowOnly: true, pornpics: true, redo: true })), requested: ids.length });
+});
 /** Make one video's thumbnail HD now. */
 adminVideos.post('/:id/thumb/hd', async (req, res) => {
   const doc: any = await db.get('media', String(req.params.id));

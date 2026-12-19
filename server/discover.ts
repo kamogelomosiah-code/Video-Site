@@ -145,7 +145,7 @@ async function recentClicks(): Promise<Map<string, number>> {
 /**
  * Orders videos by "worth watching now". Score =
  *   (recent views×1 + all-time views×0.05 + likes×3 − dislikes×2 + pinned×5 + 1) / (age in days + 2)^1.2
- *   × (1 + 1.2 per tag the visitor likes, up to 3)
+ *   × (1 + 1.2 per tag the visitor likes, up to 3) × performer metadata quality
  * then spaced out so the same creator or category doesn't fill a whole row.
  */
 export function smartOrder(docs: any[], recent: Map<string, number>, likes: string[] = []): any[] {
@@ -156,7 +156,8 @@ export function smartOrder(docs: any[], recent: Map<string, number>, likes: stri
     const engagement = (recent.get(d.id) || 0) + (d.views || 0) * 0.05 + (d.likes || 0) * 3 - (d.dislikes || 0) * 2 + (d.featured ? 5 : 0);
     const hot = (Math.max(0, engagement) + 1) / Math.pow(ageDays + 2, 1.2);
     const matches = pref.size ? (d.tagKeys || []).filter((t: string) => pref.has(foldText(t))).length + (pref.has(d.categoryKey) ? 1 : 0) : 0;
-    return { d, s: hot * (1 + 1.2 * Math.min(matches, 3)) };
+    const performerQuality = d.actorCount > 0 || d.actors?.length ? 1 : 0.25;
+    return { d, s: hot * (1 + 1.2 * Math.min(matches, 3)) * performerQuality };
   }).sort((a, b) => b.s - a.s);
   // Variety: take the best video that doesn't repeat the previous creator/category when one is close behind.
   const out: any[] = [];
