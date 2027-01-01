@@ -46,6 +46,7 @@ type SearchResult = {
   totalCount: number;
 };
 type ImportOutcome = { index: number; status: 'created' | 'updated' | 'skipped' | 'failed'; error?: string };
+type ApiConnection = { state: 'idle' | 'checking' | 'connected' | 'error'; message: string };
 
 const PAGE_SIZE = 1000;
 const GALLERY_SIZE = 36;
@@ -94,6 +95,7 @@ export default function EpornerImportManager({ siteCategories, reloadSiteCategor
   const [categoryImportMessage, setCategoryImportMessage] = useState('');
   const [query, setQuery] = useState('');
   const [order, setOrder] = useState('latest');
+  const [apiConnection, setApiConnection] = useState<ApiConnection>({ state: 'idle', message: '' });
   const [videoPage, setVideoPage] = useState(1);
   const [videoTotalPages, setVideoTotalPages] = useState(1);
   const [videoTotalCount, setVideoTotalCount] = useState(0);
@@ -216,6 +218,29 @@ export default function EpornerImportManager({ siteCategories, reloadSiteCategor
       setVideoError(error.message || 'Could not search Eporner videos.');
     } finally {
       setVideosLoading(false);
+    }
+  };
+
+  const testApiConnection = async () => {
+    setApiConnection({ state: 'checking', message: 'Contacting Eporner’s video search API…' });
+    try {
+      const result = await api.post<SearchResult>('/admin/videos/eporner/search', {
+        query: 'all',
+        page: 1,
+        perPage: 1,
+        order: 'latest',
+        categories: [],
+        actors: [],
+      });
+      setApiConnection({
+        state: 'connected',
+        message: `Eporner API connected · ${result.totalCount.toLocaleString()} source results reported.`,
+      });
+    } catch (error: any) {
+      setApiConnection({
+        state: 'error',
+        message: error.message || 'Could not connect to the Eporner API.',
+      });
     }
   };
 
@@ -612,6 +637,18 @@ export default function EpornerImportManager({ siteCategories, reloadSiteCategor
           <div>
             <h2 className="text-lg font-semibold">Discover Videos</h2>
             <p className="mt-1 text-sm text-zinc-400">Choose source categories and performers first, or search the Eporner catalog. Category and performer filters are applied to returned metadata locally.</p>
+          </div>
+          <div className="flex flex-col gap-2 rounded-xl border border-white/[.06] bg-zinc-950/60 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0" aria-live="polite">
+              <p className="text-sm font-medium">Eporner API connection</p>
+              <p className={cx('break-words text-xs', apiConnection.state === 'error' ? 'text-red-300' : apiConnection.state === 'connected' ? 'text-emerald-300' : 'text-zinc-400')}>
+                {apiConnection.message || 'Check that Afrolix can reach Eporner before searching.'}
+              </p>
+            </div>
+            <Button variant="secondary" onClick={() => void testApiConnection()} loading={apiConnection.state === 'checking'} className="min-h-11 shrink-0">
+              {apiConnection.state !== 'checking' && <Search className="h-4 w-4" />}
+              Test API connection
+            </Button>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void searchVideos(1); }}

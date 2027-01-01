@@ -182,10 +182,10 @@ adminVideos.get('/eporner/categories', async (_req, res) => {
   }
   let response: Response;
   try {
-    response = await fetch('https://www.eporner.com/api/v2/categories/', { signal: AbortSignal.timeout(15_000) });
+    response = await fetch('https://www.eporner.com/api/v2/categories/?format=json', { signal: AbortSignal.timeout(15_000) });
   } catch (e: any) {
     console.warn(`[eporner] Category request failed: ${e?.message || 'network error'}`);
-    return res.status(502).json({ error: 'Could not load Eporner categories. Try again shortly.' });
+    return res.status(502).json({ error: 'Afrolix could not reach Eporner. Check the server’s outbound DNS/network access and try again.' });
   }
   if (!response.ok) return res.status(response.status === 503 ? 503 : 502).json({ error: `Eporner categories returned HTTP ${response.status}.` });
   let data: any;
@@ -220,7 +220,7 @@ adminVideos.get('/eporner/pornstars', async (req, res) => {
     response = await fetch(`https://www.eporner.com/api/v2/pornstars/?${params}`, { signal: AbortSignal.timeout(15_000) });
   } catch (e: any) {
     console.warn(`[eporner] Performer request failed: ${e?.message || 'network error'}`);
-    return res.status(502).json({ error: 'Could not load Eporner performers. Try again shortly.' });
+    return res.status(502).json({ error: 'Afrolix could not reach Eporner. Check the server’s outbound DNS/network access and try again.' });
   }
   if (!response.ok) {
     return res.status(response.status === 503 ? 503 : 502).json({ error: `Eporner performers returned HTTP ${response.status}.` });
@@ -353,8 +353,8 @@ adminVideos.post('/eporner/search', async (req, res) => {
   const orders = new Set(['latest', 'longest', 'shortest', 'top-rated', 'most-popular', 'top-weekly', 'top-monthly']);
   const order = orders.has(String(req.body?.order)) ? String(req.body.order) : 'latest';
   const params = new URLSearchParams(singleId
-    ? { id: query, thumbsize: 'big', thumbs: 'default', fields: 'categories,pornstars,quality' }
-    : { query, page: String(page), per_page: String(perPage), order, thumbsize: 'big', thumbs: 'default', fields: 'categories,pornstars,quality' });
+    ? { id: query, format: 'json', thumbsize: 'big', thumbs: 'default', fields: 'categories,pornstars,quality' }
+    : { query, page: String(page), per_page: String(perPage), order, format: 'json', thumbsize: 'big', thumbs: 'default', fields: 'categories,pornstars,quality' });
   const endpoint = singleId ? 'video/id' : 'video/search';
 
   let response: Response;
@@ -362,7 +362,7 @@ adminVideos.post('/eporner/search', async (req, res) => {
     response = await fetch(`https://www.eporner.com/api/v2/${endpoint}/?${params}`, { signal: AbortSignal.timeout(15_000) });
   } catch (e: any) {
     console.warn(`[eporner] API request failed: ${e?.message || 'network error'}`);
-    return res.status(502).json({ error: 'Could not reach the Eporner API. Try again shortly.' });
+    return res.status(502).json({ error: 'Afrolix could not reach Eporner. Check the server’s outbound DNS/network access and try again.' });
   }
   if (!response.ok) {
     if (response.status === 503) {
