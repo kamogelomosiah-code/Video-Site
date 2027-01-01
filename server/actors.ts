@@ -17,7 +17,7 @@ export async function actorIndex(): Promise<ActorInfo[]> {
   if (index && Date.now() - index.at < 5 * 60_000) return index.list;
   const bySlug = new Map<string, ActorInfo & { coverViews: number }>();
   for (let skip = 0; ; skip += 5000) {
-    const batch: any[] = await db.find('media', { filter: { published: { $ne: false }, actorCount: { $gt: 0 } }, sort: { createdAt: -1 }, skip, limit: 5000 });
+    const batch: any[] = await db.find('media', { filter: { published: { $ne: false }, blocked: { $ne: true }, actorCount: { $gt: 0 } }, sort: { createdAt: -1 }, skip, limit: 5000 });
     for (const d of batch) {
       for (const name of d.actors || []) {
         const slug = actorSlug(name);
@@ -66,7 +66,7 @@ export async function listActors(o: { q?: string; page?: number; limit?: number;
 export async function actorDetails(slug: string) {
   const a = await actorBySlug(slug);
   if (!a) return null;
-  const docs: any[] = await db.find('media', { filter: { published: { $ne: false }, actorKeys: { $in: [slug] } }, sort: { views: -1 }, limit: 500 });
+  const docs: any[] = await db.find('media', { filter: { published: { $ne: false }, blocked: { $ne: true }, actorKeys: { $in: [slug] } }, sort: { views: -1 }, limit: 500 });
   const co = new Map<string, number>();
   const tags = new Map<string, number>();
   const cats = new Map<string, number>();

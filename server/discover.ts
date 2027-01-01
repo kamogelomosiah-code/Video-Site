@@ -62,7 +62,7 @@ export async function categoriesWithCounts(): Promise<Array<{ id: string; slug: 
   const hidden = new Set<string>();
   const off: any[] = (await db.list('categories')).filter((x: any) => x.active === false);
   for (const x of off) [x.slug, String(x.name || '').toLowerCase()].forEach((k) => k && hidden.add(k));
-  const docs: any[] = await db.find('media', { filter: { published: { $ne: false }, categoryKey: { $exists: true, $ne: '' } }, limit: 200_000 });
+  const docs: any[] = await db.find('media', { filter: { published: { $ne: false }, blocked: { $ne: true }, categoryKey: { $exists: true, $ne: '' } }, limit: 200_000 });
   const found = new Map<string, { name: string; count: number; cover?: any }>();
   for (const d of docs) {
     const key = String(d.categoryKey || d.category || '').toLowerCase().trim();
@@ -95,7 +95,7 @@ export async function categoriesWithCounts(): Promise<Array<{ id: string; slug: 
 
 /** The most used tags (at least 2 videos each), used as categories when none exist. */
 async function topicsFromTags(limit: number): Promise<Array<{ key: string; label: string; count: number }>> {
-  const docs: any[] = await db.find('media', { filter: { published: { $ne: false } }, limit: 200_000 });
+  const docs: any[] = await db.find('media', { filter: { published: { $ne: false }, blocked: { $ne: true } }, limit: 200_000 });
   const n = new Map<string, number>();
   for (const d of docs) for (const t of new Set<string>((d.tagKeys || []).map((x: string) => String(x).toLowerCase()))) if (t) n.set(t, (n.get(t) || 0) + 1);
   return [...n].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, limit).map(([key, count]) => ({ key, label: key, count }));
@@ -105,7 +105,7 @@ async function topicsFromTags(limit: number): Promise<Array<{ key: string; label
 export async function topics(limit = 12): Promise<Array<{ tag: string; label: string; count: number; cover?: PublicVideo }>> {
   const c = fresh();
   if (c.topics) return c.topics.slice(0, limit);
-  const docs: any[] = await db.find('media', { filter: { published: { $ne: false } }, limit: 200_000 });
+  const docs: any[] = await db.find('media', { filter: { published: { $ne: false }, blocked: { $ne: true } }, limit: 200_000 });
   const catWords = new Set((await categoriesWithCounts()).flatMap((x) => [foldText(x.name), x.slug]));
   // Group spellings that are the same word ("goal"/"goals") under the most used one.
   const groups = new Map<string, { forms: Map<string, number>; videos: any[]; views: number }>();

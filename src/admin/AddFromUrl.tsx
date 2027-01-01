@@ -354,14 +354,22 @@ export default function AddFromUrl() {
             </Select>
           </div>
           <div className="grid gap-3 rounded-xl bg-zinc-950/60 p-3 sm:grid-cols-2">
-            <label className="space-y-1.5 text-sm">
-              <span className="font-medium">Fetch categories in bulk</span>
-              <select multiple size={5} value={bulkCategories} onChange={(e) => setBulkCategories(Array.from(e.currentTarget.selectedOptions, (option) => option.value))}
-                className="min-h-32 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm" aria-label="Select multiple Eporner categories">
-                {(epornerCategories || []).map((c) => <option key={c.slug} value={c.name}>{c.name}</option>)}
-              </select>
-              <span className="block text-xs text-zinc-500">Use Ctrl/⌘ or Shift to select up to 8 categories and performers together.</span>
-            </label>
+            <fieldset className="min-w-0 space-y-2 text-sm">
+              <legend className="font-medium">Fetch categories in bulk</legend>
+              <div className="flex max-h-48 flex-wrap gap-2 overflow-y-auto">
+                {(epornerCategories || []).filter((c) => !/teen/i.test(c.name)).map((c) => {
+                  const on = bulkCategories.includes(c.name);
+                  return (
+                    <button key={c.slug} type="button" aria-pressed={on}
+                      onClick={() => setBulkCategories((list) => on ? list.filter((n) => n !== c.name) : list.length < 8 ? [...list, c.name] : list)}
+                      className={`min-h-10 rounded-full border px-4 ${on ? 'border-rose-500 bg-rose-500 text-black' : 'border-zinc-800 bg-zinc-950'}`}>
+                      {c.name}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="block text-xs text-zinc-500">Tap to pick up to 8. {bulkCategories.length} selected.</span>
+            </fieldset>
             <div className="space-y-1.5">
               <span className="text-sm font-medium">Fetch performers in bulk</span>
               <ChipsInput value={bulkActors} onChange={setBulkActors} suggestions={names?.actors} label="Performers to fetch from Eporner" placeholder="Type a name and press Enter" testId="eporner-bulk-actors" max={8} />

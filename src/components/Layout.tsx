@@ -19,6 +19,7 @@ const NAV = [
   { to: '/', label: 'Videos', end: true },
   { to: '/trending', label: 'Trending', end: false },
   { to: '/actors', label: 'Performers', end: false },
+  { to: '/catalog', label: 'Catalog', end: false },
 ];
 
 export function Logo() {

@@ -22,6 +22,7 @@ import { actorDetails, actorIndex, listActors } from './actors';
 import { actorSlug } from '../shared/video';
 import { CARD_SIZES, pictureSet } from '../shared/image';
 import type { SiteSettings } from '../shared/types';
+import { isBlocked } from './safety';
 
 export const originOf = (req: Request) => (config.publicUrl || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
 
@@ -107,7 +108,7 @@ async function homePage(req: Request, s: SiteSettings, origin: string): Promise<
       body: `<h1>Results for “${esc(q)}”</h1>${videoList(origin, items)}<h2>Categories</h2>${catLinks}`,
     };
   }
-  const [trend, items, hero] = await Promise.all([trending(10), latest({ published: { $ne: false } }, 48), heroSlides()]);
+  const [trend, items, hero] = await Promise.all([trending(10), latest({ published: { $ne: false }, blocked: { $ne: true } }, 48), heroSlides()]);
   const firstPicture = (s.heroSlides && (hero[0]?.image || trend.items[0]?.thumbnailUrl)) || items[0]?.thumbnailUrl;
   const title = s.metaTitle || `${s.siteName} – ${s.heroHeadline}`;
   // Always current: the site's own line plus what is popular right now, so search results stay fresh.
@@ -266,7 +267,7 @@ async function actorsPage(s: SiteSettings, origin: string): Promise<Page> {
 
 async function videoPage(req: Request, id: string, s: SiteSettings, origin: string): Promise<Page | null> {
   const m: any = await db.get('media', id);
-  if (!m || m.published === false) return null;
+  if (!m || m.published === false || m.blocked || isBlocked(m)) return null;
   const path = videoPath(m);
   // One address per video: old or mistyped slugs move permanently to the right one.
   if (decodeURIComponent(req.path) !== decodeURIComponent(path)) return { status: 301, redirect: path, title: '', description: '', robots: '', jsonld: [], body: '' };
@@ -348,6 +349,7 @@ const STATIC: Record<string, { title: (s: SiteSettings) => string; description: 
   '/register': { title: (s) => pageTitle(s.siteName, 'Join'), description: '', index: false },
   '/forgot-password': { title: (s) => pageTitle(s.siteName, 'Reset password'), description: '', index: false },
   '/account': { title: (s) => pageTitle(s.siteName, 'My account'), description: '', index: false },
+  '/catalog': { title: (s) => pageTitle(s.siteName, 'Video catalog'), description: 'Search the external video catalog.', index: false },
 };
 
 /** Works out what a public address should show to search engines. */
@@ -510,7 +512,7 @@ let siteCache: { at: number; files: Map<string, string> } | null = null;
 async function buildSitemaps(origin: string): Promise<Map<string, string>> {
   if (siteCache && Date.now() - siteCache.at < 10 * 60_000) return siteCache.files;
   const files = new Map<string, string>();
-  const videos: any[] = (await db.find('media', { filter: { published: { $ne: false } }, sort: { createdAt: -1 }, limit: 200_000 })).filter((v: any) => !v.sample);
+  const videos: any[] = (await db.find('media', { filter: { published: { $ne: false }, blocked: { $ne: true } }, sort: { createdAt: -1 }, limit: 200_000 })).filter((v: any) => !v.sample && !isBlocked(v));
   const [cats, actors] = await Promise.all([activeCategories(), actorIndex()]);
   const tagCount = new Map<string, number>();
   for (const v of videos) for (const t of v.tagKeys || []) tagCount.set(t, (tagCount.get(t) || 0) + 1);
@@ -657,7 +659,7 @@ export function notifySearchEngines(paths: string[]) {
 export async function feedHandler(req: Request, res: Response) {
   const s = await getSettings();
   const origin = originOf(req);
-  const items: any[] = await db.find('media', { filter: { published: { $ne: false } }, sort: { createdAt: -1 }, limit: 50 });
+  const items: any[] = await db.find('media', { filter: { published: { $ne: false }, blocked: { $ne: true } }, sort: { createdAt: -1 }, limit: 50 });
   const x = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]!));
   const body = items
     .map((v) => {
