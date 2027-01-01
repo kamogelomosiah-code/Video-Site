@@ -9,7 +9,7 @@ import { makeHd, upgradeAll, usedPictures, job as hdJob, searchPornpics, searchW
 import { aiPick, thumbCandidates } from '../thumbpick';
 import { clearNamesCache, editLists, namesInUse, tidyVideos } from '../tidy';
 import { videoPath } from '../../shared/seo';
-import { linkKey, normalizeVideo, slugify } from '../../shared/video';
+import { actorSlug, linkKey, normalizeVideo, slugify } from '../../shared/video';
 import { isBlocked } from '../safety';
 import {
   applyClean, clearTrendingCache, prepareVideo, resolveCategories, toAdmin, videoFilter, videoSort,
@@ -183,7 +183,7 @@ adminVideos.get('/eporner/categories', async (_req, res) => {
   const items = data.categories.flatMap((item: any) => {
     const name = String(item?.name || '').trim();
     const slug = String(item?.slug || '').trim();
-    return name && slug ? [{ name, slug }] : [];
+    return name && slug && !isBlocked({ category: name }) ? [{ name, slug }] : [];
   });
   epornerCategoriesCache = { at: Date.now(), items };
   res.setHeader('Cache-Control', 'private, max-age=900');
@@ -192,8 +192,9 @@ adminVideos.get('/eporner/categories', async (_req, res) => {
 
 adminVideos.post('/eporner/search', async (req, res) => {
   const category = String(req.body?.category || '').trim().slice(0, 80);
+  const actor = String(req.body?.actor || '').trim().slice(0, 80);
   const search = String(req.body?.query || '').trim().slice(0, 100);
-  const query = [category, search].filter(Boolean).join(' ').slice(0, 100) || 'all';
+  const query = [actor, category, search].filter(Boolean).join(' ').slice(0, 100) || 'all';
   const singleId = /^[A-Za-z0-9]{11}$/.test(query);
   const page = Math.max(1, Math.min(100_000, Math.floor(Number(req.body?.page) || 1)));
   const orders = new Set(['latest', 'longest', 'shortest', 'top-rated', 'most-popular', 'top-weekly', 'top-monthly']);
@@ -246,15 +247,19 @@ adminVideos.post('/eporner/search', async (req, res) => {
     }
     const categories = (Array.isArray(v.categories) ? v.categories : []).map((c: any) => String(c?.name || '').trim()).filter(Boolean).slice(0, 10);
     const people = (Array.isArray(v.pornstars) ? v.pornstars : []).map((p: any) => String(p?.name || '').trim()).filter(Boolean).slice(0, 20);
+    if (actor && !people.some((person: string) => actorSlug(person) === actorSlug(actor))) return [];
+    const title = String(v.title || '').trim().slice(0, 200);
+    const tags = String(v.keywords || '').split(',').map((x: string) => x.trim()).filter(Boolean).slice(0, 25);
+    if (isBlocked({ title, category: categories.join(' '), tags })) return [];
     const thumbs = (Array.isArray(v.thumbs) ? v.thumbs : []).map((t: any) => imageUrl(t?.src)).filter(Boolean).slice(0, 12);
     const rating = Number(v.rate);
     return [{
-      title: String(v.title || '').trim().slice(0, 200),
+      title,
       link,
       thumbnail: imageUrl(v.default_thumb?.src),
       thumbnails: thumbs,
       duration: Number(v.length_sec) || undefined,
-      tags: String(v.keywords || '').split(',').map((x: string) => x.trim()).filter(Boolean).slice(0, 25),
+      tags,
       people,
       genres: categories,
       uploadDate: String(v.added || ''),
