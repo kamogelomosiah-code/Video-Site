@@ -159,10 +159,25 @@ adminVideos.post('/scan', async (req, res) => {
   res.json({ ...r, videos });
 });
 
-/** Searches one bounded page from Eporner's official API; nothing is saved until reviewed and imported. */
+/** Eporner directory responses are cached briefly to avoid repeated API calls while browsing. */
+const EPORNER_CACHE_TTL = 15 * 60_000;
 let epornerCategoriesCache: { at: number; items: Array<{ name: string; slug: string }> } | null = null;
+const epornerPornstarsCache = new Map<string, { at: number; data: any }>();
+let epornerRemovedCache: { at: number; ids: string[] } | null = null;
+
+async function epornerRemovedIds(): Promise<string[]> {
+  if (epornerRemovedCache && Date.now() - epornerRemovedCache.at < EPORNER_CACHE_TTL) return epornerRemovedCache.ids;
+  const response = await fetch('https://www.eporner.com/api/v2/video/removed/?format=json', { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`Eporner removed-video list returned HTTP ${response.status}.`);
+  const data: any = await response.json();
+  if (!Array.isArray(data)) throw new Error('Eporner removed-video response is missing its ID list.');
+  const ids = data.map((video: any) => String(video?.id || '').trim()).filter(Boolean);
+  epornerRemovedCache = { at: Date.now(), ids };
+  return ids;
+}
+
 adminVideos.get('/eporner/categories', async (_req, res) => {
-  if (epornerCategoriesCache && Date.now() - epornerCategoriesCache.at < 15 * 60_000) {
+  if (epornerCategoriesCache && Date.now() - epornerCategoriesCache.at < EPORNER_CACHE_TTL) {
     return res.json({ items: epornerCategoriesCache.items });
   }
   let response: Response;
@@ -190,18 +205,156 @@ adminVideos.get('/eporner/categories', async (_req, res) => {
   res.json({ items });
 });
 
+adminVideos.get('/eporner/pornstars', async (req, res) => {
+  const page = Math.max(1, Math.min(100_000, Math.floor(Number(req.query.page) || 1)));
+  const perPage = 100;
+  const cacheKey = `${page}:${perPage}`;
+  const cached = epornerPornstarsCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < EPORNER_CACHE_TTL) {
+    return res.json(cached.data);
+  }
+
+  const params = new URLSearchParams({ format: 'json', page: String(page), per_page: String(perPage) });
+  let response: Response;
+  try {
+    response = await fetch(`https://www.eporner.com/api/v2/pornstars/?${params}`, { signal: AbortSignal.timeout(15_000) });
+  } catch (e: any) {
+    console.warn(`[eporner] Performer request failed: ${e?.message || 'network error'}`);
+    return res.status(502).json({ error: 'Could not load Eporner performers. Try again shortly.' });
+  }
+  if (!response.ok) {
+    return res.status(response.status === 503 ? 503 : 502).json({ error: `Eporner performers returned HTTP ${response.status}.` });
+  }
+
+  let data: any;
+  try {
+    data = await response.json();
+  } catch {
+    return res.status(502).json({ error: 'Eporner performers returned invalid JSON.' });
+  }
+  if (!Array.isArray(data?.pornstars)) {
+    return res.status(502).json({ error: 'Eporner performers response is missing its performer list.' });
+  }
+
+  const items = data.pornstars.flatMap((person: any) => {
+    const name = String(person?.name || '').trim();
+    if (!name || isBlocked({ title: name })) return [];
+    const rawCount = Number(person?.videos);
+    const videoCount = Number.isFinite(rawCount) && rawCount >= 0 ? rawCount : null;
+    return [{
+      name,
+      slug: String(person?.slug || actorSlug(name)),
+      videoCount,
+    }];
+  });
+  const result = {
+    items,
+    page: Number(data.page) || page,
+    totalPages: Math.max(1, Number(data.total_pages) || 1),
+    totalCount: Math.max(0, Number(data.total_count) || 0),
+  };
+  epornerPornstarsCache.set(cacheKey, { at: Date.now(), data: result });
+  if (epornerPornstarsCache.size > 200) epornerPornstarsCache.clear();
+  res.setHeader('Cache-Control', 'private, max-age=900');
+  res.json(result);
+});
+
+adminVideos.get('/eporner/removed', async (_req, res) => {
+  try {
+    const ids = await epornerRemovedIds();
+    res.setHeader('Cache-Control', 'private, max-age=900');
+    res.json({ ids });
+  } catch (e: any) {
+    console.warn(`[eporner] Removed-video request failed: ${e?.message || 'network error'}`);
+    res.status(502).json({ error: e?.message || 'Could not check Eporner removed videos. Try again shortly.' });
+  }
+});
+
+adminVideos.post('/eporner/status', async (req, res) => {
+  const requestedIds: unknown[] = Array.isArray(req.body?.ids) ? req.body.ids : [];
+  const ids = [...new Set<string>(requestedIds
+    .map((id) => String(id || '').trim())
+    .filter((id) => /^[A-Za-z0-9]{11}$/.test(id)))].slice(0, 100);
+  if (!ids.length) return res.status(400).json({ error: 'Send up to 100 valid Eporner video IDs.' });
+  const params = new URLSearchParams({ id: ids.join(',') });
+  let response: Response;
+  try {
+    response = await fetch(`https://www.eporner.com/api/v2/video/status/?${params}`, { signal: AbortSignal.timeout(15_000) });
+  } catch (e: any) {
+    console.warn(`[eporner] Video-status request failed: ${e?.message || 'network error'}`);
+    return res.status(502).json({ error: 'Could not check Eporner video status. Try again shortly.' });
+  }
+  if (!response.ok) {
+    return res.status(response.status === 503 ? 503 : 502).json({ error: `Eporner video-status request returned HTTP ${response.status}.` });
+  }
+  let status: unknown;
+  try {
+    status = await response.json();
+  } catch {
+    return res.status(502).json({ error: 'Eporner video-status response was invalid JSON.' });
+  }
+  try {
+    const removed = new Set(await epornerRemovedIds());
+    res.json({ ids, status, removed: ids.filter((id) => removed.has(id)) });
+  } catch (e: any) {
+    console.warn(`[eporner] Could not verify removed IDs: ${e?.message || 'network error'}`);
+    res.status(502).json({ error: e?.message || 'Could not verify Eporner removed videos.' });
+  }
+});
+
+adminVideos.get('/eporner/history', async (_req, res) => {
+  const logs = await db.find<any>('activityLogs', {
+    filter: { actionType: 'eporner-import' },
+    sort: { timestamp: -1 },
+    limit: 50,
+  });
+  res.json({ items: logs.map((log) => log.epornerImport).filter(Boolean) });
+});
+
+adminVideos.post('/eporner/history', async (req, res) => {
+  const user = (req as any).user;
+  const number = (value: unknown) => Math.max(0, Math.floor(Number(value) || 0));
+  const words = (value: unknown) => (Array.isArray(value) ? value : [])
+    .map((item: unknown) => String(item || '').trim().slice(0, 80))
+    .filter(Boolean)
+    .slice(0, 100);
+  const item = {
+    at: new Date().toISOString(),
+    query: String(req.body?.query || '').trim().slice(0, 100),
+    categories: words(req.body?.categories),
+    performers: words(req.body?.performers),
+    created: number(req.body?.created),
+    duplicates: number(req.body?.duplicates),
+    failed: number(req.body?.failed),
+  };
+  await db.put('activityLogs', {
+    id: newId(),
+    actionType: 'eporner-import',
+    details: `Eporner import: ${item.created} imported, ${item.duplicates} duplicates, ${item.failed} failed`,
+    userId: user.id,
+    timestamp: item.at,
+    epornerImport: item,
+  });
+  res.json({ item });
+});
+
+/** Searches the official API and filters returned metadata locally; category/performer filters are not API parameters. */
 adminVideos.post('/eporner/search', async (req, res) => {
-  const category = String(req.body?.category || '').trim().slice(0, 80);
-  const actor = String(req.body?.actor || '').trim().slice(0, 80);
   const search = String(req.body?.query || '').trim().slice(0, 100);
-  const query = [actor, category, search].filter(Boolean).join(' ').slice(0, 100) || 'all';
-  const singleId = /^[A-Za-z0-9]{11}$/.test(query);
+  const names = (value: unknown): string[] => (Array.isArray(value) ? value : [value])
+    .map((item: unknown) => String(item || '').trim().slice(0, 80))
+    .filter(Boolean);
+  const categories = [...new Set(names(req.body?.categories ?? req.body?.category))];
+  const actors = [...new Set(names(req.body?.actors ?? req.body?.actor))];
+  const query = search || 'all';
+  const singleId = !categories.length && !actors.length && /^[A-Za-z0-9]{11}$/.test(query);
   const page = Math.max(1, Math.min(100_000, Math.floor(Number(req.body?.page) || 1)));
+  const perPage = Math.max(1, Math.min(1000, Math.floor(Number(req.body?.perPage) || 100)));
   const orders = new Set(['latest', 'longest', 'shortest', 'top-rated', 'most-popular', 'top-weekly', 'top-monthly']);
   const order = orders.has(String(req.body?.order)) ? String(req.body.order) : 'latest';
   const params = new URLSearchParams(singleId
     ? { id: query, thumbsize: 'big', thumbs: 'default', fields: 'categories,pornstars,quality' }
-    : { query, page: String(page), per_page: '50', order, thumbsize: 'big', thumbs: 'default', fields: 'categories,pornstars,quality' });
+    : { query, page: String(page), per_page: String(perPage), order, thumbsize: 'big', thumbs: 'default', fields: 'categories,pornstars,quality' });
   const endpoint = singleId ? 'video/id' : 'video/search';
 
   let response: Response;
@@ -229,6 +382,8 @@ adminVideos.post('/eporner/search', async (req, res) => {
   const sourceVideos = singleId ? (data?.id ? [data] : []) : data?.videos;
   if (!Array.isArray(sourceVideos)) return res.status(502).json({ error: 'The Eporner API response did not contain a video list.' });
 
+  const selectedCategories = new Set(categories.map(actorSlug));
+  const selectedActors = new Set(actors.map(actorSlug));
   const videos = sourceVideos.flatMap((v: any) => {
     const link = String(v?.url || '');
     const imageUrl = (raw: unknown) => {
@@ -247,13 +402,15 @@ adminVideos.post('/eporner/search', async (req, res) => {
     }
     const categories = (Array.isArray(v.categories) ? v.categories : []).map((c: any) => String(c?.name || '').trim()).filter(Boolean).slice(0, 10);
     const people = (Array.isArray(v.pornstars) ? v.pornstars : []).map((p: any) => String(p?.name || '').trim()).filter(Boolean).slice(0, 20);
-    if (actor && !people.some((person: string) => actorSlug(person) === actorSlug(actor))) return [];
+    if (selectedCategories.size && !categories.some((category: string) => selectedCategories.has(actorSlug(category)))) return [];
+    if (selectedActors.size && !people.some((person: string) => selectedActors.has(actorSlug(person)))) return [];
     const title = String(v.title || '').trim().slice(0, 200);
     const tags = String(v.keywords || '').split(',').map((x: string) => x.trim()).filter(Boolean).slice(0, 25);
-    if (isBlocked({ title, category: categories.join(' '), tags })) return [];
+    if (isBlocked({ title, category: categories.join(' '), tags: [...tags, ...people] })) return [];
     const thumbs = (Array.isArray(v.thumbs) ? v.thumbs : []).map((t: any) => imageUrl(t?.src)).filter(Boolean).slice(0, 12);
     const rating = Number(v.rate);
     return [{
+      id: String(v.id || '').trim(),
       title,
       link,
       thumbnail: imageUrl(v.default_thumb?.src),
@@ -264,29 +421,37 @@ adminVideos.post('/eporner/search', async (req, res) => {
       genres: categories,
       uploadDate: String(v.added || ''),
       sourceViews: Number(v.views) || undefined,
-      sourceRating: Number.isFinite(rating) && rating > 0 ? Math.round(rating * 20) : undefined,
+      sourceRating: Number.isFinite(rating) && rating > 0 ? Math.min(100, Math.round(rating <= 5 ? rating * 20 : rating)) : undefined,
       quality: String(v.quality?.max || ''),
     }];
-  }).filter((v: any) => v.title && v.link);
+  }).filter((v: any) => v.id && v.title && v.link);
 
   const keys = videos.map((v: any) => linkKey(v.link));
+  const ids = videos.map((v: any) => v.id).filter(Boolean);
   const have = new Set<string>();
-  for (let i = 0; i < keys.length; i += 500) {
-    for (const d of await db.find<any>('media', { filter: { linkKey: { $in: keys.slice(i, i + 500) } } })) have.add(d.linkKey);
+  for (let i = 0; i < Math.max(keys.length, ids.length); i += 500) {
+    const [byLink, byId] = await Promise.all([
+      db.find<any>('media', { filter: { linkKey: { $in: keys.slice(i, i + 500) } } }),
+      db.find<any>('media', { filter: { id: { $in: ids.slice(i, i + 500) } } }),
+    ]);
+    for (const d of [...byLink, ...byId]) {
+      if (d.linkKey) have.add(d.linkKey);
+      if (d.id) have.add(`id:${d.id}`);
+    }
   }
-  const reviewed = await Promise.all(videos.map(async (v: any) => ({
+  const reviewed = videos.map((v: any) => ({
     ...v,
-    exists: have.has(linkKey(v.link)),
-    ...(await rank({ title: v.title, tags: v.tags, people: v.people, genres: v.genres, quality: v.quality })),
-  })));
+    exists: have.has(linkKey(v.link)) || (!!v.id && have.has(`id:${v.id}`)),
+  }));
   res.json({
     ok: true,
     source: 'eporner',
     url: `https://www.eporner.com/api/v2/${endpoint}/`,
     videos: reviewed,
     page: singleId ? 1 : Number(data.page) || page,
-    totalPages: singleId ? 1 : Number(data.total_pages) || 1,
+    totalPages: singleId ? 1 : Math.max(1, Number(data.total_pages) || Math.ceil((Number(data.total_count) || videos.length) / perPage)),
     totalCount: singleId ? videos.length : Number(data.total_count) || 0,
+    filteredCount: videos.length,
   });
 });
 
@@ -502,15 +667,18 @@ adminVideos.post('/import', async (req, res) => {
   if (!['skip', 'update', 'add'].includes(mode)) return res.status(400).json({ error: 'Unknown import mode' });
 
   const failed: { row: number; title: string; error: string }[] = [];
-  const rows: { row: number; video: any; present: string[] }[] = [];
+  const outcomes: { index: number; status: 'created' | 'updated' | 'skipped' | 'failed'; id?: string; error?: string }[] = [];
+  const rows: { row: number; index: number; video: any; present: string[] }[] = [];
   let warnings = 0;
   items.forEach((raw: unknown, i: number) => {
     const n = normalizeVideo(raw);
     if (n.ok) {
-      rows.push({ row: offset + i + 1, video: n.video, present: n.present });
+      rows.push({ row: offset + i + 1, index: i, video: n.video, present: n.present });
       warnings += n.warnings.length;
     } else {
-      failed.push({ row: offset + i + 1, title: String((raw as any)?.title ?? (raw as any)?.name ?? '').slice(0, 80), error: n.error });
+      const error = n.error;
+      failed.push({ row: offset + i + 1, title: String((raw as any)?.title ?? (raw as any)?.name ?? '').slice(0, 80), error });
+      outcomes.push({ index: i, status: 'failed', error });
     }
   });
 
@@ -537,7 +705,7 @@ adminVideos.post('/import', async (req, res) => {
 
   let autoPlaced = 0;
   let fallbackCategory = '';
-  for (const { row, video, present } of rows) {
+  for (const { row, index, video, present } of rows) {
     const key = linkKey(video.link);
     const existing = (video.id && byId.get(video.id)) || (mode !== 'add' ? byLink.get(key) : undefined);
     let slug = catMap.get(video.category) || (video.category ? slugify(video.category) : '');
@@ -563,6 +731,7 @@ adminVideos.post('/import', async (req, res) => {
 
     if (existing && mode === 'skip') {
       skipped++;
+      outcomes.push({ index, status: 'skipped', id: existing.id || video.id });
       continue;
     }
     if (existing && mode === 'update') {
@@ -571,6 +740,7 @@ adminVideos.post('/import', async (req, res) => {
       doc.updatedAt = now;
       toSave.push(doc);
       updated++;
+      outcomes.push({ index, status: 'updated', id: doc.id });
       continue;
     }
     // New video. A row's own id is only reused when nothing on the site has it.
@@ -595,13 +765,17 @@ adminVideos.post('/import', async (req, res) => {
     byId.set(id, doc);
     if (mode !== 'add') byLink.set(key, doc);
     created++;
+    outcomes.push({ index, status: 'created', id: doc.id });
   }
 
   await db.putMany('media', toSave);
   notifySearchEngines(toSave.filter((d: any) => d.published !== false).map((d: any) => videoPath(d)));
   if (created || updated) clearTrendingCache();
   if (created || updated) clearAutoCategoryModel();
-  res.json({ created, updated, skipped, failed: failed.slice(0, 200), failedCount: failed.length, warnings, newCategories, autoPlaced });
+  res.json({
+    created, updated, skipped, failed: failed.slice(0, 200), failedCount: failed.length, warnings, newCategories, autoPlaced,
+    ...(req.body?.returnResults === true ? { results: outcomes.sort((a, b) => a.index - b.index) } : {}),
+  });
   // The best picture for each new video, in the background: enlarged when possible, and replaced with the best
   // pornpics.com match (from its title, names, tags and category) when it can't be made HD. Queued if a run is going.
   if (created) upgradeAll({ onlyUnchecked: true, pornpics: true }).catch(() => {});
