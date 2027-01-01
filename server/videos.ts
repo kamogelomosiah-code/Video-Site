@@ -5,6 +5,7 @@
 import { db, type Filter, type Sort } from './db';
 import { hit } from './auth';
 import { clearActorIndex } from './actors';
+import { isBlocked } from './safety';
 import { actorSlug, foldText, linkKey, searchTextOf, slugify, type CleanVideo } from '../shared/video';
 
 /** "goals" also matches "goal" (same rule as the public search). */
@@ -58,8 +59,9 @@ export function prepareVideo(doc: any): any {
   doc.actorCount = doc.actors.length;
   doc.searchText = searchTextOf(doc);
   doc.searchV = 3; // version of the search text format (lets old videos be re-indexed once)
-  doc.published = doc.published !== false;
-  doc.featured = !!doc.featured;
+  doc.blocked = isBlocked(doc);
+  doc.published = !doc.blocked && doc.published !== false;
+  doc.featured = !doc.blocked && !!doc.featured;
   doc.views = Number(doc.views) || 0;
   doc.createdAt ||= new Date().toISOString();
   return doc;
@@ -165,6 +167,7 @@ export interface VideoQuery {
 
 export async function videoFilter(o: VideoQuery): Promise<Filter> {
   const f: Filter = {};
+  if (o.publicOnly) f.blocked = { $ne: true };
   if (o.publicOnly || o.status === 'published') f.published = { $ne: false };
   else if (o.status === 'draft') f.published = false;
   else if (o.status === 'pinned') f.featured = true;
@@ -256,7 +259,7 @@ export async function similarTo(m: any, limit = 8): Promise<PublicVideo[]> {
   if (tags.length) or.push({ tagKeys: { $in: tags } });
   const out: any[] = [];
   if (or.length) {
-    const pool: any[] = await db.find('media', { filter: { published: { $ne: false }, id: { $ne: m.id }, $or: or }, sort: { views: -1, createdAt: -1 }, limit: 60 });
+    const pool: any[] = await db.find('media', { filter: { published: { $ne: false }, blocked: { $ne: true }, id: { $ne: m.id }, $or: or }, sort: { views: -1, createdAt: -1 }, limit: 60 });
     const score = (x: any) => (x.tagKeys || []).filter((t: string) => tags.includes(t)).length + (m.categoryKey && x.categoryKey === m.categoryKey ? 1 : 0);
     out.push(...pool.map((x) => ({ x, s: score(x) })).sort((a, b) => b.s - a.s).map((p) => p.x));
   }
@@ -282,7 +285,7 @@ const engagementScore = (m: any, recent = 0) =>
 /** Pinned videos first, then recent views and likes from visitors, then overall views and likes. */
 export async function trending(limit = 10): Promise<{ items: PublicVideo[]; tags: string[] }> {
   if (trendCache && Date.now() - trendCache.at < 60_000) return trendCache.value;
-  const visible: Filter = { published: { $ne: false } };
+  const visible: Filter = { published: { $ne: false }, blocked: { $ne: true } };
   const ordered: any[] = [];
   const seen = new Set<string>();
   const add = (list: any[]) => {
@@ -328,7 +331,7 @@ export async function trending(limit = 10): Promise<{ items: PublicVideo[]; tags
  */
 export async function trendingWeek(limit = 24): Promise<Array<PublicVideo & { weekViews: number }>> {
   if (weekCache && weekCache.limit === limit && Date.now() - weekCache.at < 60_000) return weekCache.items;
-  const visible: Filter = { published: { $ne: false } };
+  const visible: Filter = { published: { $ne: false }, blocked: { $ne: true } };
   const days: any[] = await db.find('dailyViews', { filter: { day: { $gte: daysAgo(7) } } });
   const totals = new Map<string, number>();
   for (const d of days) totals.set(d.mediaId, (totals.get(d.mediaId) || 0) + (d.count || 0));
@@ -378,6 +381,11 @@ export async function recordClick(id: string, ip: string): Promise<void> {
 /** Older videos (from the previous site) get the new search/sort fields once. */
 export async function migrateVideos(): Promise<void> {
   const all: any[] = await db.list('media');
+  const flagged = all.filter(isBlocked);
+  if (flagged.length) {
+    await db.putMany('media', flagged.map((d) => ({ ...d, blocked: true, published: false, featured: false })));
+    console.log(`Safety: unpublished ${flagged.length} videos`);
+  }
   const stale = all.filter((m) => m.linkKey === undefined || m.searchText === undefined || m.titleKey === undefined || !m.createdAt || m.searchV !== 3);
   if (stale.length) {
     const now = Date.now();

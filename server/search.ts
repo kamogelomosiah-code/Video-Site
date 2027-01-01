@@ -127,7 +127,7 @@ export async function searchVideos(
 let tagIndex: { at: number; tags: Array<[string, number]> } | null = null;
 async function allTags(): Promise<Array<[string, number]>> {
   if (!tagIndex || Date.now() - tagIndex.at > 5 * 60_000) {
-    const docs: any[] = await db.find('media', { filter: { published: { $ne: false } }, limit: 200_000 });
+    const docs: any[] = await db.find('media', { filter: { published: { $ne: false }, blocked: { $ne: true } }, limit: 200_000 });
     const n = new Map<string, number>();
     for (const d of docs) for (const t of d.tagKeys || []) n.set(t, (n.get(t) || 0) + 1);
     tagIndex = { at: Date.now(), tags: [...n.entries()].sort((a, b) => b[1] - a[1]) };

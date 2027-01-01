@@ -14,6 +14,8 @@ import { parseAdCode } from '../../shared/adcode';
 
 import { readFeed, type FeedAd } from '../adFeed';
 import { actorDetails, listActors } from '../actors';
+import { EXTERNAL_VIDEO_ORDERS, searchExternalVideos } from '../externalVideos';
+import { isBlocked } from '../safety';
 export const publicRouter = Router();
 
 /** The first AD Code the site shipped with. A site still on it moves to the current default automatically. */
@@ -76,6 +78,18 @@ publicRouter.get('/videos', async (req, res) => {
   res.json({ items: items.map(toPublic), total, page, pages: Math.ceil(total / limit) });
 });
 
+publicRouter.get('/external/videos', async (req, res) => {
+  const q = String(req.query.q || '').slice(0, 80);
+  const page = Math.max(1, Number.parseInt(String(req.query.page || ''), 10) || 1);
+  const requestedOrder = String(req.query.order || '');
+  const order = EXTERNAL_VIDEO_ORDERS.includes(requestedOrder as (typeof EXTERNAL_VIDEO_ORDERS)[number])
+    ? requestedOrder as (typeof EXTERNAL_VIDEO_ORDERS)[number]
+    : 'latest';
+  const result = await searchExternalVideos(q, page, order);
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(result.unavailable.length === 2 ? 502 : 200).json(result);
+});
+
 // --- Performers ---
 
 /** ?q= (name), ?sort=videos|name|views, ?page, ?limit: performers on shown videos. */
@@ -102,7 +116,7 @@ const epornerSearchCache = new Map<string, { at: number; items: any[]; unavailab
 async function epornerSearch(q: string) {
   const key = q.trim().toLowerCase();
   const cached = epornerSearchCache.get(key);
-  if (cached && Date.now() - cached.at < 60_000) return cached;
+  if (cached && Date.now() - cached.at < 10 * 60_000) return cached;
   const params = new URLSearchParams({ query: q.slice(0, 100), per_page: '12', page: '1', order: 'latest', thumbsize: 'big', thumbs: 'default', fields: 'categories,pornstars' });
   try {
     const response = await fetch(`https://www.eporner.com/api/v2/video/search/?${params}`, { signal: AbortSignal.timeout(10_000) });
@@ -110,6 +124,8 @@ async function epornerSearch(q: string) {
     const data: any = await response.json();
     if (!Array.isArray(data?.videos)) throw new Error('Missing video list');
     const items = data.videos.flatMap((v: any) => {
+      const category = Array.isArray(v?.categories) ? v.categories.map((item: any) => item?.name).filter(Boolean).join(' ') : '';
+      if (isBlocked({ title: v?.title, category })) return [];
       let url: URL;
       try { url = new URL(String(v?.url || '')); } catch { return []; }
       if (url.protocol !== 'https:' || !(url.hostname === 'eporner.com' || url.hostname.endsWith('.eporner.com'))) return [];
@@ -158,7 +174,7 @@ export async function heroSlides() {
   for (const s of slides) {
     // A slide linked to a video borrows anything left blank (picture, title, link) from that video.
     const v: any = s.videoId ? await db.get('media', String(s.videoId)) : null;
-    const usable = v && v.published !== false ? v : null;
+    const usable = v && v.published !== false && !v.blocked && !isBlocked(v) ? v : null;
     const image = s.imageUrl || usable?.thumbnailUrl || '';
     if (!image) continue;
     out.push({
@@ -200,14 +216,14 @@ const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\.
 /** Videos like this one, without counting a view (for "Because you watched …"). */
 publicRouter.get('/videos/:id/similar', async (req, res) => {
   const m: any = await db.get('media', String(req.params.id));
-  if (!m || m.published === false) return res.json({ items: [] });
+  if (!m || m.published === false || m.blocked || isBlocked(m)) return res.json({ items: [] });
   res.setHeader('Cache-Control', 'public, max-age=120');
   res.json({ items: await similarTo(m, Math.min(20, Number(req.query.limit) || 12)) });
 });
 
 publicRouter.get('/videos/:id', async (req, res) => {
   const m: any = await db.get('media', String(req.params.id));
-  if (!m || m.published === false) return res.status(404).json({ error: 'This video is no longer available' });
+  if (!m || m.published === false || m.blocked || isBlocked(m)) return res.status(404).json({ error: 'This video is no longer available' });
   // Opening the page counts as a view (once per visitor per video every 6 hours, shared with /go/).
   recordClick(m.id, clientIp(req)).catch(() => {});
   const visitor = visitorOf(req.query.visitor);
@@ -227,7 +243,7 @@ publicRouter.get('/videos/:id', async (req, res) => {
  */
 publicRouter.post('/videos/:id/watch', async (req, res) => {
   const m: any = await db.get('media', String(req.params.id));
-  const link = m && m.published !== false ? linkOf(m) : '';
+  const link = m && m.published !== false && !m.blocked && !isBlocked(m) ? linkOf(m) : '';
   if (!/^https?:\/\//i.test(link)) return res.status(404).json({ error: 'This video is no longer available' });
   if ((await getSettings()).requireSignupToWatch && !(req as any).user) {
     return res.status(401).json({ error: 'Create a free account to watch', gate: true });
@@ -247,7 +263,7 @@ publicRouter.post('/videos/:id/react', async (req, res) => {
   const wait = hit(`react:${clientIp(req)}`, 60, 10 * 60 * 1000);
   if (wait) return tooMany(res, wait);
   const m: any = await db.get('media', String(req.params.id));
-  if (!m || m.published === false) return res.status(404).json({ error: 'This video is no longer available' });
+  if (!m || m.published === false || m.blocked || isBlocked(m)) return res.status(404).json({ error: 'This video is no longer available' });
   const key = `${m.id}:${visitor}`;
   const prev = ((await db.get('reactions', key)) as any)?.value || null;
   if (prev !== value) {
@@ -269,7 +285,7 @@ publicRouter.post('/videos/:id/react', async (req, res) => {
  */
 export async function goHandler(req: Request, res: Response) {
   const m: any = await db.get('media', String(req.params.id));
-  const link = m && m.published !== false ? linkOf(m) : '';
+  const link = m && m.published !== false && !m.blocked && !isBlocked(m) ? linkOf(m) : '';
   if (!/^https?:\/\//i.test(link)) return res.redirect(302, '/');
   // Sign-up to watch: a plain link carries no login, so it opens the video page, which asks to sign up.
   if ((await getSettings()).requireSignupToWatch && !(req as any).user) {

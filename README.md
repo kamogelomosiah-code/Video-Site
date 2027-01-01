@@ -25,6 +25,7 @@ It replaces the separate portfolio repositories (`portfolio`, `kamo-portfolio-ai
 - Home: a rotating hero (edit it in Admin → Home hero), Trending, rows that keep people scrolling, categories and topics worked out from the videos themselves, and smart sorting.
 - Video pages with likes, tags and similar videos; leaving for the original site asks visitors to sign up first.
 - Whole-site search with suggestions; sharp thumbnails.
+- **Video catalog** (`/catalog`): server-side Eporner v2 and RedTube search with 10-minute response caching, source fallback, paging and official embed playback. An 18+ confirmation is required before catalog requests are made.
 - Search engines get fully rendered pages, sitemaps, structured data, an RSS feed and instant IndexNow pings. Pages load on demand and data is sent compressed.
 - Admin: bulk video tools, add-from-URL (fills title, picture and details), optional OpenRouter AI suggestions for cleaning video metadata, ads with adjustable sizes and partner JSON feeds, analytics (traffic and engagement), sample content to preview a full site.
 - Advertising enquiries go through MasterAPI (`MASTERAPI_URL`, `MASTERAPI_KEY`).

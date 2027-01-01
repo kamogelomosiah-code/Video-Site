@@ -4,8 +4,9 @@ import { useSettings } from '../lib/settings';
 import { Button } from './ui';
 
 const KEY = 'ac_age_verified'; // same key as the previous site, so returning visitors aren't asked again
+export const AGE_VERIFIED_EVENT = 'adult-age-verified';
 
-function alreadyVerified() {
+export function isAgeVerified() {
   try {
     return localStorage.getItem(KEY) === 'true';
   } catch {
@@ -15,7 +16,7 @@ function alreadyVerified() {
 
 export default function AgeGate() {
   const { settings, loaded } = useSettings();
-  const [verified, setVerified] = useState(alreadyVerified);
+  const [verified, setVerified] = useState(isAgeVerified);
   if (!loaded || verified || !settings.ageGateEnabled) return null;
 
   const enter = () => {
@@ -25,6 +26,7 @@ export default function AgeGate() {
       /* still let them in for this visit */
     }
     setVerified(true);
+    window.dispatchEvent(new Event(AGE_VERIFIED_EVENT));
   };
 
   return (

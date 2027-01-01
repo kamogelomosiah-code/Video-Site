@@ -10,6 +10,7 @@ import { aiPick, thumbCandidates } from '../thumbpick';
 import { clearNamesCache, editLists, namesInUse, tidyVideos } from '../tidy';
 import { videoPath } from '../../shared/seo';
 import { linkKey, normalizeVideo, slugify } from '../../shared/video';
+import { isBlocked } from '../safety';
 import {
   applyClean, clearTrendingCache, prepareVideo, resolveCategories, toAdmin, videoFilter, videoSort,
 } from '../videos';
@@ -639,7 +640,7 @@ adminVideos.post('/bulk', async (req, res) => {
     count = await db.removeWhere('media', filter);
     for (let i = 0; i < gone.length; i += 1000) await db.removeWhere('reactions', { mediaId: { $in: gone.slice(i, i + 1000) } });
   }
-  else if (action === 'publish') count = await db.updateMany('media', filter, { published: true });
+  else if (action === 'publish') count = await db.updateMany('media', { ...filter, blocked: { $ne: true } }, { published: true });
   else if (action === 'unpublish') count = await db.updateMany('media', filter, { published: false });
   else if (action === 'pin') count = await db.updateMany('media', filter, { featured: true, updatedAt: new Date().toISOString() });
   else if (action === 'unpin') count = await db.updateMany('media', filter, { featured: false });
@@ -647,7 +648,12 @@ adminVideos.post('/bulk', async (req, res) => {
   else {
     const { map } = await resolveCategories([String(category || '')], { create: false });
     const slug = category ? map.get(String(category)) || slugify(String(category)) : '';
-    count = await db.updateMany('media', filter, { category: slug, categoryKey: slug });
+    const safety = isBlocked({ category: slug });
+    count = await db.updateMany('media', filter, {
+      category: slug,
+      categoryKey: slug,
+      ...(safety ? { blocked: true, published: false, featured: false } : {}),
+    });
   }
   clearTrendingCache();
   notifySearchEngines([]); // pages and sitemaps are rebuilt with the change
