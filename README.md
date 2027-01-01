@@ -106,14 +106,16 @@ npm run test:api          # in another: runs the whole site through its API and 
 | Section | What you can do |
 | --- | --- |
 | Overview | Counts, most-viewed videos, system status (database, sign-in) |
-| Videos | Search, filter (shown / hidden / trending / category), add, edit, delete, show/hide, trending, move category — tick rows or select all matching; **Export** |
-| Add from URL | Paste up to 25 links to video pages; the title, thumbnail, description and length each page publishes are read for you to check, edit and add (pages listing several videos give one row each). Also **Fetch details** in the video form |
+| Videos | Search, filter (shown / hidden / trending / category), add, edit, delete, show/hide, trending, move category — tick rows or select all matching; **Import from CSV** or **Export** |
+| Add from URL | Paste up to 25 links to video pages; the title, thumbnail, description and length each page publishes are read for you to check, edit and add (pages listing several videos give one row each). The Eporner API section can add its categories to the site and fetch videos whose performer metadata matches selected actors. Also **Fetch details** in the video form |
 | Categories | Home-page categories, order, matching tags |
 | Ads | Four fixed ad spaces (top banner 970×90, in-feed card 1280×720, mid banner 970×250, footer 728×90). Image, sandboxed HTML, AdSense or server-fetched partner JSON feeds, optional start/end dates, shown and click counts, and a map of what's in each space. Empty spaces can show “Advertise here” |
 | Users | Roles, verified, suspend, reset password, delete |
 | Site settings | Name, home headline, announcement bar, maintenance mode, sign-ups, 18+ gate, SEO, ads, legal pages |
 | Activity log | Who changed what |
 | My account | Your name, photo, password and PIN |
+
+CSV imports are available from **Admin → Videos → More → Import from CSV**. Use a header row with at least `title` and `link` (also accepts `url`); optional columns include `thumbnail`, `description`, `category`, `tags`, `actors`, `duration`, `creator`, `views`, `published`, `featured`, `studio`, `quality`, and source metadata. Quoted CSV values can contain commas or line breaks. Choose whether existing videos are skipped, updated, or added as duplicates. Safety matching is applied on the server, so blocked videos remain unpublished.
 
 ## Sign-in PIN and password reset
 

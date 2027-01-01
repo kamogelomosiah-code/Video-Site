@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Check, CheckSquare, ChevronLeft, ChevronRight, ImageUp, ChevronDown, Download, ExternalLink, Globe, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Sparkles, Star, Tags, Trash2, Wand2, X } from 'lucide-react';
+import { Check, CheckSquare, ChevronLeft, ChevronRight, ImageUp, ChevronDown, Download, ExternalLink, FileUp, Globe, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Sparkles, Star, Tags, Trash2, Wand2, X } from 'lucide-react';
 import type { Category } from '../../shared/types';
 import type { Focus } from '../../shared/image';
 import { actorPath } from '../../shared/seo';
@@ -12,6 +12,7 @@ import { Thumb } from '../components/Media';
 import { HdAllBar, HdBadge, ThumbFinder, type ThumbInfo } from './ThumbFinder';
 import { ChipsInput, refreshNames, useNames } from './ChipsInput';
 import { BulkLists, TidyUp } from './TidyUp';
+import VideoCsvImport from './VideoCsvImport';
 import { Alert, Badge, Button, Empty, Field, FocusPicker, ImageInput, Input, Modal, Select, Spinner, Textarea, Toggle, cx, useToast } from '../components/ui';
 
 type Row = {
@@ -326,6 +327,7 @@ export default function VideosAdmin() {
   const [version, setVersion] = useState(0);
   const [tidyOpen, setTidyOpen] = useState(false);
   const [listsOpen, setListsOpen] = useState(false);
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
   const thumbSaved = useRef<((video: Row) => void) | null>(null);
   const { data: categories } = useFetch(() => api.get<Category[]>('/admin/categories'), []);
 
@@ -541,6 +543,7 @@ export default function VideosAdmin() {
         }}
       />
       <TidyUp open={tidyOpen} onClose={() => setTidyOpen(false)} onDone={reload} />
+      <VideoCsvImport open={csvImportOpen} onClose={() => setCsvImportOpen(false)} onDone={reload} />
       <BulkLists open={listsOpen} count={selectionCount} onClose={() => setListsOpen(false)} onApply={(field, add, remove) => bulk(field, { add, remove })} />
       <div className="relative flex items-end justify-between gap-3">
         <div className="min-w-0">
@@ -561,6 +564,7 @@ export default function VideosAdmin() {
               <button type="button" onClick={(e) => { closeMenu(e); setTidyOpen(true); }} data-testid="open-tidy" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900"><Wand2 className="h-4 w-4 text-zinc-400" /><span>Tidy up<span className="block text-xs text-zinc-500">Categories, tags, names and duplicates</span></span></button>
               <button type="button" onClick={(e) => { closeMenu(e); openCuration(); }} data-testid="review-curation" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900"><Trash2 className="h-4 w-4 text-zinc-400" /><span>Review low-ranked videos<span className="block text-xs text-zinc-500">Actorless videos, lowest interactions first</span></span></button>
               <button type="button" onClick={(e) => { closeMenu(e); autoSort(); }} disabled={sorting} data-testid="auto-categorise" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900 disabled:opacity-50"><Sparkles className="h-4 w-4 text-zinc-400" /><span>Auto-categorise<span className="block text-xs text-zinc-500">Sort videos that have no category</span></span></button>
+              <button type="button" onClick={(e) => { closeMenu(e); setCsvImportOpen(true); }} data-testid="import-csv" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900"><FileUp className="h-4 w-4 text-zinc-400" /><span>Import from CSV<span className="block text-xs text-zinc-500">Populate the site from a spreadsheet</span></span></button>
               <button type="button" onClick={(e) => { closeMenu(e); exportAll(); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm min-h-11 sm:min-h-10 hover:bg-zinc-900"><Download className="h-4 w-4 text-zinc-400" /><span>Export all<span className="block text-xs text-zinc-500">Download every video as JSON</span></span></button>
             </div>
           </details>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, ExternalLink, Eye, Loader2, Plus, Search, Sparkles, Star, Tag } from 'lucide-react';
 import type { Category } from '../../shared/types';
-import { normalizeVideo } from '../../shared/video';
+import { normalizeVideo, slugify } from '../../shared/video';
 import { api } from '../lib/api';
 import { usePageTitle } from '../lib/settings';
 import { useFetch } from '../lib/utils';
@@ -37,12 +37,11 @@ const fmt = (d?: number | string) => {
 export default function AddFromUrl() {
   usePageTitle('Admin · Add from URL');
   const { toast } = useToast();
-  const { data: categories } = useFetch(() => api.get<Category[]>('/admin/categories'), []);
+  const { data: categories, reload: reloadCategories } = useFetch(() => api.get<Category[]>('/admin/categories'), []);
   const { data: epornerCategories } = useFetch(() => api.get<{ items: EpornerCategory[] }>('/admin/videos/eporner/categories').then((r) => r.items).catch(() => [] as EpornerCategory[]), []);
   const [sourceMode, setSourceMode] = useState<'url' | 'eporner'>('url');
   const [text, setText] = useState('');
   const [epornerQuery, setEpornerQuery] = useState('');
-  const [epornerCategory, setEpornerCategory] = useState('');
   const [bulkCategories, setBulkCategories] = useState<string[]>([]);
   const [bulkActors, setBulkActors] = useState<string[]>([]);
   const [bulkLoaded, setBulkLoaded] = useState(false);
@@ -56,6 +55,7 @@ export default function AddFromUrl() {
   const [rows, setRows] = useState<Row[]>([]);
   const [errors, setErrors] = useState<{ url: string; error: string }[]>([]);
   const [error, setError] = useState('');
+  const [categoryImportStatus, setCategoryImportStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const [scan, setScan] = useState(true);
   const [details, setDetails] = useState(true);
@@ -115,11 +115,11 @@ export default function AddFromUrl() {
   const searchEporner = async (page: number) => {
     setBusy(true);
     setError('');
+    setCategoryImportStatus('');
     setDone(null);
     try {
       const result = await api.post<EpornerResult>('/admin/videos/eporner/search', {
         query: epornerQuery.trim(),
-        category: epornerCategory,
         order: epornerOrder,
         page,
       });
@@ -152,44 +152,38 @@ export default function AddFromUrl() {
   };
 
   const searchEpornerBulk = async (page = 1) => {
-    const terms = [
-      ...bulkCategories.map((name) => ({ kind: 'category' as const, name })),
-      ...bulkActors.map((name) => ({ kind: 'actor' as const, name })),
-    ];
-    if (!terms.length) return setError('Select one or more Eporner categories or enter performer names first.');
-    if (terms.length > 8) return setError('Fetch at most 8 categories or performers at once.');
+    const terms = bulkActors;
+    if (!terms.length) return setError('Enter one or more Eporner performer names first.');
+    if (terms.length > 8) return setError('Fetch videos for at most 8 performers at once.');
     setBusy(true);
     setError('');
+    setCategoryImportStatus('');
     setDone(null);
     const fetched: Row[] = [];
     const failed: string[] = [];
     let totalCount = 0;
     let totalPages = 1;
     try {
-      for (const [index, term] of terms.entries()) {
+      for (const [index, actor] of terms.entries()) {
         try {
           const result = await api.post<EpornerResult>('/admin/videos/eporner/search', {
-            query: term.kind === 'actor' ? term.name : epornerQuery.trim(),
-            category: term.kind === 'category' ? term.name : '',
+            query: epornerQuery.trim(),
+            actor,
             order: epornerOrder,
             page,
           });
           totalCount += result.totalCount;
           totalPages = Math.max(totalPages, result.totalPages);
-          const mappedCategory = categories?.find((c) =>
-            c.name.trim().toLowerCase() === term.name.toLowerCase()
-            || c.slug === term.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
           result.videos.forEach((v, i) => fetched.push({
             ...v,
-            people: term.kind === 'actor' ? [...new Set([...(v.people || []), term.name])] : v.people,
             key: `eporner:${v.link}`,
             selected: false,
-            category: v.suggested?.slug || (term.kind === 'category' ? mappedCategory?.slug || '' : ''),
+            category: v.suggested?.slug || '',
             from: v.link,
             order: (page - 1) * 50 + index * 50 + i,
           }));
         } catch (e: any) {
-          failed.push(`${term.name}: ${e.message}`);
+          failed.push(`${actor}: ${e.message}`);
         }
       }
       const merged = new Map<string, Row>();
@@ -213,9 +207,49 @@ export default function AddFromUrl() {
       setEpornerTotalPages(totalPages);
       setEpornerTotalCount(totalCount);
       setBulkLoaded(true);
-      if (!fetched.length && !failed.length) setError('No videos found for those categories or performers.');
+      if (!fetched.length && !failed.length) setError('No videos found for those performers on this Eporner API page.');
     } catch (e: any) {
       setError(e.message || 'Bulk Eporner search failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const importEpornerCategories = async () => {
+    if (!bulkCategories.length || busy) return;
+    setBusy(true);
+    setError('');
+    setCategoryImportStatus('');
+    let created = 0;
+    let skipped = 0;
+    const failed: string[] = [];
+    const existing = new Set((categories || []).map((category) => category.slug.toLowerCase()));
+    let nextOrder = Math.max(0, ...(categories || []).map((category) => category.order || 0)) + 1;
+    try {
+      for (const name of bulkCategories) {
+        const source = epornerCategories?.find((category) => category.name === name);
+        const slug = slugify(name);
+        if (existing.has(slug.toLowerCase())) { skipped++; continue; }
+        try {
+          await api.post('/admin/categories', {
+            name,
+            tags: [...new Set([name.toLowerCase(), source?.slug || slug])],
+            active: true,
+            order: nextOrder++,
+          });
+          existing.add(slug.toLowerCase());
+          created++;
+        } catch (e: any) {
+          failed.push(`${name}: ${e.message}`);
+        }
+      }
+      await reloadCategories();
+      setBulkCategories([]);
+      setCategoryImportStatus(`Added ${created} categor${created === 1 ? 'y' : 'ies'}${skipped ? ` · skipped ${skipped} already on the site` : ''}${failed.length ? ` · ${failed.length} failed` : ''}.`);
+      if (failed.length) setErrors(failed.map((message) => ({ url: 'Eporner categories', error: message })));
+      else setErrors([]);
+    } catch (e: any) {
+      setError(e.message || 'Could not import Eporner categories.');
     } finally {
       setBusy(false);
     }
@@ -335,14 +369,10 @@ export default function AddFromUrl() {
       </section> : (
         <section className="space-y-4 rounded-2xl bg-zinc-900/50 p-4 sm:p-6">
           <p className="text-sm text-zinc-400">
-            Search one page at a time (up to 50 videos), or enter an 11-character video ID to look up one item. Filter results by source category or performer. The official API imports links and metadata, not video files.
+            Search one page at a time (up to 50 videos), or enter an 11-character video ID to look up one item. Add source categories to your site or find videos that Eporner lists under selected performers. Only links and metadata are imported, never video files.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Input value={epornerQuery} onChange={(e) => setEpornerQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void searchEporner(1); } }} maxLength={100} placeholder="Search words or video ID (blank = latest)" aria-label="Search Eporner" />
-            <Select value={epornerCategory} onChange={(e) => setEpornerCategory(e.target.value)} aria-label="Eporner category">
-              <option value="">Single category (optional)</option>
-              {(epornerCategories || []).map((c) => <option key={c.slug} value={c.name}>{c.name}</option>)}
-            </Select>
             <Select value={epornerOrder} onChange={(e) => setEpornerOrder(e.target.value)} aria-label="Eporner sort order">
               <option value="latest">Latest</option>
               <option value="most-popular">Most popular</option>
@@ -355,7 +385,7 @@ export default function AddFromUrl() {
           </div>
           <div className="grid gap-3 rounded-xl bg-zinc-950/60 p-3 sm:grid-cols-2">
             <fieldset className="min-w-0 space-y-2 text-sm">
-              <legend className="font-medium">Fetch categories in bulk</legend>
+              <legend className="font-medium">Import Eporner categories</legend>
               <div className="flex max-h-48 flex-wrap gap-2 overflow-y-auto">
                 {(epornerCategories || []).filter((c) => !/teen/i.test(c.name)).map((c) => {
                   const on = bulkCategories.includes(c.name);
@@ -368,18 +398,21 @@ export default function AddFromUrl() {
                   );
                 })}
               </div>
-              <span className="block text-xs text-zinc-500">Tap to pick up to 8. {bulkCategories.length} selected.</span>
+              <span className="block text-xs text-zinc-500">Tap to select up to 8 categories, then add them to your site. {bulkCategories.length} selected.</span>
+              <Button variant="secondary" onClick={() => void importEpornerCategories()} loading={busy} disabled={!bulkCategories.length} data-testid="import-eporner-categories">
+                Add selected categories
+              </Button>
             </fieldset>
             <div className="space-y-1.5">
-              <span className="text-sm font-medium">Fetch performers in bulk</span>
+              <span className="text-sm font-medium">Find videos by performers</span>
               <ChipsInput value={bulkActors} onChange={setBulkActors} suggestions={names?.actors} label="Performers to fetch from Eporner" placeholder="Type a name and press Enter" testId="eporner-bulk-actors" max={8} />
-              <p className="text-xs text-zinc-500">Performer names are added to each matching video’s performer list, so they get their own performer pages.</p>
+              <p className="text-xs text-zinc-500">Results are checked against Eporner’s performer metadata before they’re shown. Add up to 8 names.</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Button onClick={() => void searchEporner(1)} loading={busy} data-testid="search-eporner"><Search className="h-4 w-4" /> Search Eporner</Button>
-            <Button variant="secondary" onClick={() => void searchEpornerBulk()} loading={busy} disabled={!bulkCategories.length && !bulkActors.length} data-testid="bulk-search-eporner">
-              Fetch selected categories &amp; performers
+            <Button variant="secondary" onClick={() => void searchEpornerBulk()} loading={busy} disabled={!bulkActors.length} data-testid="bulk-search-eporner">
+              Fetch videos by selected performers
             </Button>
             {epornerTotalCount > 0 && <span className="text-sm text-zinc-400">{rows.length.toLocaleString()} loaded · {epornerTotalCount.toLocaleString()} matching videos{bulkLoaded ? ` · page ${epornerPage} of ${epornerTotalPages} per selection` : ` · page ${epornerPage} of ${epornerTotalPages}`}</span>}
             <div className="ml-auto flex gap-2">
@@ -387,6 +420,7 @@ export default function AddFromUrl() {
               <Button variant="secondary" disabled={busy || epornerPage >= epornerTotalPages} onClick={() => bulkLoaded ? void searchEpornerBulk(epornerPage + 1) : void searchEporner(epornerPage + 1)}>Load next 50</Button>
             </div>
           </div>
+          {categoryImportStatus && <Alert kind="success">{categoryImportStatus}</Alert>}
           {error && <Alert>{error}</Alert>}
           {errors.length > 0 && <Alert kind="info"><ul>{errors.map((e) => <li key={e.error}>{e.error}</li>)}</ul></Alert>}
           <p className="text-xs text-zinc-500">Choose videos to import after reviewing their source categories and performers. See the <a className="underline hover:text-zinc-300" href="https://www.eporner.com/api/v2/#terms" target="_blank" rel="noopener noreferrer">Eporner API terms</a>.</p>

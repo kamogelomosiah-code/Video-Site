@@ -282,6 +282,7 @@ export const searchTextOf = (v: { title: string; tags?: string[]; actors?: strin
 export function parseVideoFile(text: string): unknown[] {
   const t = text.replace(/^﻿/, '').trim();
   if (!t) throw new Error('The file is empty');
+  if (!t.startsWith('{') && !t.startsWith('[')) return parseVideoCsv(t);
   try {
     const data = JSON.parse(t);
     if (Array.isArray(data)) return data;
@@ -304,4 +305,52 @@ export function parseVideoFile(text: string): unknown[] {
     }
     throw new Error(`This isn't valid JSON — ${err.message}`);
   }
+}
+
+/** CSV with a header row; quoted commas, escaped quotes and multiline cells are supported. */
+function parseVideoCsv(text: string): unknown[] {
+  const records: string[][] = [];
+  let record: string[] = [];
+  let cell = '';
+  let quoted = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quoted) {
+      if (char === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (char === '"') quoted = false;
+      else cell += char;
+    } else if (char === '"' && cell.length === 0) quoted = true;
+    else if (char === ',') {
+      record.push(cell);
+      cell = '';
+    } else if (char === '\n' || char === '\r') {
+      record.push(cell);
+      if (record.some((value) => value.trim())) records.push(record);
+      record = [];
+      cell = '';
+      if (char === '\r' && text[i + 1] === '\n') i++;
+    } else cell += char;
+  }
+
+  if (quoted) throw new Error('The CSV has a quoted value that was not closed');
+  record.push(cell);
+  if (record.some((value) => value.trim())) records.push(record);
+  if (records.length < 2) throw new Error('The CSV needs a header row and at least one video row');
+
+  const headers = records[0].map((header) => header.trim());
+  if (headers.some((header) => !header)) throw new Error('Every CSV column needs a header');
+  const seen = new Set<string>();
+  for (const header of headers) {
+    const key = header.toLowerCase();
+    if (seen.has(key)) throw new Error(`The CSV has a duplicate column: ${header}`);
+    seen.add(key);
+  }
+
+  return records.slice(1).map((values, index) => {
+    if (values.length > headers.length) throw new Error(`CSV record ${index + 2} has more values than the header`);
+    return Object.fromEntries(headers.map((header, column) => [header, values[column] ?? '']));
+  });
 }
